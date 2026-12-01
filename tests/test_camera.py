@@ -376,7 +376,13 @@ def _cima_claro(jpeg: bytes) -> bool:
 
     with Image.open(BytesIO(jpeg)) as imagem:
         cinza = imagem.convert("L")
-        return int(cinza.getpixel((16, 4)) or 0) > int(cinza.getpixel((16, 28)) or 0)
+
+        def brilho(x: int, y: int) -> float:
+            valor = cinza.getpixel((x, y))  # "L": um número só por ponto
+            assert isinstance(valor, int | float), valor
+            return valor
+
+        return brilho(16, 4) > brilho(16, 28)
 
 
 def test_lente_marcada_para_girar_sai_de_pe_e_as_outras_como_vieram(tmp_path: Path) -> None:

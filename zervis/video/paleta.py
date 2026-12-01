@@ -12,7 +12,7 @@ import io
 import json
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from zervis.imersivo import capturas
 from zervis.marca import CORES_PADRAO
@@ -83,7 +83,8 @@ def principais(png: bytes, quantas: int = 16) -> list[tuple[float, Rgb]]:
         raise PaletaErro("O print do site não abriu.") from erro
     contadas = sorted(pequena.getcolors(320 * 200) or [], reverse=True)
     grupos: list[list[Any]] = []  # [quantos, a cor do grupo]
-    for n, cor in contadas:
+    for n, cor_lida in contadas:
+        cor = cast("tuple[int, int, int]", cor_lida)  # RGB: o Pillow 13 tipa a cor como object
         perto = next((g for g in grupos if _perto(g[1], cor)), None)
         if perto is not None:
             perto[0] += n
