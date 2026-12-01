@@ -237,7 +237,8 @@
     "navegador/assumir",
     "navegador/devolver",
     "navegador/parar",
-    "navegador/entrada"
+    "navegador/entrada",
+    "navegador/fechar"
   ],
   "envios": [
     "conversa/anexo",

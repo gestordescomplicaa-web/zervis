@@ -86,6 +86,17 @@ ICONES_DO_PAINEL = [
     "smartphone",
     "shield",
     "rocket",
+    # O player do navegador no Início (ADR 0143).
+    "pause",
+    "hand",
+    "square",
+    "maximize",
+    "minimize",
+    "panel-right",
+    "picture-in-picture-2",
+    "arrow-left",
+    "chevron-up",
+    "chevron-down",
 ]
 
 # O macaco no logo (960 x 960): a caixa da tinta, sem o brilho, medida no próprio desenho.

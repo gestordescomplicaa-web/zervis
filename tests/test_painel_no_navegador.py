@@ -254,6 +254,7 @@ def _painel(
     leituras_vivas: dict[str, Leitura] | None = None,
     envios: dict[str, Envio] | None = None,
     visuais: Visuais | None = None,
+    fluxos: dict[str, Any] | None = None,
 ) -> Iterator[tuple[str, str]]:
     """O painel com as respostas de exemplo e um Chromium apontado para ele."""
     respostas = json.loads(RESPOSTAS.read_text())
@@ -281,7 +282,7 @@ def _painel(
         entrada_terminal=entrada_terminal,
         saida_terminal=saida_terminal,
         envios=envios,
-        fluxos={"visual": visuais.fluxo} if visuais is not None else None,
+        fluxos={**({"visual": visuais.fluxo} if visuais is not None else {}), **(fluxos or {})},
     )
     portal.iniciar()
     processo, depuracao = _chromium(tmp_path / "chromium")

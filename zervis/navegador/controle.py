@@ -144,6 +144,14 @@ class Controle:
         self._registrar(rotulo(nome, entrada))
         return None
 
+    def do_pedido(self) -> dict[str, Any] | None:
+        """Os passos do pedido de agora, para o chat mostrar o cartão do navegador junto da
+        resposta; None se o pedido não usou o navegador."""
+        with self._trava:
+            if self._novo or not self.passos:
+                return None
+            return {"passos": [p["frase"] for p in self.passos][-12:], "total": self.numero}
+
     def estado(self) -> dict[str, Any]:
         with self._trava:
             passos = list(self.passos)

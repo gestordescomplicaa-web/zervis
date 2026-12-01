@@ -139,6 +139,7 @@ class Acoes:
             "navegador/devolver": self.devolver_navegador,
             "navegador/parar": self.parar_navegador,
             "navegador/entrada": self.entrada_navegador,
+            "navegador/fechar": self.fechar_navegador,
             "fala/modo": self.mudar_modo_fala,
             "escuta/modo": self.mudar_escuta,
             "voz/token": self.token_voz,

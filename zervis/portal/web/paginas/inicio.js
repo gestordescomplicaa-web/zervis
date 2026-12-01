@@ -3,6 +3,9 @@ import { ACOES } from "../modulos/acoes.js";
 import { ICONES, icone } from "../modulos/casca.js";
 import { carregadas, compartilhado } from "../modulos/estado.js";
 import { campoEscrever, chat, enviarPronto } from "./conversa.js";
+import { vigiarNavegador } from "../modulos/navegador-player.js";
+
+export { vigiarNavegador }; // o navegador do Zé, como um player no Início (ADR 0143)
 
 // O Início é a conversa com o Zé (ADR 0136): o chat no centro, com as sugestões quando o dia
 // começa; ao lado, o que precisa de você, o que o Zé está fazendo, o foco e os números de hoje.
@@ -132,4 +135,4 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 }
 ` }));
 
-Object.assign(carregadas, { vigiarLado });
+Object.assign(carregadas, { vigiarLado, vigiarNavegador });

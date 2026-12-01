@@ -33,9 +33,9 @@ PAGINAS: dict[str, Pagina] = {
         "(rolando para cima vêm os dias anteriores, ADR 0139), com as respostas, os avisos e as "
         "aprovações pedidas pelo WhatsApp, e as sugestões quando o dia começa; ao "
         "lado, o que precisa de quem usa (leads, sessões paradas, revisões), o que o Zé está "
-        "fazendo agora, o foco e os números de hoje; e, quando o Zé usa o navegador, a tela ao "
-        "vivo dele no lugar dessa coluna, com o passo atual e os botões Pausar, Assumir e "
-        "Parar (ADR 0143)",
+        "fazendo agora, o foco e os números de hoje; e, quando o Zé usa o navegador, um player com "
+        "a tela ao vivo dele (mini sobre o chat, lado a lado ou tela cheia), o passo atual e os "
+        "botões Pausar, Assumir, Parar e Fechar (ADR 0143)",
         ("ze_sobre", "atividade_buscar", "historico_buscar", "navegador_estado"),
         ("navegador",),
     ),

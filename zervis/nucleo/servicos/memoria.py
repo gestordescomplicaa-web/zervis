@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from zervis import atividade, usuario
+from zervis import navegador as navegador_ze
 from zervis.automacoes.agenda import FUSO
 from zervis.automacoes.jobs import Jobs
 from zervis.cerebro.base import Ponte
@@ -157,6 +158,9 @@ class ServicoMemoria:
         )
         if atividade.e_correcao(pedido):
             atividade.PADRAO.registrar("correcao", pedido)
+        if passos := navegador_ze.CONTROLE.do_pedido():
+            # Os passos do navegador vão com a resposta: o chat mostra o cartão (ADR 0143).
+            gasto = {**(gasto or {}), "navegador": passos}
         try:
             feito = self.n.conversas.registrar(
                 turno["pessoa"], turno["jarvis"], self.n._pedido_quando, gasto
