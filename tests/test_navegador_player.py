@@ -160,8 +160,21 @@ def test_o_player_no_inicio(tmp_path: Path) -> None:
             )
             await nav.avaliar(f"{player}.querySelector('[data-tamanho=mini]')?.click()")
             await _esperar(
-                nav, f"{player}.classList.contains('barra') && !!{player}.closest('.pe-chat')"
+                nav,
+                f"{player}.classList.contains('barra-celular') && !!{player}.closest('.pe-chat')",
             )
+            # A barra ocupa a largura do campo, com a tela e o texto à vista (a .barra do painel,
+            # a barrinha de progresso, a deixava com 80 px e cortada).
+            medidas = await nav.avaliar(
+                f"(() => {{ const p = {player}, r = p.getBoundingClientRect();"
+                " const campo = p.closest('.pe-chat').getBoundingClientRect();"
+                " return [r.width, r.height, campo.width,"
+                " p.querySelector('.tela-nav').getBoundingClientRect().width,"
+                " p.querySelector('.textos').getBoundingClientRect().height]; })()"
+            )
+            largura, altura, campo, tela, textos = medidas
+            assert largura == campo and altura > 50, medidas
+            assert tela == 104 and textos > 20, medidas
             assert not nav.erros, nav.erros
 
     with _painel(

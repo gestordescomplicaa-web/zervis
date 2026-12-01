@@ -117,13 +117,14 @@ function desenhar() {
   const t = tamanhoReal(), celular = CELULAR.matches;
   const aberto = /** @type {HTMLDetailsElement | null} */ (player?.querySelector(".passos-nav"))?.open;
   const html = celular && t === "mini"
-    ? `<div class="barra-nav-celular">${tela(true)}<div class="textos"><strong>Navegador · ${esc(situacao()[1])}</strong><small>${esc(situacao()[2])}</small></div>${controles(false).split("</button>")[0]}</button>${janela(["abrir"])}</div>`
+    ? `${tela(true)}<div class="textos"><strong>Navegador · ${esc(situacao()[1])}</strong><small>${esc(situacao()[2])}</small></div>${controles(false).split("</button>")[0]}</button>${janela(["abrir"])}`
     : t === "mini"
     ? `<div class="cabeca-nav">${onde()}${janela([...(LARGA.matches ? ["lado"] : []), "cheia", "dispensar"])}</div>${tela(true)}<div class="passo-nav">${selo()}${linhaPasso()}</div><div class="botoes-nav">${controles(false)}</div>`
     : t === "lado"
     ? `<div class="cabeca-nav">${onde()}<div class="botoes-nav">${controles(true)}<span class="separa"></span>${janela(["mini", "cheia"])}</div></div><div class="passo-nav">${selo()}${linhaPasso()}</div>${tela()}${listaPassos()}`
     : `<div class="cabeca-nav">${onde()}${celular ? "" : `<div class="passo-nav">${selo()}${linhaPasso()}</div>`}<div class="botoes-nav">${celular ? janela(["baixar"]) : `${controles(true)}<span class="separa"></span>${janela(LARGA.matches ? ["mini", "lado", "sair"] : ["mini", "sair"])}`}</div></div>${celular ? `<div class="passo-nav">${selo()}${linhaPasso()}</div>` : ""}<div class="palco-nav">${tela()}</div>${celular ? `<div class="botoes-nav cheios">${controles(true)}</div>${listaPassos()}` : ""}`;
-  const classe = `navegador-ze ${celular && t === "mini" ? "barra" : t} ${situacao()[0] === "voce" ? "com-voce" : ""}`;
+  // "barra-celular", não "barra": a .barra do painel é a barrinha de progresso (80 px, cortada).
+  const classe = `navegador-ze ${celular && t === "mini" ? "barra-celular" : t} ${situacao()[0] === "voce" ? "com-voce" : ""}`;
   if (!player) {
     player = Object.assign(document.createElement(t === "lado" ? "aside" : "section"), { id: "navegador-ze" });
     player.setAttribute("aria-label", "Navegador do Zé");
@@ -347,10 +348,10 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .cartao-nav li.mais { list-style: none; margin-left: -18px; }
 .cartao-nav .acao, .cartao-nav .acao.discreta { justify-self: start; padding: 2px 0; color: var(--acento); font-weight: 500; }
 /* Celular: a barra acima do campo; aberta, ocupa a tela como uma folha. */
-.navegador-ze.barra { display: flex; align-items: center; gap: 10px; padding: 8px; margin-bottom: 4px; border-radius: 14px; background: var(--vidro-forte); border: 1px solid var(--borda-forte); box-shadow: var(--sombra); }
-.navegador-ze.barra .tela-nav { width: 104px; flex: none; border-radius: 8px; }
-.navegador-ze.barra .textos { display: grid; min-width: 0; flex: 1; gap: 2px; }
-.navegador-ze.barra small { color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navegador-ze.barra-celular { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 8px; margin-bottom: 4px; border-radius: 14px; background: var(--vidro-forte); border: 1px solid var(--borda-forte); box-shadow: var(--sombra); }
+.navegador-ze.barra-celular .tela-nav { width: 104px; flex: none; border-radius: 8px; }
+.navegador-ze.barra-celular .textos { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.navegador-ze.barra-celular small { color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 720px) {
   .navegador-ze.cheia { position: fixed; inset: 64px 0 0; z-index: 30; grid-template-rows: auto auto auto auto 1fr; align-content: start; padding: 12px 14px 20px; border-radius: 18px 18px 0 0; border-top: 1px solid var(--borda-forte); background: var(--fundo-2); box-shadow: 0 -18px 40px rgb(0 0 0 / .5); overflow-y: auto; }
   .navegador-ze.cheia .palco-nav .tela-nav { width: 100%; height: auto; }
