@@ -85,6 +85,7 @@ LEITURA = [
     "tela_explicar",  # uma cena animada na própria tela; some com a tecla A ou outra cena
     "janela_fechar",  # fechar a própria janela apaga a câmera; abrir (acende) pede confirmação
     "navegador_continuar",  # o resto de uma página que o Zé já leu (só leitura)
+    "navegador_estado",  # o navegador ao lado da conversa: a página, o controle e os passos
     "conectores_listar",
     "conector_testar",  # sobe só o que a pessoa aprovou ao cadastrar
     "atualizacoes_ver",  # só lê; atualizar é no painel
@@ -156,6 +157,7 @@ DE_FORA = {
     "pagina_ler": "uma página da internet",
     "pagina_capturar": "uma página da internet",
     "navegador_continuar": "uma página da internet",
+    "navegador_estado": "uma página da internet",  # o título e o endereço vêm da página
     "pesquisa_guardada": "uma pesquisa guardada",
     "instagram_perfil": "o Instagram",
     "instagram_posts": "o Instagram",

@@ -1,0 +1,242 @@
+"""A tela ao vivo do navegador do Zé e os cliques de quem assume (ADR 0143).
+
+O Chromium do Zé sobe com a porta de depuração local, e o Chromium escreve a porta escolhida no
+`DevToolsActivePort` do perfil. Por ela:
+- a **tela ao vivo**: o `Page.startScreencast` da aba em uso manda um JPEG a cada mudança, que o
+  painel recebe como `multipart/x-mixed-replace` num `<img>`, igual à câmera (ADR 0101). Só
+  transmite enquanto alguém assiste;
+- a **entrada de quem assume**: clique, rolagem, texto e teclas vão à página pelo `Input` do CDP,
+  como se fossem do mouse e do teclado. Quem manda no navegador é o `controle`: a entrada só
+  passa quando quem usa assumiu.
+
+O Playwright MCP do cérebro e esta conexão falam com o mesmo Chromium e a mesma aba: o que um
+faz, o outro vê. A aba em uso é a primeira página da lista do CDP (o Chromium põe na frente a que
+foi ativada por último, e o Playwright ativa a que o cérebro escolhe).
+"""
+
+import base64
+import itertools
+import json
+import logging
+import time
+import urllib.request
+from collections.abc import Iterator
+from typing import Any
+
+from websockets.exceptions import WebSocketException
+from websockets.sync.client import ClientConnection, connect
+
+from zervis.navegador import instalacao
+
+log = logging.getLogger(__name__)
+TEMPO_S = 2.0
+QUALIDADE = 60
+# Sem mudança na página, o último quadro volta a cada tanto: é assim que uma conexão que caiu do
+# outro lado é notada (a escrita falha), e a tela de quem acabou de abrir não fica vazia.
+REPETIR_S = 5.0
+FECHADO_S = 20.0  # sem navegador aberto por este tempo, a transmissão termina (o painel reabre)
+INTERNOS = ("chrome://", "chrome-extension://", "devtools://", "chrome-untrusted://")
+MAXIMO_TEXTO = 2000
+TECLAS = {
+    "Enter": 13, "Backspace": 8, "Tab": 9, "Escape": 27, "Delete": 46, "Home": 36, "End": 35,
+    "PageUp": 33, "PageDown": 34, "ArrowLeft": 37, "ArrowUp": 38, "ArrowRight": 39,
+    "ArrowDown": 40,
+}  # fmt: skip
+
+
+class TelaErro(RuntimeError):
+    pass
+
+
+def porta() -> int | None:
+    try:
+        primeira = (instalacao.PERFIL / "DevToolsActivePort").read_text().split()[0]
+        numero = int(primeira)
+    except (OSError, IndexError, ValueError):
+        return None
+    return numero if 0 < numero < 65536 else None
+
+
+def _ler(caminho: str, p: int) -> Any:
+    with urllib.request.urlopen(f"http://127.0.0.1:{p}{caminho}", timeout=TEMPO_S) as r:
+        return json.loads(r.read())
+
+
+def pagina() -> dict[str, Any] | None:
+    """A aba em uso, ou None com o navegador fechado."""
+    p = porta()
+    if p is None:
+        return None
+    try:
+        alvos = _ler("/json/list", p)
+    except (OSError, ValueError):
+        return None
+    for alvo in alvos if isinstance(alvos, list) else []:
+        url = str(alvo.get("url", ""))
+        if alvo.get("type") == "page" and not url.startswith(INTERNOS):
+            return dict(alvo)
+    return None
+
+
+class _Cdp:
+    """Uma conexão com uma aba: pedidos com número e resposta, e os eventos no meio."""
+
+    def __init__(self, ws: ClientConnection) -> None:
+        self.ws = ws
+        self.numeros = itertools.count(1)
+
+    def mandar(self, metodo: str, parametros: dict[str, Any] | None = None) -> int:
+        numero = next(self.numeros)
+        self.ws.send(json.dumps({"id": numero, "method": metodo, "params": parametros or {}}))
+        return numero
+
+    def pedir(self, metodo: str, parametros: dict[str, Any] | None = None) -> dict[str, Any]:
+        numero = self.mandar(metodo, parametros)
+        limite = time.monotonic() + TEMPO_S
+        while (resta := limite - time.monotonic()) > 0:
+            mensagem = json.loads(self.ws.recv(timeout=resta))
+            if mensagem.get("id") == numero:
+                if "error" in mensagem:
+                    raise TelaErro(str(mensagem["error"].get("message", "erro do navegador")))
+                return dict(mensagem.get("result") or {})
+        raise TelaErro("O navegador não respondeu.")
+
+
+def _abrir(alvo: dict[str, Any]) -> ClientConnection:
+    endereco = str(alvo.get("webSocketDebuggerUrl", ""))
+    if not endereco.startswith("ws://127.0.0.1:"):
+        raise TelaErro("Endereço do navegador inesperado.")
+    return connect(endereco, max_size=None, open_timeout=TEMPO_S, origin=None)
+
+
+def quadros(relogio: Any = time.monotonic) -> Iterator[bytes]:
+    """Os JPEG da aba em uso, um a cada mudança, trocando de aba junto com o Zé."""
+    fechado_desde: float | None = None
+    ultimo = b""
+    while True:
+        alvo = pagina()
+        if alvo is None:
+            fechado_desde = fechado_desde or relogio()
+            if relogio() - fechado_desde > FECHADO_S:
+                return
+            time.sleep(1.0)
+            continue
+        fechado_desde = None
+        try:
+            with _abrir(alvo) as ws:
+                cdp = _Cdp(ws)
+                # A página parada não muda e o screencast só manda o que muda: o primeiro
+                # quadro é um print, para quem acabou de abrir ver a tela na hora.
+                foto = cdp.pedir("Page.captureScreenshot", {"format": "jpeg", "quality": QUALIDADE})
+                ultimo = base64.b64decode(foto.get("data", ""))
+                if ultimo:
+                    yield ultimo
+                cdp.mandar(
+                    "Page.startScreencast",
+                    {"format": "jpeg", "quality": QUALIDADE, "maxWidth": instalacao.LARGURA},
+                )
+                conferido = enviado = relogio()
+                while True:
+                    try:
+                        mensagem = json.loads(ws.recv(timeout=1.0))
+                    except TimeoutError:
+                        mensagem = {}
+                    if mensagem.get("method") == "Page.screencastFrame":
+                        dados = mensagem["params"]
+                        cdp.mandar("Page.screencastFrameAck", {"sessionId": dados["sessionId"]})
+                        ultimo, enviado = base64.b64decode(dados["data"]), relogio()
+                        yield ultimo
+                    elif ultimo and relogio() - enviado > REPETIR_S:
+                        enviado = relogio()
+                        yield ultimo
+                    if relogio() - conferido > 1.0:
+                        conferido = relogio()
+                        atual = pagina()
+                        if atual is None or atual.get("id") != alvo.get("id"):
+                            break  # outra aba ou navegador fechado: recomeça com a nova
+        except (OSError, ValueError, KeyError, WebSocketException, TelaErro) as erro:
+            log.debug("tela do navegador: %s", erro)
+            time.sleep(0.5)
+
+
+def _tecla(cdp: _Cdp, tecla: str) -> None:
+    codigo = TECLAS.get(tecla)
+    if codigo is None:
+        raise TelaErro("Tecla não aceita.")
+    base = {"key": tecla, "code": tecla, "windowsVirtualKeyCode": codigo}
+    # O Enter precisa do texto para enviar formulários; as outras são teclas de controle.
+    texto = {"text": "\r"} if tecla == "Enter" else {}
+    cdp.pedir("Input.dispatchKeyEvent", {**base, "type": "keyDown", **texto})
+    cdp.pedir("Input.dispatchKeyEvent", {**base, "type": "keyUp"})
+
+
+def _ponto(cdp: _Cdp, evento: dict[str, Any]) -> tuple[float, float]:
+    """O painel manda a posição como fração da imagem (0 a 1): vira o ponto na página."""
+    try:
+        fx, fy = float(evento["x"]), float(evento["y"])
+    except (KeyError, TypeError, ValueError):
+        raise TelaErro("Posição inválida.") from None
+    if not (0 <= fx <= 1 and 0 <= fy <= 1):
+        raise TelaErro("Posição inválida.")
+    tela = cdp.pedir("Page.getLayoutMetrics").get("cssVisualViewport", {})
+    return fx * float(tela.get("clientWidth", instalacao.LARGURA)), fy * float(
+        tela.get("clientHeight", instalacao.ALTURA)
+    )
+
+
+def entrada(evento: dict[str, Any]) -> None:
+    """Um gesto de quem assumiu: clique, rolagem, texto, tecla, voltar ou um endereço."""
+    alvo = pagina()
+    if alvo is None:
+        raise TelaErro("Navegador fechado.")
+    tipo = evento.get("tipo")
+    try:
+        with _abrir(alvo) as ws:
+            cdp = _Cdp(ws)
+            if tipo == "clique":
+                x, y = _ponto(cdp, evento)
+                comum = {"x": x, "y": y, "button": "left", "clickCount": 1}
+                cdp.pedir("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
+                cdp.pedir("Input.dispatchMouseEvent", {"type": "mousePressed", **comum})
+                cdp.pedir("Input.dispatchMouseEvent", {"type": "mouseReleased", **comum})
+            elif tipo == "rolar":
+                x, y = _ponto(cdp, evento)
+                dy = max(-2000.0, min(2000.0, float(evento.get("dy", 0))))
+                cdp.pedir(
+                    "Input.dispatchMouseEvent",
+                    {"type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": dy},
+                )
+            elif tipo == "texto":
+                texto = str(evento.get("texto", ""))
+                if not texto or len(texto) > MAXIMO_TEXTO:
+                    raise TelaErro("Texto inválido.")
+                cdp.pedir("Input.insertText", {"text": texto})
+            elif tipo == "tecla":
+                _tecla(cdp, str(evento.get("tecla", "")))
+            elif tipo == "voltar":
+                historico = cdp.pedir("Page.getNavigationHistory")
+                atual = int(historico.get("currentIndex", 0))
+                entradas = historico.get("entries") or []
+                if atual > 0 and atual - 1 < len(entradas):
+                    cdp.pedir("Page.navigateToHistoryEntry", {"entryId": entradas[atual - 1]["id"]})
+            elif tipo == "endereco":
+                url = str(evento.get("url", "")).strip()
+                if not url.startswith(("https://", "http://")):
+                    url = "https://" + url
+                cdp.pedir("Page.navigate", {"url": url})
+            else:
+                raise TelaErro("Gesto não aceito.")
+    except (OSError, WebSocketException) as erro:
+        raise TelaErro("Sem conexão com o navegador.") from erro
+
+
+def situacao() -> dict[str, Any]:
+    """Aberto ou não, e a página em uso (endereço e título)."""
+    alvo = pagina()
+    if alvo is None:
+        return {"aberto": False, "endereco": "", "titulo": ""}
+    return {
+        "aberto": True,
+        "endereco": str(alvo.get("url", "")),
+        "titulo": str(alvo.get("title", "")),
+    }

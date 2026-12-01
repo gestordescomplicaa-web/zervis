@@ -15,7 +15,7 @@ from typing import Any
 
 from zervis.cerebro import contas, local, omniroute
 from zervis.cerebro.base import Brain
-from zervis.cerebro.claude import ClaudeBrain
+from zervis.cerebro.claude import ClaudeBrain, Vigia
 from zervis.cerebro.codex import CodexBrain
 from zervis.cerebro.eco import Eco
 from zervis.cerebro.reserva import ComReserva
@@ -94,6 +94,7 @@ class Extras:
     de_fora: Callable[[str], str] | None = None
     com_efeito: frozenset[str] = frozenset()
     autoaprovar_de_fora: Callable[[str, dict[str, Any]], bool] | None = None
+    vigia: Vigia | None = None  # segura as ferramentas do navegador (ADR 0143)
 
 
 def criar(
@@ -122,6 +123,7 @@ def criar(
         "de_fora": x.de_fora,
         "com_efeito": x.com_efeito,
         "autoaprovar_de_fora": x.autoaprovar_de_fora,
+        "vigia": x.vigia,
     }
     if id_ == "local":
         try:

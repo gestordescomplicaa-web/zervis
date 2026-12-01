@@ -1,0 +1,155 @@
+"""Quem manda no navegador do Zé agora, e o passo em que ele está (ADR 0143).
+
+Três modos: o Zé executa; pausado (ninguém mexe); quem usa assumiu (os cliques e teclas dela vão
+para a página, `tela.entrada`). Fora do modo do Zé, cada ferramenta do navegador espera aqui,
+antes de rodar, até quem usa devolver ou continuar (no máximo `ESPERA_S`). Parar vale até o
+próximo pedido: as ferramentas do navegador são recusadas e o turno é interrompido pelo painel.
+
+Cada ferramenta que passa vira um passo ("Digitando "Centro" em Destino"), que o painel mostra
+acima da tela e o `navegador_estado` conta pela voz.
+"""
+
+import asyncio
+import threading
+import time
+from collections import deque
+from typing import Any
+
+from zervis.cerebro import navegador
+from zervis.cerebro.navegador import PREFIXO
+
+ZE, PAUSADO, VOCE = "ze", "pausado", "voce"
+ESPERA_S = 600.0
+PASSOS = 30
+PARADO = (
+    "Parado por quem usa: não use mais o navegador neste pedido. Diga em uma frase o que fez até "
+    "aqui e espere."
+)
+SEM_DEVOLVER = (
+    "Quem usa está com o navegador há {minutos} minutos e não devolveu. Não continue a tarefa; "
+    "diga onde parou."
+)
+
+
+def _curto(valor: Any, limite: int = 40) -> str:
+    texto = " ".join(str(valor or "").split())
+    return texto if len(texto) <= limite else texto[: limite - 1] + "…"
+
+
+def _host(url: Any) -> str:
+    texto = str(url or "")
+    texto = texto.split("://", 1)[-1]
+    return texto.split("/", 1)[0].removeprefix("www.") or "a página"
+
+
+def rotulo(nome: str, entrada: dict[str, Any]) -> str:
+    """O passo como quem assiste lê, no presente."""
+    ferramenta = nome.removeprefix(PREFIXO)
+    elemento = _curto(entrada.get("element") or "o elemento")
+    match ferramenta:
+        case "browser_navigate":
+            return f"Abrindo {_host(entrada.get('url'))}"
+        case "browser_navigate_back":
+            return "Voltando à página anterior"
+        case "browser_snapshot":
+            return "Lendo a página"
+        case "browser_find":
+            return f'Procurando "{_curto(entrada.get("text") or entrada.get("regex"))}"'
+        case "browser_take_screenshot":
+            return "Olhando a tela"
+        case "browser_click":
+            return f"Clicando em {elemento}"
+        case "browser_hover":
+            return f"Apontando para {elemento}"
+        case "browser_type":
+            return f'Digitando "{_curto(entrada.get("text"), 30)}" em {elemento}'
+        case "browser_fill_form":
+            return "Preenchendo o formulário"
+        case "browser_select_option":
+            valores = ", ".join(str(v) for v in entrada.get("values") or [])
+            return f"Escolhendo {_curto(valores, 30)} em {elemento}"
+        case "browser_press_key":
+            return f"Apertando {_curto(entrada.get('key'), 20)}"
+        case "browser_tabs":
+            return "Trocando de aba"
+        case "browser_wait_for":
+            return "Esperando a página"
+        case "browser_handle_dialog":
+            return "Respondendo ao aviso da página"
+        case "browser_drag":
+            return "Arrastando um elemento"
+        case "browser_close":
+            return "Fechando o navegador"
+    return "Usando o navegador"
+
+
+class Controle:
+    def __init__(self, espera_s: float = ESPERA_S, pausa_s: float = 0.5) -> None:
+        self._trava = threading.Lock()
+        self.espera_s, self.pausa_s = espera_s, pausa_s
+        self.modo = ZE
+        self.parado = False
+        self._novo = True  # o próximo passo começa uma tarefa nova (os passos zeram)
+        self.passos: deque[dict[str, Any]] = deque(maxlen=PASSOS)
+        self.numero = 0
+
+    def _mudar(self, modo: str) -> None:
+        with self._trava:
+            self.modo = modo
+
+    def pausar(self) -> None:
+        self._mudar(PAUSADO)
+
+    def assumir(self) -> None:
+        self._mudar(VOCE)
+
+    def continuar(self) -> None:
+        """Devolver e continuar são o mesmo: o Zé segue de onde parou."""
+        self._mudar(ZE)
+
+    def parar(self) -> None:
+        with self._trava:
+            self.parado, self.modo = True, ZE
+
+    def novo_pedido(self, texto: str = "") -> None:
+        """Um pedido novo de quem usa: o "parar" de antes não vale mais, e as palavras dele
+        podem ir para os campos sem pergunta (`cerebro/navegador.do_pedido`)."""
+        with self._trava:
+            self.parado, self._novo = False, True
+        navegador.lembrar_pedido(texto)
+
+    def _registrar(self, frase: str) -> None:
+        with self._trava:
+            if self._novo:
+                self.passos.clear()
+                self.numero, self._novo = 0, False
+            self.numero += 1
+            self.passos.append({"n": self.numero, "frase": frase, "hora": time.time()})
+
+    async def antes(self, nome: str, entrada: dict[str, Any]) -> str | None:
+        """Antes de cada ferramenta do cérebro: None deixa rodar; um texto recusa (vai ao
+        modelo). Espera enquanto o navegador está pausado ou com quem usa."""
+        if not nome.startswith(PREFIXO):
+            return None
+        esperado = 0.0
+        while True:
+            if self.parado:
+                return PARADO
+            if self.modo == ZE:
+                break
+            if esperado >= self.espera_s:
+                return SEM_DEVOLVER.format(minutos=round(esperado / 60))
+            await asyncio.sleep(self.pausa_s)
+            esperado += self.pausa_s
+        self._registrar(rotulo(nome, entrada))
+        return None
+
+    def estado(self) -> dict[str, Any]:
+        with self._trava:
+            passos = list(self.passos)
+            return {
+                "modo": self.modo,
+                "parado": self.parado,
+                "passo": passos[-1] if passos else None,
+                "passos": passos,
+            }

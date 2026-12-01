@@ -26,6 +26,7 @@ from zervis.portal.acoes.inicio import AcoesInicio
 from zervis.portal.acoes.marketing import AcoesMarketing
 from zervis.portal.acoes.melhorias import AcoesMelhorias
 from zervis.portal.acoes.memoria import AcoesMemoria
+from zervis.portal.acoes.navegador import AcoesNavegador
 from zervis.portal.acoes.pagina import Servicos
 from zervis.portal.acoes.pesquisas import AcoesPesquisas
 from zervis.portal.acoes.projetos3d import AcoesProjetos3D
@@ -67,6 +68,7 @@ class Acoes:
             AcoesEmpresas,
             AcoesProspeccao,
             AcoesAbertura,
+            AcoesNavegador,
         ):
             pagina = tipo(
                 self, Servicos({nome: partial(getattr, nucleo, nome) for nome in tipo.dependencias})
@@ -118,6 +120,7 @@ class Acoes:
             "empresas": self.empresas,
             "prospeccao": self.prospeccao,
             "camera": self.camera,
+            "navegador": self.navegador,
             "dispositivos": self.dispositivos,
             "marketing": self.marketing,
             "marketing/metricas": self.metricas,
@@ -129,6 +132,13 @@ class Acoes:
     def escritas(self) -> dict[str, Escrita]:
         return {
             "cerebro": self.mudar_cerebro,
+            # O navegador ao lado da conversa (ADR 0143).
+            "navegador/pausar": self.pausar_navegador,
+            "navegador/continuar": self.continuar_navegador,
+            "navegador/assumir": self.assumir_navegador,
+            "navegador/devolver": self.devolver_navegador,
+            "navegador/parar": self.parar_navegador,
+            "navegador/entrada": self.entrada_navegador,
             "fala/modo": self.mudar_modo_fala,
             "escuta/modo": self.mudar_escuta,
             "voz/token": self.token_voz,
@@ -327,6 +337,7 @@ class Acoes:
     def fluxos(self) -> dict[str, Fluxo]:
         return {
             "camera/ao-vivo": self.ao_vivo_camera,
+            "navegador/tela": self.tela_do_navegador,  # a tela ao vivo do navegador (ADR 0143)
             "marketing/video": self.arquivo_video,
             "visual": visuais.PADRAO.fluxo,  # os visuais do chat (ADR 0138)
         }

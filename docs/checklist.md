@@ -111,11 +111,8 @@ Conceito: a porta do Zé para outros sistemas, por MCP. Encanamento, não um con
 - ⬜ Aplicar agora (o cérebro passa a usar)
 
 Ideias para avaliar nesta área:
-- **Navegador** (Playwright MCP num Chromium separado; o código existe, nunca foi ligado nesta
-  instalação): ligar, testar e medir o gasto de tokens antes de decidir.
-- **Aprender uma vez, repetir sem modelo:** na primeira vez o Zé faz o fluxo no site com o modelo e
-  grava os passos como roteiro; nas próximas, repete o roteiro sem gastar tokens e só chama o
-  modelo se a tela mudar. Bom para sistemas legados sem API.
+- **Navegador** e **aprender uma vez, repetir sem modelo**: viraram o
+  [plano do navegador](plano-navegador.md) (ADR 0143).
 - **Visão da tela** (ver um print e entender onde está cada coisa): depois, é bem mais caro.
 
 ## 9. Acesso pelo celular

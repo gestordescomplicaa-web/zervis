@@ -14,10 +14,13 @@ def test_codigo_e_arquivos_sao_recusados_antes_de_perguntar() -> None:
     assert navegador.prechecar("mcp__jarvis__tela_agir", {}) is None
 
 
-def test_rolar_e_livre_outras_teclas_perguntam() -> None:
+def test_rolar_e_livre_enter_e_alvo_desconhecido_perguntam() -> None:
+    navegador._ALVOS.clear()
+    navegador._DIGITADO[0] = ""
     assert navegador.autoaprovar(P + "browser_press_key", {"key": "PageDown"})
     assert not navegador.autoaprovar(P + "browser_press_key", {"key": "Enter"})
-    assert not navegador.autoaprovar(P + "browser_click", {})
+    assert not navegador.autoaprovar(P + "browser_click", {})  # falhar fechado
+    assert not navegador.autoaprovar("mcp__jarvis__tela_agir", {})
 
 
 def test_a_frase_diz_o_que_vai_para_a_pagina_e_esconde_senha() -> None:

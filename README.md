@@ -239,7 +239,7 @@ flowchart TB
 | **WaCalls** | filho da Central; o Zé compila o Go com a cadeia verificada | `127.0.0.1`, porta livre | a conexão nativa com o WhatsApp (whatsmeow) |
 | **SearXNG** | filho do Zé, sobe na primeira busca | `127.0.0.1`, porta livre, segredo novo a cada subida | o buscador da pesquisa profunda |
 | **ai-memory** | filho do Zé, binário oficial com SHA-256 conferido | local, HTTP | a memória longa comum ao Claude e ao Codex |
-| **Navegador do Zé** | Playwright MCP num Chromium próprio, sem as suas senhas | stdio | ler e usar páginas, com a mesma aprovação falada |
+| **Navegador do Zé** | Playwright MCP num Chromium próprio, sem as suas senhas; instalado e ligado pelo Zé | stdio, e a porta de depuração no 127.0.0.1 | fazer tarefas em sites com a tela ao vivo no painel; pergunta só o que tem efeito (ADR 0143) |
 | **LiveKit** | opcional, só local | `127.0.0.1:7880` | a sala de voz do celular, com cancelamento de eco (AEC3) no servidor |
 | **Ollama** | serviço da máquina, opcional | `127.0.0.1:11434` | o cérebro local |
 | **Acesso de fora** | `cloudflared`, Tailscale ou o domínio da VPS, opcional | HTTPS | painel e voz em outros aparelhos, sem abrir porta no roteador |

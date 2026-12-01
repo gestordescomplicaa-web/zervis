@@ -107,6 +107,8 @@ class CodexBrain(ClaudeBrain):
             return {"success": False, "contentItems": [{"type": "inputText", "text": erro}]}
         # Marca antes de aprovar/executar: uma falha posterior não pode repetir uma ação na reserva.
         self.ferramentas_usadas.append(nome)
+        if motivo := await self.segurar(nome, argumentos):
+            return {"success": False, "contentItems": [{"type": "inputText", "text": motivo}]}
         if self.precisa_perguntar(nome):
             decisao = await self._pode_usar(nome, argumentos, ToolPermissionContext())
             if isinstance(decisao, PermissionResultDeny):
@@ -145,6 +147,8 @@ class CodexBrain(ClaudeBrain):
     async def ask(self, texto: str) -> AsyncIterator[EventoCerebro]:
         self.uso, self.ferramentas_usadas = None, []
         self.fonte_de_fora = ""  # um pedido novo do usuário começa limpo
+        if self.vigia is not None:
+            self.vigia.novo_pedido(texto)
         try:
             rpc = await self._conectar_codex()
             self.fila = asyncio.Queue()
