@@ -5,13 +5,47 @@ import { $, PAGINAS, api, botao, cabeca, cartao, confirmar, entradaCampo, esc, i
 // excluir) e, só para leitura, as já instaladas no Claude Code e no Codex. O editor é um
 // formulário; o SKILL.md (o formato aberto dos agentes) é montado por trás.
 
+/** @typedef {{ chave: string, rotulo: string, exemplo: string }} Valor */
+/** @typedef {{ nome: string, titulo: string, quando: string, valores: Valor[], passos: string[], pronto: string, ligada: boolean, usos: number, tokens_gravar: number }} Roteiro */
+
+/** Os roteiros abertos em "Ver" (ficam abertos quando a página se redesenha). */
+const abertos = new Set();
+
+const mil = (/** @type {number} */ n) => n >= 1000 ? `${(n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : String(n);
+
+/** Um passo com o valor no lugar do {chave}. @param {string} passo @param {Valor[]} valores */
+const comValores = (passo, valores) => esc(passo).replace(/(&quot;)?\{([a-z][a-z0-9_]*)\}(&quot;)?/g, (tudo, _a, chave) => {
+  const v = valores.find((x) => x.chave === chave);
+  return v ? `<span class="var-rot">${esc(v.rotulo)}</span>` : tudo;
+});
+
+/** Os roteiros do navegador (ADR 0145): gravados por quem usa, o Zé repete com outros valores. @param {Roteiro[]} lista */
+function cartaoRoteiros(lista) {
+  const linhas = lista.map((r) => {
+    const meta = [`<span>${r.passos.length} ${r.passos.length === 1 ? "passo" : "passos"}</span>`, r.valores.length ? `<span>${esc(r.valores.map((v) => v.rotulo).join(", "))}</span>` : "", `<span>${r.usos} ${r.usos === 1 ? "uso" : "usos"}</span>`].join("");
+    const aberto = abertos.has(r.nome);
+    const consumo = `${r.tokens_gravar ? `<div><strong>${mil(r.tokens_gravar)}</strong><small>tokens ao gravar</small></div>` : ""}<div><strong>${r.usos}</strong><small>${r.usos === 1 ? "uso" : "usos"}</small></div>`;
+    const detalhe = `<div class="detalhe-rot" data-detalhe="${esc(r.nome)}" ${aberto ? "" : "hidden"}><dl>
+      <dt>Quando usar</dt><dd>${esc(r.quando) || "—"}</dd>
+      <dt>Valores</dt><dd class="valores-rot">${r.valores.map((v) => `<span class="valor-rot"><b>${esc(v.rotulo)}</b><span>${esc(v.exemplo)}</span></span>`).join("") || "Nenhum"}</dd>
+      <dt>Passos</dt><dd><ol>${r.passos.map((p) => `<li>${comValores(p, r.valores)}</li>`).join("")}</ol></dd>
+      <dt>Pronto quando</dt><dd>${esc(r.pronto) || "—"}</dd>
+      <dt>Consumo</dt><dd class="consumo-rot">${consumo}</dd></dl></div>`;
+    return `<div class="linha-item ${r.ligada ? "" : "apagado"}"><div class="texto"><strong>${esc(r.titulo)}</strong><small>${esc(r.quando)}</small><div class="meta-rot">${meta}</div></div><div class="botoes">${liga(r.ligada, "skill", `data-nome="${esc(r.nome)}"`, "Ligado")}${botao(aberto ? "Fechar" : "Ver", "rot-detalhe", `data-nome="${esc(r.nome)}"`, "discreta")}${xis("skill-excluir", `data-nome="${esc(r.nome)}"`, "Excluir")}</div></div>${detalhe}`;
+  });
+  return `<section class="cartao" id="roteiros"><div class="cabeca-cartao"><h2>Roteiros do navegador</h2>${botao("Gravar roteiro", "rot-gravar", "", "principal")}</div>
+    ${sub("Tarefas que o Zé repete no navegador dele, gravadas por você.")}
+    ${lista.length ? `<div class="itens">${linhas.join("")}</div>` : vazio("Nenhum roteiro ainda.")}</section>`;
+}
+
 PAGINAS.skills = async () => {
-  const [s, dosAgentes, sugeridas] = await Promise.all([api("skills"), api("skills/agentes"), api("skills/sugeridas")]);
+  const [s, dosAgentes, sugeridas, roteiros] = await Promise.all([api("skills"), api("skills/agentes"), api("skills/sugeridas"), api("roteiros")]);
   const linhas = s.map((k) => item(`${esc(k.nome)}${k.sessoes ? ' <span class="etiqueta">Sessões</span>' : ""}`, esc(k.descricao),
     liga(k.ligada, "skill", `data-nome="${esc(k.nome)}"`, "Ligada") + botao("Editar", "skill-editar", `data-nome="${esc(k.nome)}"`, "discreta") + xis("skill-excluir", `data-nome="${esc(k.nome)}"`, "Excluir"), !k.ligada));
   return `${cabeca("Skills", botao("Nova skill", "skill-nova", "", "principal"))}${sub("Procedimentos do seu jeito: o Zé e as sessões seguem antes de agir.")}
     <section class="cartao" id="editor-skill" hidden></section>
     ${s.length ? `<div class="itens">${linhas.join("")}</div>` : vazio("Nenhuma skill ainda.")}
+    ${cartaoRoteiros(roteiros)}
     ${sugeridas.length ? cartao("Comece com uma skill", `${sub("Sugestões para sessões de código. Ao instalar, ficam disponíveis para o Codex e o Claude.")}
       <div class="itens">${sugeridas.map((k) => item(esc(k.nome), esc(k.descricao), botao("Instalar", "skill-instalar-sugerida", `data-nome="${esc(k.nome)}"`, "discreta"))).join("")}</div>`) : ""}
     ${dosAgentes.length ? cartao("Skills dos agentes", `${sub("Instaladas no Claude Code e no Codex. Valem nas sessões de código daquele agente; gerenciadas no próprio agente.")}
@@ -74,6 +108,21 @@ function conteudoDoEditor(nome) {
 }
 
 Object.assign(ACOES, {
+  /** @param {HTMLButtonElement} b */
+  "rot-detalhe": (b) => {
+    const nome = b.dataset.nome || "";
+    const detalhe = /** @type {HTMLElement | null} */ (document.querySelector(`[data-detalhe="${CSS.escape(nome)}"]`));
+    if (!detalhe) return;
+    detalhe.hidden = !detalhe.hidden;
+    if (detalhe.hidden) abertos.delete(nome); else abertos.add(nome);
+    b.textContent = detalhe.hidden ? "Ver" : "Fechar";
+  },
+  // Gravar começa pela conversa: o Zé abre o navegador dele e passa o controle a quem usa.
+  "rot-gravar": async () => {
+    location.hash = "#inicio";
+    const r = await api("conversa/escrever", { texto: "Zé, presta atenção: vou gravar um roteiro." });
+    if (r.aviso !== "Enviado.") toast(r.aviso);
+  },
   "skill-nova": () => editorSkill("", "", true),
   "skill-editar": async (b) => { const k = await api("skill/ver", { nome: b.dataset.nome }); editorSkill(k.nome, k.conteudo, false); },
   "skill-fechar": () => { $("editor-skill").hidden = true; },

@@ -39,7 +39,7 @@ async def main():
         try:
             portfile = Path(profile) / 'DevToolsActivePort'
             for _ in range(100):
-                if portfile.exists():
+                if portfile.exists() and portfile.read_text().strip():
                     break
                 await asyncio.sleep(.1)
             port = int(portfile.read_text().splitlines()[0])

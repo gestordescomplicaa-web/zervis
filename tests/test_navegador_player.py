@@ -293,3 +293,143 @@ def _avaliar(expressao: str) -> Any:
             resposta = json.loads(ws.recv(timeout=5))
             if resposta.get("id") == 1:
                 return resposta["result"]["result"].get("value")
+
+
+PROPOSTA = {
+    "id": "a1b2c3d4e5f6",
+    "estado": "aberta",
+    "nome": "distancia-no-maps",
+    "titulo": "Distância no Maps",
+    "quando": "Quando eu pedir a distância entre duas cidades.",
+    "valores": [{"chave": "origem", "rotulo": "Origem", "exemplo": "Caruaru"}],
+    "passos": ["Abrir google.com/maps", 'Digitar "{origem}" em "Ponto de partida"'],
+    "pronto": "A rota aparece com a distância em km.",
+}
+
+
+@pytest.mark.skipif(CHROMIUM is None, reason="sem Chromium na máquina")
+def test_gravar_concluir_e_salvar_o_roteiro(tmp_path: Path) -> None:
+    """ADR 0145: Gravar passa o controle a quem usa, com o selo, os passos e o endereço que se
+    digita; Concluir monta o roteiro; o cartão no chat edita e salva."""
+    estado = copy.deepcopy(ABERTO)
+    pedidos: list[tuple[str, dict[str, Any]]] = []
+    gravados = ["Abrir google.com/maps", 'Clicar em "Rotas"']
+
+    def gravar() -> None:
+        estado.update(modo="voce", gravacao={"inicio": time.time() - 48, "passos": gravados})
+
+    def concluir() -> None:
+        estado.update(
+            modo="ze",
+            gravacao=None,
+            gravado={"passos": gravados, "hora": time.time()},
+            propondo=True,
+        )
+
+    def escrita(rota: str, mudar: Any = None, resposta: Any = None) -> Any:
+        def fazer(dados: dict[str, Any]) -> dict[str, Any]:
+            pedidos.append((rota, dados))
+            if mudar:
+                mudar()
+            return copy.deepcopy(resposta if resposta is not None else estado)
+
+        return fazer
+
+    conversa = copy.deepcopy(json.loads(RESPOSTAS.read_text())["leituras"]["conversa"])
+    conversa.setdefault("itens", []).append(
+        {
+            "quando": "2026-12-01T10:51:00-03:00",
+            "tipo": "ze",
+            "texto": "Gravei 2 passos. Confira o roteiro antes de salvar.",
+            "roteiro": PROPOSTA,
+        }
+    )
+    salvo = {"nome": "distancia-de-carro", "roteiro": {**PROPOSTA, "estado": "salva"}}
+
+    async def conferir(depuracao: str, endereco: str) -> None:
+        async with websockets.connect(depuracao, max_size=None) as ws:
+            nav = _Navegador(ws)
+            await _carregar(nav, endereco + "#inicio")
+            player = "document.getElementById('navegador-ze')"
+            await _esperar(nav, f"!!{player}?.querySelector('[data-tamanho=lado]')")
+            await nav.avaliar(f"{player}.querySelector('[data-tamanho=lado]').click()")
+            await _esperar(nav, f"{player}.classList.contains('lado')")
+            # Gravar: o selo, os passos gravados e o endereço que se digita.
+            await nav.avaliar(f"{player}.querySelector('[data-acao=nav-gravar]').click()")
+            await _esperar(nav, f"{player}.classList.contains('com-gravacao')")
+            assert await nav.avaliar(f"{player}.querySelector('.selo-nav').textContent") == (
+                "Gravando"
+            )
+            linha = await nav.avaliar(f"{player}.querySelector('.texto-passo').textContent")
+            assert linha.startswith("Você no controle · 2 passos · 0:4"), linha
+            assert await nav.avaliar(f"{player}.querySelectorAll('.passos-nav li').length") == 2
+            campo = f"{player}.querySelector('[data-endereco]')"
+            await nav.avaliar(
+                f"{campo}.value = 'nfe.exemplo.gov.br'; {campo}.dispatchEvent("
+                "new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))"
+            )
+            await _esperar_pedido(pedidos, "navegador/entrada")
+            assert (
+                "navegador/entrada",
+                {"tipo": "endereco", "url": "nfe.exemplo.gov.br"},
+            ) in pedidos
+            # Concluir: o player diz que o roteiro está sendo montado.
+            await nav.avaliar(f"{player}.querySelector('[data-acao=nav-concluir]').click()")
+            await _esperar(nav, f"{player}.querySelector('.selo-nav')?.textContent === 'Gravado'")
+            assert "Montando o roteiro" in await nav.avaliar(
+                f"{player}.querySelector('.texto-passo').textContent"
+            )
+            # O cartão do roteiro no chat: os valores no lugar, editar e salvar.
+            cartao = "document.querySelector('#fio .cartao-roteiro')"
+            await _esperar(nav, f"!!{cartao}")
+            assert await nav.avaliar(f"{cartao}.querySelector('ol .var-rot').textContent") == (
+                "Origem"
+            )
+            await nav.avaliar(f"{cartao}.querySelector('[data-acao=rot-editar]').click()")
+            await _esperar(nav, f"!!{cartao}.querySelector('input[data-campo=titulo]')")
+            await nav.avaliar(
+                f"{cartao}.querySelector('input[data-campo=titulo]').value = 'Distância de carro'"
+            )
+            await nav.avaliar(f"{cartao}.querySelector('[data-acao=rot-salvar]').click()")
+            await _esperar_pedido(pedidos, "navegador/roteiro/salvar")
+            corpo = next(d for r, d in pedidos if r == "navegador/roteiro/salvar")
+            assert corpo["id"] == PROPOSTA["id"] and corpo["titulo"] == "Distância de carro"
+            await _esperar(nav, f"{cartao}.classList.contains('curto')")
+            assert "Roteiro salvo" in await nav.avaliar(f"{cartao}.textContent")
+            # No celular, gravando: a barra mostra o selo e Concluir.
+            gravar()
+            await nav.comando(
+                "Emulation.setDeviceMetricsOverride",
+                {"width": 390, "height": 844, "deviceScaleFactor": 1, "mobile": True},
+            )
+            await nav.avaliar(f"{player}.querySelector('[data-tamanho=mini]')?.click()")
+            await _esperar(
+                nav,
+                f"{player}?.classList.contains('barra-celular')"
+                f" && !!{player}.querySelector('[data-acao=nav-concluir]')",
+            )
+            assert not nav.erros, nav.erros
+
+    with _painel(
+        tmp_path,
+        extras={
+            "navegador/gravar": escrita("navegador/gravar", gravar),
+            "navegador/concluir": escrita("navegador/concluir", concluir),
+            "navegador/entrada": escrita("navegador/entrada", resposta={"ok": True}),
+            "navegador/roteiro/salvar": escrita("navegador/roteiro/salvar", resposta=salvo),
+        },
+        leituras_vivas={
+            "navegador": lambda: copy.deepcopy(estado),
+            "conversa": lambda: copy.deepcopy(conversa),
+        },
+        fluxos={"navegador/tela": _tela},
+    ) as (depuracao, endereco):
+        asyncio.run(conferir(depuracao, endereco))
+
+
+async def _esperar_pedido(pedidos: list[tuple[str, dict[str, Any]]], rota: str) -> None:
+    for _ in range(50):
+        if any(r == rota for r, _ in pedidos):
+            return
+        await asyncio.sleep(0.1)
+    raise AssertionError(f"o pedido {rota} não chegou: {pedidos}")

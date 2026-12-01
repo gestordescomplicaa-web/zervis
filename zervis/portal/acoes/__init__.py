@@ -121,6 +121,7 @@ class Acoes:
             "prospeccao": self.prospeccao,
             "camera": self.camera,
             "navegador": self.navegador,
+            "roteiros": self.roteiros,  # os roteiros do navegador, na página Skills (ADR 0145)
             "dispositivos": self.dispositivos,
             "marketing": self.marketing,
             "marketing/metricas": self.metricas,
@@ -140,6 +141,12 @@ class Acoes:
             "navegador/parar": self.parar_navegador,
             "navegador/entrada": self.entrada_navegador,
             "navegador/fechar": self.fechar_navegador,
+            # Os roteiros do navegador (ADR 0145): gravar, concluir e o roteiro proposto.
+            "navegador/gravar": self.gravar_navegador,
+            "navegador/concluir": self.concluir_gravacao,
+            "navegador/cancelar": self.cancelar_gravacao,
+            "navegador/roteiro/salvar": self.salvar_roteiro,
+            "navegador/roteiro/descartar": self.descartar_roteiro,
             "fala/modo": self.mudar_modo_fala,
             "escuta/modo": self.mudar_escuta,
             "voz/token": self.token_voz,

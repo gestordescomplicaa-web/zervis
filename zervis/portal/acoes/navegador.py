@@ -1,17 +1,18 @@
-"""O navegador do Zé ao lado da conversa (ADR 0143): o estado, os botões e a tela ao vivo."""
+"""O navegador do Zé ao lado da conversa (ADR 0143): o estado, os botões e a tela ao vivo; e os
+roteiros (ADR 0145): gravar, o roteiro proposto no chat e a lista em Skills."""
 
 from collections.abc import Iterator
 from typing import Any
 
 from zervis import camera_ao_vivo
 from zervis import navegador as navegador_ze
-from zervis.navegador import controle, instalacao, tela
+from zervis.navegador import controle, instalacao, roteiros, tela
 from zervis.portal.acoes.pagina import Pagina
 from zervis.portal.servidor import PedidoInvalido
 
 
 class AcoesNavegador(Pagina):
-    dependencias = ("ponte",)
+    dependencias = ("ponte", "skills")
 
     def navegador(self) -> dict[str, Any]:
         return navegador_ze.estado()
@@ -55,10 +56,52 @@ class AcoesNavegador(Pagina):
         if navegador_ze.CONTROLE.modo != controle.VOCE:
             raise PedidoInvalido("Clique em Assumir para usar o navegador.")
         try:
-            tela.entrada(dados)
+            tela.entrada(dados, navegador_ze.CONTROLE.gravacao)
         except tela.TelaErro as erro:
             raise PedidoInvalido(str(erro)) from None
         return {"ok": True}
+
+    # --- Roteiros (ADR 0145) -------------------------------------------------------------
+
+    def gravar_navegador(self, _dados: dict[str, Any]) -> dict[str, Any]:
+        """Gravar: quem usa assume a página aberta e cada gesto vira passo de um roteiro."""
+        if motivo := navegador_ze.gravar():
+            raise PedidoInvalido(motivo)
+        return self._com_aviso("Gravando.")
+
+    def concluir_gravacao(self, _dados: dict[str, Any]) -> dict[str, Any]:
+        passos = navegador_ze.concluir()
+        if passos is None:
+            raise PedidoInvalido("Nenhuma gravação em andamento.")
+        return self._com_aviso("Montando o roteiro." if passos else "Nenhum passo gravado.")
+
+    def cancelar_gravacao(self, _dados: dict[str, Any]) -> dict[str, Any]:
+        if navegador_ze.concluir(descartar=True) is None:
+            raise PedidoInvalido("Nenhuma gravação em andamento.")
+        return self._com_aviso("Gravação descartada.")
+
+    def roteiros(self) -> list[dict[str, Any]]:
+        return roteiros.listar(self.n.skills)
+
+    def salvar_roteiro(self, dados: dict[str, Any]) -> dict[str, Any]:
+        """Salvar o roteiro proposto (com o que quem usa editou no cartão) como skill."""
+        id_ = str(dados.get("id", ""))
+        mudancas: dict[str, Any] = {
+            k: dados[k] for k in ("titulo", "quando", "pronto") if k in dados
+        }
+        try:
+            nome = roteiros.salvar(self.n.skills, id_, mudancas)
+        except roteiros.RoteiroErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+        return {"nome": nome, "roteiro": roteiros.cartao(id_), "aviso": "Roteiro salvo."}
+
+    def descartar_roteiro(self, dados: dict[str, Any]) -> dict[str, Any]:
+        id_ = str(dados.get("id", ""))
+        try:
+            roteiros.descartar(id_)
+        except roteiros.RoteiroErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+        return {"roteiro": roteiros.cartao(id_), "aviso": "Roteiro descartado."}
 
     def tela_do_navegador(self, _consulta: dict[str, str]) -> tuple[str, Iterator[bytes]]:
         """A tela ao vivo, num `<img>`: um JPEG a cada mudança da página."""

@@ -8,6 +8,7 @@ from zervis.habilidades import revisao
 from zervis.habilidades.skills import frente
 from zervis.memoria import aimemory
 from zervis.memoria.curta import Mudanca
+from zervis.navegador import roteiros
 from zervis.portal.acoes.pagina import Pagina
 from zervis.portal.servidor import PedidoInvalido
 
@@ -30,6 +31,7 @@ class AcoesMemoria(Pagina):
                 "usos": (uso.get(nome) or {}).get("usos", 0),
             }
             for nome, descricao in sk.listar()
+            if not roteiros.e_roteiro(sk, nome)  # os roteiros têm a lista deles (ADR 0145)
         ]
         desligadas = []
         for nome in sk.arquivadas():

@@ -55,7 +55,7 @@ async def verificar(tmp_path):
     try:
         porta = perfil / 'DevToolsActivePort'
         for _ in range(100):
-            if porta.exists(): break
+            if porta.exists() and porta.read_text().strip(): break
             await asyncio.sleep(.1)
         with urllib.request.urlopen(
             f'http://127.0.0.1:{porta.read_text().splitlines()[0]}/json/list', timeout=5

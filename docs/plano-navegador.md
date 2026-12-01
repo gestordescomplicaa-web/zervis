@@ -5,9 +5,10 @@ Claude. Ele lê a página, tira print quando precisa e executa; quem usa assiste
 e pode assumir a qualquer momento. Com o tempo, ele aprende as tarefas que repete e passa a
 gastar menos tokens. É a porta de entrada para automações no estilo RPA.
 
-Decisões: [ADR 0143](adr/0143-navegador-do-ze-ao-lado-da-conversa.md). Na
-[matriz comparativa](matriz-comparativa.md), o navegador está "◐ sem validação"; Hermes e
-OpenClaw têm ●.
+Decisões: [ADR 0143](adr/0143-navegador-do-ze-ao-lado-da-conversa.md) (etapa 1) e
+[ADR 0145](adr/0145-roteiros-do-navegador.md) (etapa 2). Na
+[matriz comparativa](matriz-comparativa.md), o navegador passou de "◐ sem validação" a ● com a
+etapa 1 provada (01/12/2026), como Hermes e OpenClaw.
 
 ## O que já decidimos
 
@@ -43,21 +44,33 @@ Cada etapa é um PR na `master`, nesta ordem. Só conta como feita com a prova.
 - [x] **O player no Início** (imagens aprovadas em 01/12/2026): mini, lado a lado e tela cheia;
   no celular, a barra acima do campo que abre como folha; o cursor do Zé na página; Assumir com
   clique, rolagem e teclado; o cartão dos passos no chat.
-- Pronto quando: o pedido do Maps funciona do começo ao fim pela voz e pelo chat, no PC e no
-  celular, e Assumir/Devolver funcionam no meio da tarefa.
+- [x] Pronto quando: o pedido do Maps funciona do começo ao fim pela voz e pelo chat, no PC e no
+  celular, e Assumir/Devolver funcionam no meio da tarefa. **Provado por quem usa em 01/12/2026**,
+  depois do #278. A barra do celular, cortada pela `.barra` do painel, foi corrigida no #279.
 
-### 2. Aprender para gastar menos
+### 2. Aprender para gastar menos (ADR 0145)
 
-- [ ] Toda tarefa que deu certo vira um **roteiro**: os passos pelo nome de cada campo e botão
-  (o Playwright MCP já devolve o código de cada passo com o papel e o nome do elemento), o que
-  muda de uma vez para outra (cliente, valor, cidade) e como saber que deu certo.
-- [ ] **Ensinar fazendo:** "Ensinar uma tarefa" no painel ou "Zé, presta atenção". Quem usa faz a
-  tarefa no navegador do Zé; ele grava páginas, cliques e campos (nunca a senha) e propõe a skill.
-- [ ] **Repetir sem pensar a cada clique:** um pedido parecido repete o roteiro com os valores
-  novos; o modelo só entra para tirar os valores do pedido e conferir o fim. Se o site mudou, o
-  modelo resolve o passo e propõe corrigir o roteiro (a mesma aprovação das skills).
+Um **roteiro** é uma skill com os passos pelo papel e pelo nome de cada campo e botão, o que muda
+de uma vez para outra (os valores: cliente, valor, cidade) e como saber que deu certo. Serve para
+dados que mudam a cada vez e para listas: no fundo, RPA, com a IA só onde precisa pensar.
+
+- [x] **Gravar e propor** (imagens aprovadas em 01/12/2026): "Zé, presta atenção", Gravar no
+  player ou "Gravar roteiro" em Skills. Quem usa faz a tarefa no navegador do Zé; cada gesto vira
+  passo pelo elemento (nunca a senha); Concluir manda os passos a uma consulta ao modelo, que
+  propõe o nome, os valores e o "pronto quando". O cartão no chat salva, edita ou descarta; os
+  salvos ficam em Skills, "Roteiros do navegador".
+- [ ] **Repetir sem o modelo a cada clique:** um executor com o `playwright-core` que já vem com o
+  Playwright MCP, no mesmo Chromium. O modelo só tira os valores do pedido e confere o fim; um
+  passo que não bate volta ao modelo, que resolve e propõe a correção ("Corrigir roteiro").
+  Aba nova, pop-up e download na repetição. Cada roteiro mostra o gasto ao gravar e o de cada uso.
+- [ ] **Lista** (imagens antes): uma lista colada ou uma planilha anexada roda o roteiro uma vez
+  por linha, com um "sim" só para o lote antes do que tem efeito, e o relatório no fim (feitas,
+  com erro e o motivo). O exemplo de quem usa: tirar uma NF-e avulsa para cada linha.
+- [ ] **Guardar como roteiro** uma tarefa que o Zé fez sozinho (o cartão "Navegador · N passos"),
+  com os passos que o Playwright MCP já descreve pelo papel e pelo nome.
 - Pronto quando: a segunda vez da mesma tarefa gasta bem menos tokens que a primeira, medido no
-  consumo do dia (cada tarefa mostra o gasto da primeira vez e das seguintes).
+  consumo (cada roteiro mostra o gasto ao gravar e o de cada uso), e uma lista de dez linhas roda
+  com um "sim" só.
 
 ### 3. Sessões de código veem o front
 
@@ -81,5 +94,9 @@ Cada etapa é um PR na `master`, nesta ordem. Só conta como feita com a prova.
   instrução; o que tem efeito continua pedindo o "sim", e a senha só vai ao endereço cadastrado.
 - **Site que muda.** O roteiro é pelo nome do campo, não pela posição; quando quebra, o modelo
   resolve e propõe a correção.
+- **Certificado digital, captcha e bloqueio de robô.** O A1 pode ficar no perfil do Zé com a
+  escolha automática para o site; o A3 precisa do token no computador. Captcha e código de
+  verificação ficam com quem usa (Assumir). Site que bloqueia navegador automatizado: o Zé avisa e
+  para.
 - **Memória e CPU.** O Chromium só sobe quando é usado e fecha depois de um tempo parado; a tela ao
   vivo só é transmitida enquanto alguém assiste.

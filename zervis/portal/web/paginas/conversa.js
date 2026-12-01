@@ -6,7 +6,7 @@ import { compartilhado, carregadas } from "../modulos/estado.js";
 import { dataCompleta, diaDe, rotuloDia } from "../modulos/datas.js";
 import { aplicarDias } from "../modulos/fio-chat.js";
 import { consumoDoDia, gastoDaResposta } from "../modulos/gasto-chat.js";
-import { cartaoNavegador } from "../modulos/navegador-player.js";
+import { cartaoNavegador, cartaoRoteiro, lembrarProposta } from "../modulos/navegador-player.js";
 
 // O chat com o Zé, que o Início mostra (ADR 0136; antes, a página Conversa): o fio de hoje (o que
 // a pessoa falou ou escreveu, as respostas e os avisos) e o campo para escrever. É onde fica o que
@@ -103,10 +103,12 @@ function montarFio() {
   const rolagem = $("rolagem-chat") || fio;
   const embaixo = rolagem.scrollHeight - rolagem.scrollTop - rolagem.clientHeight < 80;
   const hora = (/** @type {string} */ q, /** @type {string} */ antes = "") => `<span title="${dataCompleta(q)}">${antes}${horaFio(q)}</span>`;
+  /** O roteiro proposto (ADR 0145): lembrado para editar e salvar pelo cartão. @param {any} r */
+  const roteiroNaFala = (r) => { lembrarProposta(r); return cartaoRoteiro(r); };
   const balao = (i) => i.tipo === "visual" ? `<div class="fala ze visual-fala">${ANEL}${visualNaFala(i.visual)}</div>`
     : i.tipo === "aviso"
     ? `<div class="fala aviso">${hora(i.quando, "Aviso · ")}<p>${esc(i.texto)}</p></div>`
-    : `<div class="fala ${i.tipo}${i.pendente ? " pendente" : ""}">${i.tipo === "ze" ? ANEL : ""}${anexosNaFala(i.anexos)}${i.texto ? `<p>${esc(i.texto)}</p>` : ""}${hora(i.quando, i.origem === "whatsapp" ? "WhatsApp · " : "")}${i.tipo === "ze" ? cartaoNavegador(i.navegador) : ""}${i.tipo === "ze" ? gastoDaResposta(i.gasto).replace("<details", `<details data-quando="${esc(i.quando)}"${abertos.has(i.quando) ? " open" : ""}`) : ""}</div>`;
+    : `<div class="fala ${i.tipo}${i.pendente ? " pendente" : ""}">${i.tipo === "ze" ? ANEL : ""}${anexosNaFala(i.anexos)}${i.texto ? `<p>${esc(i.texto)}</p>` : ""}${hora(i.quando, i.origem === "whatsapp" ? "WhatsApp · " : "")}${i.tipo === "ze" ? cartaoNavegador(i.navegador) + roteiroNaFala(i.roteiro) : ""}${i.tipo === "ze" ? gastoDaResposta(i.gasto).replace("<details", `<details data-quando="${esc(i.quando)}"${abertos.has(i.quando) ? " open" : ""}`) : ""}</div>`;
   const minhas = enviadas.map((m) => `<div class="fala voce${m.erro ? " erro" : m.entregue ? "" : " enviando"}">${anexosNaFala(m.anexos)}${m.texto ? `<p>${esc(m.texto)}</p>` : ""}${m.erro ? "<span>Não enviado</span>" : hora(m.quando)}</div>`);
   const vezes = new Map();
   const chave = (/** @type {string} */ k) => { vezes.set(k, (vezes.get(k) || 0) + 1); return `${k}#${vezes.get(k)}`; };

@@ -86,6 +86,8 @@ LEITURA = [
     "janela_fechar",  # fechar a própria janela apaga a câmera; abrir (acende) pede confirmação
     "navegador_continuar",  # o resto de uma página que o Zé já leu (só leitura)
     "navegador_estado",  # o navegador ao lado da conversa: a página, o controle e os passos
+    "navegador_gravar",  # passa o navegador a quem usa e grava o que ela faz; nada sai dele
+    "navegador_gravacao_concluir",  # só propõe o roteiro no chat; salvar é de quem usa
     "conectores_listar",
     "conector_testar",  # sobe só o que a pessoa aprovou ao cadastrar
     "atualizacoes_ver",  # só lê; atualizar é no painel

@@ -35,9 +35,11 @@ PAGINAS: dict[str, Pagina] = {
         "lado, o que precisa de quem usa (leads, sessões paradas, revisões), o que o Zé está "
         "fazendo agora, o foco e os números de hoje; e, quando o Zé usa o navegador, um player com "
         "a tela ao vivo dele (mini sobre o chat, lado a lado ou tela cheia), o passo atual e os "
-        "botões Pausar, Assumir, Parar e Fechar (ADR 0143)",
+        "botões Pausar, Assumir, Parar e Fechar (ADR 0143); Gravar passa o navegador a quem usa e "
+        "grava a tarefa que ela faz, e o roteiro proposto vem num cartão no chat para salvar "
+        "(ADR 0145)",
         ("ze_sobre", "atividade_buscar", "historico_buscar", "navegador_estado"),
-        ("navegador",),
+        ("navegador", "gravacao", "gravando"),
     ),
     "imersao": Pagina(
         "Imersão",
@@ -150,9 +152,10 @@ PAGINAS: dict[str, Pagina] = {
     ),
     "skills": Pagina(
         "Skills",
-        "os procedimentos do jeito de quem usa e as sugestões",
+        "os procedimentos do jeito de quem usa e as sugestões; e os roteiros do navegador, "
+        "tarefas gravadas por quem usa que o Zé repete com outros valores (ADR 0145)",
         ("skills_ver", "sugestoes_listar"),
-        ("skill", "skills"),
+        ("skill", "skills", "roteiro", "roteiros"),
     ),
     "conectores": Pagina(
         "Conectores",

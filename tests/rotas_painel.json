@@ -37,7 +37,8 @@
     "empresas",
     "prospeccao",
     "marketing/videos",
-    "navegador"
+    "navegador",
+    "roteiros"
   ],
   "escritas": [
     "cerebro",
@@ -238,7 +239,12 @@
     "navegador/devolver",
     "navegador/parar",
     "navegador/entrada",
-    "navegador/fechar"
+    "navegador/fechar",
+    "navegador/gravar",
+    "navegador/concluir",
+    "navegador/cancelar",
+    "navegador/roteiro/salvar",
+    "navegador/roteiro/descartar"
   ],
   "envios": [
     "conversa/anexo",

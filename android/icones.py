@@ -97,6 +97,8 @@ ICONES_DO_PAINEL = [
     "arrow-left",
     "chevron-up",
     "chevron-down",
+    "circle-dot",
+    "route",
 ]
 
 # O macaco no logo (960 x 960): a caixa da tinta, sem o brilho, medida no próprio desenho.

@@ -11,6 +11,12 @@
   conversa, com o cursor, o clique e o campo que ele preenche. Três tamanhos: mini sobre o chat,
   lado a lado e tela cheia; no celular, uma barra acima do campo. Pausar, Assumir (o clique e o
   teclado vão para a página), Devolver, Parar e Fechar; no chat, o cartão com os passos.
+- **Gravar um roteiro no navegador:** diga "Zé, presta atenção", toque em Gravar no player ou em
+  "Gravar roteiro" em Skills, e faça a tarefa no navegador do Zé. Cada clique e campo vira um
+  passo pelo nome do elemento; senha nunca é gravada. Em Concluir, o Zé propõe o roteiro num
+  cartão no chat: o nome, quando usar, o que muda de uma vez para outra e como saber que deu
+  certo. Salvo, ele aparece em Skills, "Roteiros do navegador" (ADR 0145).
+- **A barra do navegador no celular** volta a ocupar a largura do campo (estava cortada em 80 px).
 
 ## 0.5.2 (27/11/2026)
 
