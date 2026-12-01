@@ -6,7 +6,7 @@ from typing import Any
 
 from zervis import camera_ao_vivo
 from zervis import navegador as navegador_ze
-from zervis.navegador import controle, instalacao, roteiros, tela
+from zervis.navegador import controle, instalacao, lote, roteiros, tela
 from zervis.portal.acoes.pagina import Pagina
 from zervis.portal.servidor import PedidoInvalido
 
@@ -102,6 +102,39 @@ class AcoesNavegador(Pagina):
         except roteiros.RoteiroErro as erro:
             raise PedidoInvalido(str(erro)) from None
         return {"aviso": "Montando o roteiro."}
+
+    def _rodada(self) -> Any:
+        if navegador_ze.RODADA is None:
+            raise PedidoInvalido("Os lotes não estão ligados.")
+        return navegador_ze.RODADA
+
+    def rodar_lote(self, dados: dict[str, Any]) -> dict[str, Any]:
+        """O botão do cartão ("Emitir 12 notas"): o sim de quem usa para o lote inteiro."""
+        id_ = str(dados.get("id", ""))
+        try:
+            self._rodada().comecar(id_)
+        except lote.LoteErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+        return {"lote": lote.cartao(id_), "aviso": "Começando."}
+
+    def refazer_lote(self, dados: dict[str, Any]) -> dict[str, Any]:
+        id_ = str(dados.get("id", ""))
+        linhas = [int(n) for n in dados.get("linhas") or [] if str(n).isdigit()]
+        if not linhas:
+            raise PedidoInvalido("Diga quais linhas refazer.")
+        try:
+            self._rodada().comecar(id_, linhas)
+        except lote.LoteErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+        return {"lote": lote.cartao(id_), "aviso": "Refazendo."}
+
+    def cancelar_lote(self, dados: dict[str, Any]) -> dict[str, Any]:
+        id_ = str(dados.get("id", ""))
+        try:
+            lote.cancelar(id_)
+        except lote.LoteErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+        return {"lote": lote.cartao(id_), "aviso": "Lote cancelado."}
 
     def descartar_roteiro(self, dados: dict[str, Any]) -> dict[str, Any]:
         id_ = str(dados.get("id", ""))

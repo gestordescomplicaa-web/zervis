@@ -67,9 +67,11 @@ dados que mudam a cada vez e para listas: no fundo, RPA, com a IA só onde preci
   média por uso.
 - [ ] **Corrigir roteiro:** um passo que não bate volta ao modelo, que resolve; falta propor a
   correção no cartão "Corrigir roteiro" (imagem já aprovada) e o download na repetição.
-- [ ] **Lista** (imagens antes): uma lista colada ou uma planilha anexada roda o roteiro uma vez
-  por linha, com um "sim" só para o lote antes do que tem efeito, e o relatório no fim (feitas,
-  com erro e o motivo). O exemplo de quem usa: tirar uma NF-e avulsa para cada linha.
+- [x] **Lista** (imagens aprovadas em 01/12/2026): uma planilha em CSV anexada ou linhas coladas
+  rodam o roteiro uma vez por linha, para qualquer tarefa. Um "sim" só para o lote, o progresso
+  no chat e no player, a pausa entre as linhas e o limite por site, a parada em captcha e login
+  que continua do mesmo passo, o erro de uma linha que não para as outras e o relatório no fim.
+- [ ] **Baixar o que cada linha gera** (PDF, XML) e **a planilha em Excel** (`.xlsx`).
 - [x] **Guardar como roteiro** uma tarefa que o Zé fez sozinho: ele navega por conta própria e,
   quando dá certo, o caminho vira roteiro pelo cartão "Navegador" ou pela voz. Com cinco passos
   ou mais, ele oferece guardar. É o jeito principal: gravar fica para o que ele não acha sozinho.

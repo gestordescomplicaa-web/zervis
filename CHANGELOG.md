@@ -2,6 +2,12 @@
 
 ## Não lançado
 
+- **Uma lista pelo roteiro:** mande uma planilha em CSV (ou cole as linhas) e diga o que fazer
+  ("cadastra esses clientes", "tira essas notas"): o Zé monta o lote com o roteiro, mostra no
+  chat as linhas e o botão ("Cadastrar 30 clientes") e só começa com o seu sim. Ele faz uma
+  linha de cada vez, com pausa entre elas e o limite do site; se o site pedir captcha ou login,
+  ele avisa e continua de onde parou quando você devolve; o erro de uma linha não para as
+  outras, e no fim o relatório mostra o que deu erro e o motivo, com "Refazer" (ADR 0145).
 - **Guardar como roteiro o que o Zé fez sozinho:** você pede uma tarefa num site, o Zé descobre o
   caminho por conta própria e, quando dá certo, "Guardar como roteiro" no cartão do chat (ou
   "guarda isso" pela voz) salva os passos. Da próxima vez, ele repete sem a IA a cada clique.

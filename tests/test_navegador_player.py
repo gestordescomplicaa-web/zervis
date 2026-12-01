@@ -620,3 +620,133 @@ def test_guardar_como_roteiro_pelo_cartao(tmp_path: Path) -> None:
         leituras_vivas={"conversa": lambda: copy.deepcopy(conversa)},
     ) as (depuracao, endereco):
         asyncio.run(conferir(depuracao, endereco))
+
+
+def _lote(estado: str, estados: list[str], detalhe: str = "") -> dict[str, Any]:
+    nomes = ["Ana Ribeiro", "Pedro Alves", "Carla Dias"]
+    return {
+        "id": "a1b2c3d4e5f6",
+        "estado": estado,
+        "titulo": "Cadastro de cliente",
+        "colunas": [{"chave": "nome", "rotulo": "Nome"}, {"chave": "plano", "rotulo": "Plano"}],
+        "botao": "Cadastrar 3 clientes",
+        "itens": "clientes",
+        "total": 3,
+        "feitas": estados.count("feita"),
+        "erros": estados.count("erro"),
+        "aviso": "",
+        "minutos": 1,
+        "linhas": [
+            {
+                "n": n,
+                "valores": {"nome": nome, "plano": "Mensal"},
+                "estado": e,
+                "detalhe": detalhe if e == "erro" else "",
+            }
+            for n, (nome, e) in enumerate(zip(nomes, estados, strict=True), 1)
+        ],
+    }
+
+
+@pytest.mark.skipif(CHROMIUM is None, reason="sem Chromium na máquina")
+def test_o_cartao_do_lote_e_o_player(tmp_path: Path) -> None:
+    """ADR 0145, ponto 7: o lote proposto (as colunas do roteiro, o botão do sim), o relatório
+    (as com erro primeiro, refazer) e o player dizendo qual linha de quantas."""
+    pedidos: list[tuple[str, dict[str, Any]]] = []
+
+    def escrita(rota: str, resposta: dict[str, Any]) -> Any:
+        def fazer(dados: dict[str, Any]) -> dict[str, Any]:
+            pedidos.append((rota, dados))
+            return resposta
+
+        return fazer
+
+    conversa = copy.deepcopy(json.loads(RESPOSTAS.read_text())["leituras"]["conversa"])
+    conversa.setdefault("itens", []).extend(
+        [
+            {
+                "quando": "2026-12-01T10:40:00-03:00",
+                "tipo": "ze",
+                "texto": "São 3 clientes.",
+                "lote": _lote("proposto", ["fila"] * 3),
+            },
+            {
+                "quando": "2026-12-01T10:50:00-03:00",
+                "tipo": "ze",
+                "texto": "Pronto.",
+                "lote": {
+                    **_lote("concluido", ["feita", "feita", "erro"], "E-mail inválido"),
+                    "id": "f6e5d4c3b2a1",
+                },
+            },
+        ]
+    )
+    rodando = {
+        **ABERTO,
+        "lote": {
+            "titulo": "Cadastro de cliente",
+            "linha": 2,
+            "total": 3,
+            "feitas": 1,
+            "itens": "clientes",
+            "inicio": time.time() - 60,
+            "espera": False,
+        },
+    }
+    estado_ze = copy.deepcopy(json.loads(RESPOSTAS.read_text())["leituras"]["estado"])
+
+    async def conferir(depuracao: str, endereco: str) -> None:
+        async with websockets.connect(depuracao, max_size=None) as ws:
+            nav = _Navegador(ws)
+            await nav.comando(
+                "Emulation.setDeviceMetricsOverride",
+                {"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False},
+            )
+            await _carregar(nav, endereco + "#inicio")
+            proposto = "document.querySelector('#fio .cartao-lote[data-lote=a1b2c3d4e5f6]')"
+            await _esperar(nav, f"!!{proposto}")
+            assert (
+                await nav.avaliar(
+                    f"[...{proposto}.querySelectorAll('th')].map((t) => t.textContent).join('|')"
+                )
+                == "Nome|Plano"
+            )
+            assert "Cadastrar 3 clientes" in await nav.avaliar(
+                f"{proposto}.querySelector('[data-acao=lote-rodar]').textContent"
+            )
+            await nav.avaliar(f"{proposto}.querySelector('[data-acao=lote-rodar]').click()")
+            await _esperar_pedido(pedidos, "navegador/lote/rodar")
+            assert pedidos[0][1] == {"id": "a1b2c3d4e5f6"}
+            fim = "document.querySelector('#fio .cartao-lote[data-lote=f6e5d4c3b2a1]')"
+            primeira = await nav.avaliar(f"{fim}.querySelector('.linhas-lote li').textContent")
+            assert "Carla Dias" in primeira and "E-mail inválido" in primeira  # a com erro primeiro
+            await nav.avaliar(f"{fim}.querySelector('[data-acao=lote-refazer]').click()")
+            await _esperar_pedido(pedidos, "navegador/lote/refazer")
+            assert pedidos[-1][1] == {"id": "f6e5d4c3b2a1", "linhas": [3]}
+            # O player: a linha de agora de quantas, e a barra do lote.
+            player = "document.getElementById('navegador-ze')"
+            await _esperar(nav, f"!!{player}?.querySelector('[data-tamanho=lado]')")
+            await nav.avaliar(f"{player}.querySelector('[data-tamanho=lado]').click()")
+            await _esperar(nav, f"!!{player}?.querySelector('.lote-nav')")
+            assert (
+                await nav.avaliar(f"{player}.querySelector('.texto-passo').textContent")
+            ).startswith("2 de 3 clientes")
+            assert "1 de 3 feitas" in await nav.avaliar(
+                f"{player}.querySelector('.lote-nav').textContent"
+            )
+            assert not nav.erros, nav.erros
+
+    with _painel(
+        tmp_path,
+        extras={
+            "navegador/lote/rodar": escrita("navegador/lote/rodar", {"aviso": "Começando."}),
+            "navegador/lote/refazer": escrita("navegador/lote/refazer", {"aviso": "Refazendo."}),
+        },
+        leituras_vivas={
+            "navegador": lambda: copy.deepcopy(rodando),
+            "conversa": lambda: copy.deepcopy(conversa),
+            "estado": lambda: copy.deepcopy(estado_ze),
+        },
+        fluxos={"navegador/tela": _tela},
+    ) as (depuracao, endereco):
+        asyncio.run(conferir(depuracao, endereco))

@@ -10,7 +10,7 @@ from zervis import atividade, usuario, visuais
 from zervis.avisos import lidos, mensagens
 from zervis.cerebro import rapido
 from zervis.memoria import anexos
-from zervis.navegador import roteiros
+from zervis.navegador import lote, roteiros
 from zervis.nucleo import precisa as lista_precisa
 from zervis.portal.acoes.apoio import _latencia_de_hoje, linhas_do_registro
 from zervis.portal.acoes.pagina import Pagina
@@ -148,6 +148,10 @@ class AcoesInicio(Pagina):
                         cartao := roteiros.cartao(str(proposta))
                     ):
                         resposta["roteiro"] = cartao  # o roteiro proposto, no estado de agora
+                    if (lote_id := gasto.pop("lote", None)) and (
+                        do_lote := lote.cartao(str(lote_id))
+                    ):
+                        resposta["lote"] = do_lote  # a lista, no estado de agora (ADR 0145)
                     if gasto:
                         resposta["gasto"] = gasto
                 itens.append(resposta)

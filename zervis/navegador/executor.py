@@ -62,6 +62,9 @@ class Resultado:
     detalhe: str = ""
     url: str = ""
     titulo: str = ""
+    # Um aviso na página depois do último passo (o site recusou o dado): só para o lote e o
+    # cartão, nunca para o modelo.
+    alerta: str = ""
 
 
 def preencher(passos: list[dict[str, Any]], valores: dict[str, Any]) -> list[dict[str, Any]]:
@@ -234,6 +237,7 @@ def repetir(
                     feitos=total,
                     url=str(msg.get("url") or ""),
                     titulo=str(msg.get("titulo") or "")[:200],
+                    alerta=" ".join(str(msg.get("alerta") or "").split())[:200],
                 )
                 break
     finally:

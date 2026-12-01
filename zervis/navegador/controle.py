@@ -161,6 +161,8 @@ class Controle:
         # quando algum elemento não estava na leitura (não dá para guardar).
         self.feitos: list[dict[str, Any]] | None = []
         self.ultima_tarefa = ""  # a última tarefa guardável, para "guarda isso como roteiro"
+        self.lote: dict[str, Any] | None = None  # uma lista rodando: qual linha de quantas
+        self.lote_do_pedido = ""  # o lote montado no pedido de agora (o cartão vai na resposta)
 
     def _mudar(self, modo: str) -> None:
         with self._trava:
@@ -204,6 +206,7 @@ class Controle:
         podem ir para os campos sem pergunta (`cerebro/navegador.do_pedido`)."""
         with self._trava:
             self.parado, self._novo, self.roteiro_do_pedido = False, True, ""
+            self.lote_do_pedido = ""
         navegador.lembrar_pedido(texto)
 
     def comecar_roteiro(
@@ -218,6 +221,24 @@ class Controle:
             if desde > 1:
                 for passo in [p for p in self.passos if p["n"] >= desde]:
                     self.passos.remove(passo)
+
+    def comecar_lote(self, titulo: str, linha: int, total: int, feitas: int, itens: str) -> None:
+        with self._trava:
+            inicio = (self.lote or {}).get("inicio") or time.time()
+            self.lote = {
+                "titulo": titulo, "linha": linha, "total": total, "feitas": feitas,
+                "itens": itens, "inicio": inicio, "espera": False,
+            }  # fmt: skip
+
+    def lote_esperando(self, espera: bool) -> None:
+        """O lote parou num captcha ou login e espera quem usa (o player diz "Precisa de você")."""
+        with self._trava:
+            if self.lote is not None:
+                self.lote["espera"] = espera
+
+    def fim_lote(self) -> None:
+        with self._trava:
+            self.lote = None
 
     def fim_roteiro(self) -> None:
         with self._trava:
@@ -298,5 +319,6 @@ class Controle:
                 "gravacao": self.gravacao.foto() if self.gravacao else None,
                 "gravado": self.gravado,
                 "roteiro": self.roteiro,
+                "lote": self.lote,
                 "propondo": self.propondo,
             }

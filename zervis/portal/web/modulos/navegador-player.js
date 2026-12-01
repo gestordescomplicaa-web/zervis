@@ -14,7 +14,10 @@ import { compartilhado } from "./estado.js";
 /** @typedef {{ inicio: number, passos: string[] }} Gravacao */
 /** @typedef {{ passos: string[], hora: number }} Gravado */
 /** @typedef {{ titulo: string, total: number, frases: string[] }} RoteiroRodando */
-/** @typedef {{ disponivel: boolean, falta: string, aberto: boolean, endereco: string, titulo: string, modo: string, parado: boolean, passo: Passo | null, passos: Passo[], gravacao?: Gravacao | null, gravado?: Gravado | null, propondo?: boolean, roteiro?: RoteiroRodando | null }} EstadoNavegador */
+/** @typedef {{ titulo: string, linha: number, total: number, feitas: number, itens: string, inicio: number, espera: boolean }} LoteRodando */
+/** @typedef {{ disponivel: boolean, falta: string, aberto: boolean, endereco: string, titulo: string, modo: string, parado: boolean, passo: Passo | null, passos: Passo[], gravacao?: Gravacao | null, gravado?: Gravado | null, propondo?: boolean, roteiro?: RoteiroRodando | null, lote?: LoteRodando | null }} EstadoNavegador */
+/** @typedef {{ n: number, valores: Record<string, string>, estado: string, detalhe: string }} LinhaLote */
+/** @typedef {{ id: string, estado: string, titulo: string, colunas: { chave: string, rotulo: string }[], botao: string, itens: string, total: number, feitas: number, erros: number, aviso: string, minutos: number, linhas: LinhaLote[] }} CartaoLote */
 /** @typedef {{ id: string, estado: string, nome: string, titulo: string, quando: string, valores: { chave: string, rotulo: string, exemplo: string }[], passos: string[], pronto: string }} Proposta */
 
 const TAMANHO = "ze-navegador-tamanho";
@@ -66,7 +69,7 @@ function relogio() {
 /** Visível: navegador aberto, com uma tarefa (ou com quem usa) e não dispensado. */
 function visivel() {
   if (!estado?.disponivel || !estado.aberto) return false;
-  if (estado.gravacao) return true;
+  if (estado.gravacao || estado.lote) return true;
   if (estado.modo !== "ze") return true;
   if (estado.gravado) return ultimaHora() > dispensado;
   return estado.passos.length > 0 && ultimaHora() > dispensado;
@@ -79,6 +82,12 @@ function situacao() {
   if (e.modo === "voce") return ["voce", "Você no controle", "O Zé espera você devolver."];
   if (e.modo === "pausado") return ["pausado", "Pausado", "O Zé espera você continuar."];
   if (e.parado) return ["parado", "Parado", `${e.passos.length} passos`];
+  if (e.lote) {
+    // Uma lista rodando: qual linha de quantas, e o passo do roteiro nela.
+    const l = e.lote, conta = `${l.linha} de ${l.total}${l.itens ? ` ${l.itens}` : ""}`;
+    if (l.espera) return ["precisa", "Precisa de você", `${conta} · resolva e devolva`];
+    return ["ze", "Zé no controle", e.passo ? `${conta} · Passo ${e.passo.n}${e.roteiro ? ` de ${e.roteiro.total}` : ""} · ${e.passo.frase}` : conta];
+  }
   if (e.passo && zePensando()) return ["ze", "Zé no controle", `Passo ${e.passo.n}${e.roteiro ? ` de ${e.roteiro.total}` : ""} · ${e.passo.frase}`];
   if (e.gravado) return ["pronto", "Gravado", e.propondo ? "Montando o roteiro…" : nPassos(e.gravado.passos.length)];
   return e.passos.length ? ["pronto", "Concluído", `${e.passos.length} passos`] : ["pronto", "Aberto", ""];
@@ -94,6 +103,7 @@ function controles(comRotulo) {
   const gravar = botao("circle-dot", "Gravar", "nav-gravar", "gravar", "", comRotulo);
   if (tipo === "gravando") return botao("arrow-left", "Voltar", "nav-voltar", "", "", false) + botao("check", "Concluir", "nav-concluir", "principal", "", comRotulo) + botao("x", "Cancelar", "nav-cancelar", "", "", comRotulo);
   if (tipo === "voce") return botao("arrow-left", "Voltar", "nav-voltar", "", "", false) + botao("play", "Devolver", "nav-devolver", "principal", "", comRotulo) + gravar + botao("square", "Parar", "nav-parar", "parar", "", comRotulo);
+  if (tipo === "precisa") return botao("hand", "Assumir", "nav-assumir", "principal", "", comRotulo) + botao("square", "Parar", "nav-parar", "parar", "", comRotulo);
   if (tipo === "pausado") return botao("play", "Continuar", "nav-continuar", "principal", "", comRotulo) + botao("hand", "Assumir", "nav-assumir", "", "", comRotulo) + botao("square", "Parar", "nav-parar", "parar", "", comRotulo);
   if (tipo === "ze") return botao("pause", "Pausar", "nav-pausar", "", "", comRotulo) + botao("hand", "Assumir", "nav-assumir", "", "", comRotulo) + botao("square", "Parar", "nav-parar", "parar", "", comRotulo);
   return botao("hand", "Assumir", "nav-assumir", "", "", comRotulo) + gravar + botao("x", "Fechar", "nav-fechar", "", "", comRotulo);
@@ -121,8 +131,19 @@ const selo = () => {
 };
 const linhaPasso = () => `<span class="texto-passo">${esc(situacao()[2])}</span>`;
 
+/** Quanto falta de um lote, pelo tempo de cada linha até aqui. @param {LoteRodando} l */
+function faltaLote(l) {
+  if (!l.feitas || !l.inicio) return "";
+  const minutos = Math.max(1, Math.round((Date.now() / 1000 - l.inicio) / l.feitas * (l.total - l.feitas) / 60));
+  return l.feitas >= l.total ? "" : `uns ${minutos} ${minutos === 1 ? "minuto" : "minutos"}`;
+}
+
 function listaPassos() {
   const e = /** @type {EstadoNavegador} */ (estado);
+  if (e.lote) {
+    const l = e.lote, pct = Math.round(l.feitas / Math.max(1, l.total) * 100);
+    return `<div class="lote-nav"><div class="conta-lote"><span>Lote <strong>${l.feitas} de ${l.total} feitas</strong></span><span>${l.espera ? "esperando você" : faltaLote(l)}</span></div><div class="barra-lote"><span style="width:${pct}%"></span></div></div>`;
+  }
   const gravados = e.gravacao?.passos || (situacao()[1] === "Gravado" ? e.gravado?.passos : null);
   if (gravados) {
     const itens = gravados.map((p) => `<li class="feito"><span class="n">${icone("check")}</span>${esc(p)}</li>`).join("");
@@ -156,7 +177,9 @@ function desenhar() {
   const aberto = /** @type {HTMLDetailsElement | null} */ (player?.querySelector(".passos-nav"))?.open;
   const gravando = situacao()[0] === "gravando", editavel = gravando || situacao()[0] === "voce";
   const html = celular && t === "mini"
-    ? gravando
+    ? estado?.lote && !gravando
+      ? `${tela(true)}<div class="textos"><strong>${esc(estado.lote.titulo)} · ${estado.lote.linha} de ${estado.lote.total}</strong><small>${estado.lote.feitas} feitas${faltaLote(estado.lote) ? ` · ${faltaLote(estado.lote)}` : ""}</small></div>${controles(false).split("</button>")[0]}</button>${janela(["abrir"])}`
+      : gravando
       ? `${tela(true)}<div class="textos">${selo()}<small>${esc(situacao()[2].replace(/^Você no controle · /, ""))}</small></div>${botao("check", "Concluir", "nav-concluir", "principal sem-icone")}${janela(["abrir"])}`
       : `${tela(true)}<div class="textos"><strong>Navegador · ${esc(situacao()[1])}</strong><small>${esc(situacao()[2])}</small></div>${controles(false).split("</button>")[0]}</button>${janela(["abrir"])}`
     : t === "mini"
@@ -337,6 +360,113 @@ export function cartaoRoteiro(r, editando = false) {
   return `<div class="cartao-roteiro" data-roteiro="${esc(r.id)}"><div class="topo-rot">${icone("route")}<strong>Roteiro novo</strong><small>${nPassos(r.passos.length)}</small></div><dl>${linhas}</dl><div class="acoes-rot">${acoes}</div></div>`;
 }
 
+/** Os lotes abertos em "Ver todas" (ficam abertos quando o chat se redesenha). */
+const lotesAbertos = new Set();
+
+/** Uma linha do lote: o primeiro e o último valor ("Maria Souza · R$ 650,00"). @param {CartaoLote} l @param {LinhaLote} linha */
+const quemLote = (l, linha) => {
+  const valores = l.colunas.map((c) => linha.valores[c.chave] || "");
+  return valores.length > 1 ? `${valores[0]} · ${valores[valores.length - 1]}` : valores[0] || "";
+};
+
+const ESTADO_LOTE = /** @type {Record<string, string>} */ ({ feita: "Feita", rodando: "Rodando", fila: "" });
+
+/** @param {CartaoLote} l @param {LinhaLote} linha */
+function linhaLote(l, linha) {
+  const texto = linha.estado === "espera" ? `Esperando você${linha.detalhe ? `: ${linha.detalhe}` : ""}` : linha.estado === "erro" ? linha.detalhe || "Erro" : ESTADO_LOTE[linha.estado] ?? "";
+  const sinal = linha.estado === "feita" ? icone("check") : linha.estado === "erro" ? icone("x") : linha.estado === "espera" ? icone("clock") : "";
+  return `<li class="${esc(linha.estado)}-lote"><span class="num-lote">${linha.n}</span><span class="sinal-lote">${sinal}</span><span class="quem-lote">${esc(quemLote(l, linha))}</span><span class="estado-lote">${esc(texto)}</span></li>`;
+}
+
+/** As linhas que o cartão mostra: perto da de agora; no fim, as com erro primeiro. @param {CartaoLote} l */
+function linhasVisiveis(l) {
+  if (lotesAbertos.has(l.id)) return { lista: l.linhas, resto: 0 };
+  if (l.estado === "concluido") {
+    const erros = l.linhas.filter((x) => x.estado === "erro"), outras = l.linhas.filter((x) => x.estado !== "erro");
+    const lista = [...erros, ...outras].slice(0, Math.max(4, erros.length));
+    return { lista, resto: l.total - lista.length };
+  }
+  const agora = l.linhas.findIndex((x) => ["rodando", "espera"].includes(x.estado));
+  const centro = agora >= 0 ? agora : l.linhas.findIndex((x) => x.estado === "fila");
+  const inicio = Math.max(0, (centro >= 0 ? centro : 0) - 2);
+  const lista = l.linhas.slice(inicio, inicio + 6);
+  return { lista, resto: l.total - inicio - lista.length };
+}
+
+/** A lista no chat (ADR 0145): proposta, rodando, esperando, parada ou concluída. @param {CartaoLote | undefined} l */
+export function cartaoLote(l) {
+  if (!l?.id) return "";
+  if (l.estado === "cancelado") return `<div class="cartao-lote curto">${icone("route")}<div><strong>Lote cancelado</strong><small>${esc(l.titulo)}</small></div></div>`;
+  const dados = `data-id="${esc(l.id)}"`;
+  const todas = `<button type="button" class="discreta-rot" data-acao="lote-todas" ${dados}>${lotesAbertos.has(l.id) ? "Ver menos" : "Ver todas"}</button>`;
+  if (l.estado === "proposto") {
+    const colunas = l.colunas.map((c) => `<th>${esc(c.rotulo)}</th>`).join("");
+    const mostradas = lotesAbertos.has(l.id) ? l.linhas : l.linhas.slice(0, 5);
+    const corpo = mostradas.map((x) => `<tr>${l.colunas.map((c) => `<td>${esc(x.valores[c.chave] || "")}</td>`).join("")}</tr>`).join("");
+    const mais = l.total > mostradas.length ? `<tr class="mais-lote"><td colspan="${l.colunas.length}">e mais ${l.total - mostradas.length} linhas</td></tr>` : "";
+    return `<div class="cartao-lote" data-lote="${esc(l.id)}"><div class="topo-rot">${icone("route")}<strong>Lote · ${esc(l.titulo)}</strong><small>${l.total} linhas</small></div>
+      <table class="tabela-lote"><tr>${colunas}</tr>${corpo}${mais}</table>
+      <div class="resumo-lote"><span>Tempo estimado <strong>uns ${l.minutos} ${l.minutos === 1 ? "minuto" : "minutos"}</strong></span></div>
+      <div class="acoes-rot">${botao("check", l.botao, "lote-rodar", "principal", dados)}<button type="button" class="discreta-rot" data-acao="lote-todas" ${dados}>${lotesAbertos.has(l.id) ? "Ver menos" : "Revisar a lista"}</button><button type="button" class="discreta-rot" data-acao="lote-cancelar" ${dados}>Cancelar</button></div></div>`;
+  }
+  const { lista, resto } = linhasVisiveis(l);
+  const itens = lista.map((x) => linhaLote(l, x)).join("") + (resto > 0 ? `<li class="fila-lote"><span></span><span></span><span class="quem-lote">e mais ${resto} ${l.estado === "concluido" ? "feitas" : "linhas"}</span><span></span></li>` : "");
+  const pct = Math.round(l.feitas / Math.max(1, l.total) * 100);
+  const titulo = l.estado === "concluido" ? "Lote concluído" : l.estado === "parado" ? "Lote parado" : `Lote · ${esc(l.titulo)}`;
+  const conta = l.estado === "concluido" ? `${l.feitas} de ${l.total} feitas` : `${l.feitas} de ${l.total}`;
+  const aviso = l.aviso === "limite" ? `<div class="resumo-lote"><span>Esperando o limite de vezes deste site.</span></div>` : "";
+  const acoes = l.estado === "rodando"
+    ? botao("pause", "Pausar lote", "nav-pausar", "") + botao("square", "Parar", "nav-parar", "parar")
+    : l.estado === "espera"
+    ? botao("hand", "Assumir", "nav-assumir", "principal") + botao("square", "Parar", "nav-parar", "parar")
+    : l.estado === "parado"
+    ? botao("play", "Continuar", "lote-rodar", "principal", dados) + todas
+    : (l.erros ? botao("repeat", l.erros === 1 ? "Refazer a com erro" : `Refazer as ${l.erros} com erro`, "lote-refazer", "principal", dados) : "") + todas;
+  const resumo = l.estado === "concluido" ? `<div class="resumo-lote"><span>Feitas <strong>${l.feitas}</strong></span><span>Com erro <strong>${l.erros}</strong></span></div>` : "";
+  return `<div class="cartao-lote" data-lote="${esc(l.id)}"><div class="topo-rot">${icone("route")}<strong>${titulo}</strong><small>${conta}</small></div>
+    <div class="barra-lote"><span style="width:${pct}%"></span></div><ul class="linhas-lote">${itens}</ul>${aviso}${resumo}<div class="acoes-rot">${acoes}</div></div>`;
+}
+
+/** Os lotes na tela, para redesenhar sem voltar ao servidor. @type {Map<string, CartaoLote>} */
+const lotes = new Map();
+
+/** @param {CartaoLote | undefined} l */
+export function lembrarLote(l) { if (l?.id) lotes.set(l.id, l); }
+
+/** @param {string} id @param {CartaoLote} l */
+function redesenharLote(id, l) {
+  lotes.set(id, l);
+  const no = document.querySelector(`.cartao-lote[data-lote="${CSS.escape(id)}"]`);
+  if (no) no.outerHTML = cartaoLote(l);
+}
+
+/** @param {string} rota @param {Record<string, unknown>} corpo */
+async function pedirLote(rota, corpo) {
+  try {
+    const r = await api(rota, corpo);
+    if (r.lote) redesenharLote(String(corpo.id), r.lote);
+    if (r.aviso) toast(r.aviso);
+  } catch (erro) { toast(String(/** @type {Error} */ (erro).message || erro)); }
+}
+
+Object.assign(ACOES, {
+  /** @param {HTMLButtonElement} b */
+  "lote-rodar": (b) => pedirLote("navegador/lote/rodar", { id: b.dataset.id || "" }),
+  /** @param {HTMLButtonElement} b */
+  "lote-cancelar": (b) => pedirLote("navegador/lote/cancelar", { id: b.dataset.id || "" }),
+  /** @param {HTMLButtonElement} b */
+  "lote-refazer": (b) => {
+    const l = lotes.get(b.dataset.id || "");
+    pedirLote("navegador/lote/refazer", { id: b.dataset.id || "", linhas: (l?.linhas || []).filter((x) => x.estado === "erro").map((x) => x.n) });
+  },
+  /** @param {HTMLButtonElement} b */
+  "lote-todas": (b) => {
+    const id = b.dataset.id || "", l = lotes.get(id);
+    if (lotesAbertos.has(id)) lotesAbertos.delete(id); else lotesAbertos.add(id);
+    if (l) redesenharLote(id, l);
+  },
+});
+
 /** As propostas na tela, para editar e redesenhar sem voltar ao servidor. @type {Map<string, Proposta>} */
 const propostas = new Map();
 
@@ -514,6 +644,46 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .cartao-roteiro ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .cartao-roteiro .suave { color: var(--apagado); }
 .cartao-roteiro .acoes-rot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cartao-lote { box-sizing: border-box; width: 100%; max-width: 520px; min-width: 0; display: grid; gap: 12px; padding: 14px 16px; margin-top: 8px; border-radius: 12px; border: 1px solid var(--borda-forte); background: var(--vidro); font-size: 13px; }
+.cartao-lote .topo-rot .i, .cartao-lote.curto > .i { width: 16px; height: 16px; color: var(--acento); flex: none; }
+.cartao-lote .topo-rot { display: flex; align-items: center; gap: 8px; }
+.cartao-lote .topo-rot strong { font-size: 14px; }
+.cartao-lote .topo-rot small { color: var(--suave); margin-left: auto; white-space: nowrap; }
+.cartao-lote .acoes-rot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cartao-lote.curto { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+.cartao-lote.curto > div { display: grid; min-width: 0; flex: 1; }
+.cartao-lote.curto small { color: var(--suave); }
+.tabela-lote { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12.5px; }
+.tabela-lote th { text-align: left; font-weight: 500; color: var(--suave); padding: 0 8px 6px 0; border-bottom: 1px solid var(--borda); }
+.tabela-lote td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--borda); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tabela-lote tr.mais-lote td { color: var(--suave); border-bottom: none; }
+.resumo-lote { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--suave); }
+.resumo-lote strong { color: var(--texto); font-weight: 600; }
+.barra-lote { height: 6px; border-radius: 3px; background: var(--realce); overflow: hidden; }
+.barra-lote span { display: block; height: 100%; background: var(--acento); border-radius: inherit; transition: width .4s; }
+.linhas-lote { list-style: none; margin: 0; padding: 0; display: grid; }
+.linhas-lote li { display: grid; grid-template-columns: 22px 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--borda); }
+.linhas-lote li:last-child { border-bottom: none; }
+.num-lote { color: var(--apagado); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.sinal-lote { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; }
+.sinal-lote .i { width: 12px; height: 12px; }
+.feita-lote .sinal-lote { background: rgb(95 214 160 / .14); color: var(--bom); }
+.rodando-lote .sinal-lote { background: var(--acento-suave); color: var(--acento); }
+.rodando-lote .sinal-lote::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.espera-lote .sinal-lote { background: rgb(239 190 124 / .14); color: var(--alerta); }
+.erro-lote .sinal-lote { background: rgb(240 135 126 / .14); color: var(--erro); }
+.fila-lote { color: var(--apagado); }
+.fila-lote .sinal-lote { border: 1px solid var(--borda-forte); }
+li.fila-lote:last-child .sinal-lote { border: none; }
+.quem-lote { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.estado-lote { color: var(--suave); font-size: 12px; text-align: right; white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.feita-lote .estado-lote { color: var(--bom); }
+.erro-lote .estado-lote { color: var(--erro); }
+.espera-lote .estado-lote { color: var(--alerta); }
+.lote-nav { display: grid; gap: 6px; }
+.conta-lote { display: flex; justify-content: space-between; color: var(--suave); font-size: 12.5px; }
+.conta-lote strong { color: var(--texto); font-weight: 600; }
+.selo-nav.precisa { color: var(--alerta); background: rgb(239 190 124 / .12); }
 .discreta-rot { color: var(--suave); background: none; border: none; font: 500 13px var(--sans); padding: 0 6px; cursor: pointer; }
 .discreta-rot:hover { color: var(--texto); }
 .cartao-roteiro.curto { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }

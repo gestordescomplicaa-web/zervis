@@ -95,10 +95,24 @@ página foge do gravado, conferir o fim).
    roteiro"; pela voz, `navegador_guardar_roteiro`. Os passos vão à mesma proposta da gravação
    (ponto 3) e ao mesmo cartão. Com cinco passos ou mais, o Zé oferece guardar uma vez, no fim da
    resposta.
-7. **Lista (com imagens antes).** Uma lista colada ou uma planilha anexada roda o roteiro uma
-   vez por linha. Um "sim" só para o lote, mostrando as linhas, antes do primeiro passo com
-   efeito; o erro de uma linha não para as outras; no fim, o relatório (feitas, com erro e o
-   motivo).
+7. **Lista** (imagens aprovadas em 01/12/2026). Vale para qualquer roteiro e qualquer lista:
+   nada é de um site. `roteiro_lote` lê uma planilha em CSV anexada (UTF-8 ou o Windows-1252 do
+   Excel, com vírgula, ponto e vírgula ou tab) pelo mapa que o modelo monta lendo o cabeçalho, ou
+   linhas coladas, e monta o lote (`zervis/navegador/lote.py`). O cartão no chat mostra as
+   colunas (os valores do roteiro), as primeiras linhas, o tempo estimado e o botão com o verbo
+   do passo com efeito e o que cada linha é ("Emitir 12 notas", "Cadastrar 30 clientes"; sem
+   efeito, "Rodar 12 vezes"). **Um "sim" só para o lote:** o botão, ou a aprovação falada de
+   `roteiro_lote_rodar` (nunca livre), antes de qualquer passo. O lote roda numa linha própria,
+   uma linha de cada vez pelo executor: o ritmo de gente entre os passos e uma pausa de 4 a 9 s
+   entre as linhas; o limite por site conta cada linha e, cheio, o lote espera a janela
+   ("Esperando o limite de vezes deste site"). Captcha, login ou bloqueio: a linha espera, o
+   player diz "Precisa de você", o Zé avisa no chat, e quando quem usa assume e devolve a mesma
+   linha continua do mesmo passo (até 30 minutos). Um aviso de erro na página depois do último
+   passo (`role="alert"` e afins, com palavras como inválido, obrigatório, já cadastrado) marca
+   a linha com o motivo e o lote segue; o site que mudou para o lote, e o modelo resolve. No fim,
+   o relatório (as com erro primeiro) e "Refazer as com erro"; `roteiro_lote_refazer` troca um
+   valor corrigido antes. O que vem da página fica no cartão e no registro, nunca na instrução ao
+   modelo.
 8. **Login.** O passo de senha não se repete: se o site pedir login, o Zé para e pede para quem
    usa entrar (Assumir, entrar, Devolver); o login fica no perfil do Zé. Certificado digital A1
    pode entrar no perfil do Zé com a escolha automática para o endereço do site (política

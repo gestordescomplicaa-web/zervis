@@ -38,7 +38,8 @@ PAGINAS: dict[str, Pagina] = {
         "botões Pausar, Assumir, Parar e Fechar (ADR 0143); Gravar passa o navegador a quem usa e "
         "grava a tarefa que ela faz, e o roteiro proposto vem num cartão no chat para salvar; "
         'uma tarefa que o Zé fez sozinho também vira roteiro, por "Guardar como roteiro" '
-        "(ADR 0145)",
+        "(ADR 0145); uma lista roda o roteiro uma vez por linha, com um cartão no chat que mostra "
+        "o lote, o progresso e o relatório",
         ("ze_sobre", "atividade_buscar", "historico_buscar", "navegador_estado"),
         ("navegador", "gravacao", "gravando"),
     ),
