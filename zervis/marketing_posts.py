@@ -459,10 +459,10 @@ class Posts:
             destino, n = self.pasta_fotos / f"{base}-{n}.jpg", n + 1
         try:
             with Image.open(io.BytesIO(dados)) as imagem:
-                imagem = imagem.convert("RGB")
-                imagem.thumbnail((LADO_FOTO, LADO_FOTO))
+                rgb = imagem.convert("RGB")
+                rgb.thumbnail((LADO_FOTO, LADO_FOTO))
                 self.pasta_fotos.mkdir(parents=True, exist_ok=True, mode=0o700)
-                imagem.save(destino, "JPEG", quality=90)
+                rgb.save(destino, "JPEG", quality=90)
         except (UnidentifiedImageError, OSError, ValueError):
             raise PostErro("O arquivo não é uma imagem.") from None
         return destino.name
