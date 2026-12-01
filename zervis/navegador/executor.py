@@ -169,7 +169,7 @@ def repetir(
     ritmo = ritmo or Ritmo()
     agora = time.time()
     if limite := ritmo.conferir(host, agora):
-        return Resultado(False, total, motivo="limite", detalhe=limite)
+        return Resultado(False, total, motivo="limite", detalhe=limite, url=f"https://{host}/")
     ritmo.contar(host, agora)
     controle.comecar_roteiro(
         str(roteiro.get("titulo") or roteiro.get("nome") or ""),
@@ -264,21 +264,32 @@ def _esperar_a_vez(
     return not controle.parado
 
 
+def site_seguro(url: str) -> str:
+    """Só o nome do site, com letras, números, ponto e hífen: nada que a página escreveu."""
+    host = endereco_curto(url).split("/", 1)[0].lower()
+    return re.sub(r"[^a-z0-9.-]", "", host)[:80] or "o site"
+
+
 def para_o_modelo(r: Resultado, roteiro: dict[str, Any]) -> str:
-    """O resultado, na frase que diz ao modelo o que fazer em seguida."""
+    """O resultado, numa instrução fixa ao modelo. Nada que veio da página entra aqui (o nome
+    do elemento, o erro do Playwright, o título): só o número do passo, que o modelo confere no
+    SKILL.md, e o nome do site. O nome e o erro ficam em `r` para o player e o registro."""
     pronto = roteiro.get("pronto") or "a última página mostra o resultado"
     if r.ok:
-        # Só o site, sem o título nem o texto da página: o que vem dela é lido pelas ferramentas
-        # do navegador, que marcam o turno como de fora (ADR 0073).
-        site = endereco_curto(r.url).split("/", 1)[0] or "a página"
         return (
             f"Roteiro feito: {r.total} passos, sem o modelo a cada clique, e a página está em "
-            f"{site}. Pronto quando: {pronto}. Confira só isso (browser_find com o que o pronto "
-            "quando diz) e responda com o resultado."
+            f"{site_seguro(r.url)}. Pronto quando: {pronto}. Confira só isso (browser_find com o "
+            "que o pronto quando diz) e responda com o resultado."
         )
-    onde = f"no passo {r.n} ({r.frase})" if r.n else "antes de começar"
+    onde = (
+        f"no passo {r.n} de {r.total} (os passos estão no SKILL.md)" if r.n else "antes de começar"
+    )
     if r.motivo == "limite":
-        return f"O roteiro não rodou: {r.detalhe}. Diga isso a quem usa e espere."
+        return (
+            f"O roteiro não rodou: chegou ao limite de vezes por hora ou por dia em "
+            f"{site_seguro(r.url)}, que protege a conta de quem usa de um bloqueio. Diga isso e "
+            "espere."
+        )
     if r.motivo in ("captcha", "bloqueio", "login"):
         o_que = {
             "captcha": "um captcha",
@@ -293,7 +304,7 @@ def para_o_modelo(r: Resultado, roteiro: dict[str, Any]) -> str:
     if r.motivo == "parado":
         return f"Quem usa parou o roteiro {onde}. Diga em uma frase até onde foi e espere."
     return (
-        f"O roteiro parou {onde}: {r.detalhe or 'o elemento não apareceu'}. O site pode ter "
-        "mudado. Continue a tarefa daqui com as ferramentas do navegador (leia a página antes) "
-        "e, no fim, conte em uma frase o que estava diferente."
+        f"O roteiro parou {onde}: o elemento desse passo não apareceu. O site pode ter mudado. "
+        "Continue a tarefa daqui com as ferramentas do navegador (leia a página antes) e, no fim, "
+        "conte em uma frase o que estava diferente."
     )
