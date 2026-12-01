@@ -533,7 +533,6 @@ class Nucleo(
             autoaprovar_de_fora=navegador.autoaprovar,  # o que não muda nada fora da tela
             vigia=navegador_ze.CONTROLE,  # Pausar, Assumir e Parar no painel (ADR 0143)
         )
-        navegador_ze.instalacao.preparar(ao_terminar=self.recarregar_conectores)
         self.escolhido = ESTADO / "cerebro"
         self.modelos_escolhidos = ESTADO / "cerebro-modelos.json"
         catalogo.aplicar_modelos(cfg, catalogo.ler_modelos(self.modelos_escolhidos))
@@ -565,6 +564,9 @@ class Nucleo(
             self._primeiro_texto_do_cerebro,
         )
         self.ponte.ao_expirar_aprovacao = lambda: self.eventos.put(e.AprovacaoExpirou())
+        # Só depois da ponte: instalado em menos de um segundo, o navegador remontava o cérebro
+        # antes de ela existir e ficava desligado até o Zé reiniciar (01/12/2026).
+        navegador_ze.instalacao.preparar(ao_terminar=self.recarregar_conectores)
         self.portal: Portal | None = None
         self.acesso = Acesso(ao_entrar=self._aparelho_entrou)  # quem entra de outro aparelho
         self.tunel = tunel.Tunel(self._tunel_pronto, self._tunel_caiu)  # acesso de qualquer lugar
