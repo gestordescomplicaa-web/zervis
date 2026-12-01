@@ -557,4 +557,5 @@ blockquote.trecho { margin: 8px 0 0; padding: 8px 12px; border-left: 2px solid v
 .consumo-rot div { display: grid; gap: 2px; }
 .consumo-rot strong { font-size: 18px; font-weight: 600; }
 .consumo-rot small { color: var(--suave); font-size: 12px; }
+.consumo-rot .bom strong { color: var(--bom); }
 @media (max-width: 720px) { .detalhe-rot dl { grid-template-columns: 1fr; gap: 4px; } .detalhe-rot dd { margin-bottom: 8px; } }

@@ -358,8 +358,9 @@ def skill_md(roteiro: dict[str, Any]) -> str:
         "---",
         f"# {roteiro['titulo']}",
         "",
-        "Roteiro do navegador: os passos estão no roteiro.json, pelo papel e pelo nome de cada "
-        "elemento. Faça-os no seu navegador com os valores do pedido.",
+        "Roteiro do navegador: use roteiro_usar com os valores do pedido (o Zé faz os passos sem "
+        "pensar a cada clique). Os passos abaixo são para conferir e para continuar à mão se o "
+        "roteiro parar.",
         "",
         "## Valores",
         *(
@@ -444,9 +445,28 @@ def listar(skills: Skills) -> list[dict[str, Any]]:
                 "ligada": nome in ligadas,
                 "usos": int((uso.get(nome) or {}).get("usos") or 0),
                 "tokens_gravar": int(roteiro.get("tokens_gravar") or 0),
+                "tokens_por_uso": (
+                    int(roteiro.get("tokens_usos") or 0) // int(roteiro["usos_medidos"])
+                    if roteiro.get("usos_medidos")
+                    else 0
+                ),
             }
         )
     return itens
+
+
+def registrar_uso(skills: Skills, nome: str, tokens: int) -> None:
+    """O gasto do pedido que usou o roteiro: Skills mostra a média por uso (a prova da etapa 2:
+    a segunda vez gasta bem menos que a primeira)."""
+    with _trava:
+        roteiro = ler(skills, nome)
+        if roteiro is None:
+            return
+        roteiro["usos_medidos"] = int(roteiro.get("usos_medidos") or 0) + 1
+        roteiro["tokens_usos"] = int(roteiro.get("tokens_usos") or 0) + max(0, int(tokens))
+        (skills.pasta / nome / ARQUIVO).write_text(
+            json.dumps(roteiro, ensure_ascii=False, indent=2)
+        )
 
 
 def e_roteiro(skills: Skills, nome: str) -> bool:

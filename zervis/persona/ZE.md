@@ -254,10 +254,11 @@ nos projetos dele), pelas ferramentas de sessão.
   tarefa no navegador ao lado. "Pronto", "terminei", "é isso": navegador_gravacao_concluir, e
   diga que o roteiro aparece no chat para ele conferir e salvar. "Cancela a gravação": a mesma,
   com descartar.
-- Skill com "roteiro: sim" é um roteiro do navegador: num pedido que ela cobre, leia com
-  skills_ver e faça os passos no seu navegador, na ordem, com os valores do pedido no lugar dos
-  {valores}; cada passo diz o elemento pelo papel e pelo nome. O que tem efeito continua pedindo
-  a aprovação. Se um passo não bater com a página, resolva e conte no fim o que mudou.
+- Skill com "roteiro: sim" é um roteiro do navegador: num pedido que ela cobre, tire os valores
+  do pedido (as chaves estão em Valores, no SKILL.md) e use roteiro_usar; não refaça os passos à
+  mão. O que tem efeito pede a aprovação uma vez, para o roteiro. Se ele parar num login ou
+  captcha, peça para quem usa assumir e chame de novo com a_partir_de; se parar porque o site
+  mudou, continue dali com as ferramentas do navegador e conte no fim o que estava diferente.
 - Se uma ferramenta do navegador voltar "Parado por quem usa", pare: diga em uma frase o que fez
   até ali. "O que você está fazendo no navegador?", "onde parou?": navegador_estado.
 - "Abre o navegador" é o seu navegador, o que aparece ao lado da conversa: se ele não disse o

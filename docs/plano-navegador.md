@@ -59,10 +59,14 @@ dados que mudam a cada vez e para listas: no fundo, RPA, com a IA só onde preci
   passo pelo elemento (nunca a senha); Concluir manda os passos a uma consulta ao modelo, que
   propõe o nome, os valores e o "pronto quando". O cartão no chat salva, edita ou descarta; os
   salvos ficam em Skills, "Roteiros do navegador".
-- [ ] **Repetir sem o modelo a cada clique:** um executor com o `playwright-core` que já vem com o
-  Playwright MCP, no mesmo Chromium. O modelo só tira os valores do pedido e confere o fim; um
-  passo que não bate volta ao modelo, que resolve e propõe a correção ("Corrigir roteiro").
-  Aba nova, pop-up e download na repetição. Cada roteiro mostra o gasto ao gravar e o de cada uso.
+- [x] **Repetir sem o modelo a cada clique:** `roteiro_usar` e um executor com o `playwright-core`
+  que já vem com o Playwright MCP, no mesmo Chromium. O modelo só tira os valores do pedido e
+  confere o fim. Ritmo de gente (1 a 2,5 s entre os passos), limite por site (30 por hora, 200
+  por dia), parada em captcha, bloqueio e login (quem usa assume e o roteiro continua do mesmo
+  passo). Pede o "sim" uma vez só se tiver passo com efeito. Skills mostra o gasto ao gravar e a
+  média por uso.
+- [ ] **Corrigir roteiro:** um passo que não bate volta ao modelo, que resolve; falta propor a
+  correção no cartão "Corrigir roteiro" (imagem já aprovada) e o download na repetição.
 - [ ] **Lista** (imagens antes): uma lista colada ou uma planilha anexada roda o roteiro uma vez
   por linha, com um "sim" só para o lote antes do que tem efeito, e o relatório no fim (feitas,
   com erro e o motivo). O exemplo de quem usa: tirar uma NF-e avulsa para cada linha.

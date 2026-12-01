@@ -1,8 +1,9 @@
 # 0145 — Roteiros do navegador: aprender fazendo e repetir com outros valores
 
 - Data: 01/12/2026
-- Status: **Aceito** (pedido de quem usa, 01/12/2026; imagens aprovadas no mesmo dia). Este PR
-  traz gravar e propor; repetir sem o modelo, a lista e a correção vêm nos próximos.
+- Status: **Aceito** (pedido de quem usa, 01/12/2026; imagens aprovadas no mesmo dia). Gravar e
+  propor entraram no #280; repetir sem o modelo (ponto 6), no PR seguinte; a lista e a correção
+  proposta vêm depois.
 - Plano: [docs/plano-navegador.md](../plano-navegador.md), etapa 2. Continua o
   [ADR 0143](0143-navegador-do-ze-ao-lado-da-conversa.md). O número 0144 está reservado para a
   orquestração por tarefas (`docs/plano-orquestracao.md`, ainda num branch).
@@ -60,14 +61,29 @@ página foge do gravado, conferir o fim).
    repete os roteiros. O catálogo de skills do cérebro leva os roteiros, e a persona diz para
    seguir os passos com os valores do pedido. Enquanto o executor do próximo PR não chega, o
    modelo faz os passos com as ferramentas do navegador: já sabe o caminho e lê menos.
-6. **Repetir sem o modelo (próximo PR).** Um executor em Node com o `playwright-core` que já
-   vem com o Playwright MCP (mesma versão e integridade, nada novo instalado), ligado ao mesmo
-   Chromium pelo CDP (`connectOverCDP`). O Python do Zé comanda: cada passo vira
-   `getByRole(papel, {name})` com o valor no lugar, com a espera do próprio Playwright. O modelo
-   só tira os valores do pedido e confere o fim. Um passo que não bate (o botão mudou de nome, uma
-   pergunta nova na página) devolve a vez ao modelo, que resolve com as ferramentas de sempre e
-   propõe a correção no cartão "Corrigir roteiro". O que tem efeito (enviar, emitir, pagar)
-   continua pedindo o "sim", pelo papel e pelo nome, como no ponto 4 do ADR 0143.
+6. **Repetir sem o modelo.** A ferramenta `roteiro_usar(nome, valores, a_partir_de)` roda o
+   `executor.mjs`, em Node, com o `playwright-core` que já vem com o Playwright MCP (mesma versão
+   e integridade, nada novo instalado), ligado ao mesmo Chromium pelo CDP (`connectOverCDP`):
+   quem assiste vê a mesma aba, com "Roteiro · Distância no Maps · Passo 3 de 5" e os passos que
+   faltam em cinza. Cada passo vira `getByRole(papel, {name})` com o valor no lugar, com a espera
+   do próprio Playwright; combobox e busca recebem o texto tecla a tecla (as sugestões aparecem).
+   O Python do Zé (`executor.py`) dá a vez a cada passo, e é aí que ficam as proteções que quem
+   usa pediu contra bloqueio:
+   - **ritmo de gente:** uma pausa sorteada de 1 a 2,5 s entre os passos, nunca uma rajada;
+   - **limite por site:** no máximo 30 repetições por hora e 200 por dia no mesmo site
+     (`<dados>/navegador/ritmo.json`);
+   - **parar e chamar:** um captcha na tela (hCaptcha, reCAPTCHA, Cloudflare), acesso negado,
+     HTTP 403 ou 429 e o campo de senha param o roteiro antes do passo; o modelo pede para quem
+     usa assumir, resolver e devolver, e chama de novo com `a_partir_de`. Nunca tenta passar;
+   - Pausar e Assumir seguram o próximo passo; Parar encerra.
+   O modelo só tira os valores do pedido e confere o fim (o "pronto quando"). Um passo que não
+   bate (o botão mudou de nome) devolve a vez ao modelo, que continua com as ferramentas do
+   navegador e conta o que mudou; a correção proposta no cartão "Corrigir roteiro" vem depois.
+   **Aprovação:** a regra do ponto 4 do ADR 0143 vale para o roteiro inteiro. Roda sem perguntar
+   quando nenhum passo tem efeito (nenhum elemento com nome de enviar, emitir, pagar e afins; o
+   Enter só depois de uma busca) e cada valor veio do pedido; senão, pede o "sim" uma vez, com a
+   frase dizendo os valores e o que tem efeito ("ele clica em "Emitir nota""). Cada pedido que
+   usa um roteiro guarda o gasto nele, e Skills mostra os tokens ao gravar e a média por uso.
 7. **Lista (com imagens antes).** Uma lista colada ou uma planilha anexada roda o roteiro uma
    vez por linha. Um "sim" só para o lote, mostrando as linhas, antes do primeiro passo com
    efeito; o erro de uma linha não para as outras; no fim, o relatório (feitas, com erro e o

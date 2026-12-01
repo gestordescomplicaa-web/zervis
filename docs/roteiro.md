@@ -26,9 +26,9 @@ Fora do congelamento, a pedido de quem usa (01/12/2026): o **navegador do Zé** 
 conversa, como o Manus ([plano](plano-navegador.md), ADR 0143): ele lê, tira print e executa, quem
 usa assiste e pode assumir; depois, aprender as tarefas que repete para gastar menos tokens, e a
 porta para automações no estilo RPA. Etapa 1 feita e provada por quem usa (01/12/2026): a base,
-o player no Início e o cursor do Zé. Etapa 2 em andamento (ADR 0145): gravar uma tarefa e propor
-o roteiro feitos; faltam repetir sem o modelo, a lista (uma NF-e por linha) e guardar uma tarefa
-feita pelo Zé.
+o player no Início e o cursor do Zé. Etapa 2 em andamento (ADR 0145): gravar, propor e repetir
+sem o modelo (com ritmo de gente, limite por site e parada em captcha) feitos; faltam a correção
+proposta, a lista (uma NF-e por linha) e guardar uma tarefa feita pelo Zé.
 
 ## Onde estamos (passagem de 16/10/2026)
 

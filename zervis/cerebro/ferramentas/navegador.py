@@ -3,9 +3,12 @@
 As outras ferramentas do navegador são do Playwright MCP. `navegador_continuar` é do Zé porque a
 leitura inteira, já mascarada, fica gravada aqui, e o cérebro não lê arquivos;
 `navegador_estado` conta o que quem usa vê ao lado da conversa (ADR 0143); `navegador_gravar` e
-`navegador_gravacao_concluir` gravam uma tarefa que quem usa faz, para virar roteiro (ADR 0145).
+`navegador_gravacao_concluir` gravam uma tarefa que quem usa faz, para virar roteiro, e
+`roteiro_usar` repete um roteiro salvo sem o modelo a cada clique (ADR 0145).
 """
 
+import asyncio
+import contextlib
 from typing import Any
 
 from claude_agent_sdk import SdkMcpTool, tool
@@ -13,6 +16,8 @@ from claude_agent_sdk import SdkMcpTool, tool
 from zervis import navegador as navegador_ze
 from zervis.cerebro import navegador
 from zervis.cerebro.ferramentas.comum import _erro, _texto
+from zervis.habilidades.skills import SkillErro, Skills
+from zervis.navegador import executor, roteiros
 
 MODOS = {"ze": "com o Zé", "pausado": "pausado", "voce": "com quem usa (assumiu)"}
 
@@ -43,7 +48,10 @@ def resumo(estado: dict[str, Any]) -> str:
     return "\n".join(linhas)
 
 
-def ferramentas() -> list[SdkMcpTool[Any]]:
+def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
+    if skills is not None:  # a regra de aprovação lê o roteiro antes de liberar (ADR 0145)
+        navegador.LER_ROTEIRO = lambda nome: roteiros.ler(skills, nome)
+
     @tool(
         navegador.CONTINUAR,
         "Continua a leitura de uma página que o navegador cortou (o aviso de corte traz a "
@@ -100,4 +108,50 @@ def ferramentas() -> list[SdkMcpTool[Any]]:
             "instantes; diga que ela confere e salva por lá."
         )
 
-    return [navegador_continuar, navegador_estado, navegador_gravar, navegador_gravacao_concluir]
+    @tool(
+        "roteiro_usar",
+        "Repete um roteiro do navegador (skill com roteiro: sim) com os valores do pedido, sem "
+        "pensar a cada clique: o Zé faz os passos no ritmo de quem usa o site, e quem usa "
+        "assiste. valores = {chave: valor}, com as chaves da seção Valores do SKILL.md. "
+        "a_partir_de = o passo de onde continuar, depois de quem usa entrar no site ou resolver "
+        "um captcha. Abra antes a página do primeiro passo se o navegador estiver fechado.",
+        {
+            "type": "object",
+            "properties": {
+                "nome": {"type": "string"},
+                "valores": {"type": "object"},
+                "a_partir_de": {"type": "integer"},
+            },
+            "required": ["nome"],
+        },
+    )
+    async def roteiro_usar(args: dict[str, Any]) -> dict[str, Any]:
+        nome = str(args.get("nome", ""))
+        roteiro = roteiros.ler(skills, nome) if skills is not None else None
+        if roteiro is None or skills is None:
+            return _erro(ValueError(f"Roteiro {nome} não encontrado."))
+        valores = args.get("valores") or {}
+        if not isinstance(valores, dict):
+            return _erro(ValueError("valores precisa ser {chave: valor}."))
+        with contextlib.suppress(SkillErro):
+            skills.ver(nome)  # conta como um uso da skill
+        navegador_ze.CONTROLE.roteiro_do_pedido = nome
+        try:
+            resultado = await asyncio.to_thread(
+                executor.repetir,
+                roteiro,
+                {str(k): v for k, v in valores.items()},
+                navegador_ze.CONTROLE,
+                max(1, int(args.get("a_partir_de") or 1)),
+            )
+        except executor.ExecutorErro as erro:
+            return _erro(erro)
+        return _texto(executor.para_o_modelo(resultado, roteiro))
+
+    return [
+        navegador_continuar,
+        navegador_estado,
+        navegador_gravar,
+        navegador_gravacao_concluir,
+        roteiro_usar,
+    ]
