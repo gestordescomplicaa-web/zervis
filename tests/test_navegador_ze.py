@@ -119,6 +119,19 @@ def test_entra_sozinho_na_conversa_sem_tirar_o_do_mcp_toml(instalado: Path, tmp_
     )
 
 
+def test_o_navegador_so_liga_depois_da_ponte() -> None:
+    """Caso de 01/12/2026: instalado em menos de um segundo, o navegador remontava o cérebro antes
+    de a ponte existir (`'Nucleo' object has no attribute 'ponte'`) e ficava desligado."""
+    codigo = (Path(__file__).parents[1] / "zervis" / "nucleo" / "laco.py").read_text()
+    assert codigo.index("self.ponte = Ponte(") < codigo.index("instalacao.preparar(")
+
+
+def test_abre_o_navegador_e_o_do_ze() -> None:
+    """Pedido de 01/12/2026: "abre o navegador" abriu o Chrome de quem usa, não o do Zé."""
+    persona = (Path(__file__).parents[1] / "zervis" / "persona" / "ZE.md").read_text()
+    assert '"Abre o navegador" é o seu navegador' in persona
+
+
 # Controle: quem manda e o passo atual
 
 
