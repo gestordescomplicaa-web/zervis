@@ -147,6 +147,7 @@ class Acoes:
             "navegador/cancelar": self.cancelar_gravacao,
             "navegador/roteiro/salvar": self.salvar_roteiro,
             "navegador/roteiro/descartar": self.descartar_roteiro,
+            "navegador/roteiro/guardar": self.guardar_tarefa,
             "fala/modo": self.mudar_modo_fala,
             "escuta/modo": self.mudar_escuta,
             "voz/token": self.token_voz,

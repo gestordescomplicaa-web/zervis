@@ -109,6 +109,26 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
         )
 
     @tool(
+        "navegador_guardar_roteiro",
+        'Guarda como roteiro a última tarefa que você fez no navegador ("guarda isso", ou o '
+        "sim depois de você oferecer): os passos viram uma proposta no chat, para quem usa "
+        "conferir e salvar. Da próxima vez, roteiro_usar repete sem pensar a cada clique.",
+        {},
+    )
+    async def navegador_guardar_roteiro(_args: dict[str, Any]) -> dict[str, Any]:
+        tarefa = navegador_ze.CONTROLE.ultima_tarefa
+        if not tarefa:
+            return _erro(ValueError("Não há tarefa recente no navegador para guardar."))
+        try:
+            passos = navegador_ze.guardar_tarefa(tarefa)
+        except roteiros.RoteiroErro as erro:
+            return _erro(erro)
+        return _texto(
+            f"Montando o roteiro ({passos} passos). A proposta aparece no chat em instantes; "
+            "diga que ela confere e salva por lá."
+        )
+
+    @tool(
         "roteiro_usar",
         "Repete um roteiro do navegador (skill com roteiro: sim) com os valores do pedido, sem "
         "pensar a cada clique: o Zé faz os passos no ritmo de quem usa o site, e quem usa "
@@ -153,5 +173,6 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
         navegador_estado,
         navegador_gravar,
         navegador_gravacao_concluir,
+        navegador_guardar_roteiro,
         roteiro_usar,
     ]

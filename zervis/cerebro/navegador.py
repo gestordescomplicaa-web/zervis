@@ -162,6 +162,12 @@ def lembrar_alvos(arvore: str) -> None:
             _ALVOS[m[3]] = (m[1], m[2] or "")
 
 
+def alvo(ref: Any) -> tuple[str, str] | None:
+    """O papel e o nome do elemento de uma referência da última leitura (para guardar a tarefa
+    feita como roteiro, ADR 0145)."""
+    return _ALVOS.get(str(ref or ""))
+
+
 def sem_efeito(nome: str, entrada: dict[str, Any]) -> bool:
     """O passo não muda nada fora da tela: roda sem perguntar (ADR 0143)."""
     ferramenta = nome.removeprefix(PREFIXO)

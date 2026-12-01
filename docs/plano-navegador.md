@@ -70,8 +70,9 @@ dados que mudam a cada vez e para listas: no fundo, RPA, com a IA só onde preci
 - [ ] **Lista** (imagens antes): uma lista colada ou uma planilha anexada roda o roteiro uma vez
   por linha, com um "sim" só para o lote antes do que tem efeito, e o relatório no fim (feitas,
   com erro e o motivo). O exemplo de quem usa: tirar uma NF-e avulsa para cada linha.
-- [ ] **Guardar como roteiro** uma tarefa que o Zé fez sozinho (o cartão "Navegador · N passos"),
-  com os passos que o Playwright MCP já descreve pelo papel e pelo nome.
+- [x] **Guardar como roteiro** uma tarefa que o Zé fez sozinho: ele navega por conta própria e,
+  quando dá certo, o caminho vira roteiro pelo cartão "Navegador" ou pela voz. Com cinco passos
+  ou mais, ele oferece guardar. É o jeito principal: gravar fica para o que ele não acha sozinho.
 - Pronto quando: a segunda vez da mesma tarefa gasta bem menos tokens que a primeira, medido no
   consumo (cada roteiro mostra o gasto ao gravar e o de cada uso), e uma lista de dez linhas roda
   com um "sim" só.

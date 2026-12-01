@@ -49,23 +49,41 @@ def concluir(descartar: bool = False) -> int | None:
         return len(passos)
     if not any(p.get("acao") != "abrir" for p in passos):
         return 0  # só a página do começo: nada a propor
+    _propor(passos, gravacao.pedido, "Gravei {n} passos. Confira o roteiro antes de salvar.")
+    return len(passos)
+
+
+def guardar_tarefa(id_: str) -> int:
+    """Guardar como roteiro uma tarefa que o Zé fez: a proposta vem ao chat, como a da gravação.
+    Devolve quantos passos a tarefa tem."""
+    tarefa = roteiros.ler_tarefa(id_)
+    passos = list(tarefa["passos"])
+    _propor(
+        passos,
+        str(tarefa.get("pedido", "")),
+        "Montei o roteiro desta tarefa, com {n} passos. Confira antes de salvar.",
+    )
+    return len(passos)
+
+
+def _propor(passos: list[dict[str, Any]], pedido: str, frase: str) -> None:
+    """A proposta em segundo plano (uma consulta ao modelo); pronta, a mensagem do Zé com o
+    cartão vai ao chat."""
     CONTROLE.propondo = True
 
     def montar() -> None:
         try:
-            proposta = roteiros.propor(passos, gravacao.pedido)
-            texto = f"Gravei {len(proposta['passos'])} passos. Confira o roteiro antes de salvar."
+            proposta = roteiros.propor(passos, pedido)
             if REGISTRAR is not None:
-                REGISTRAR(texto, {"roteiro": proposta["id"]})
+                REGISTRAR(frase.format(n=len(proposta["passos"])), {"roteiro": proposta["id"]})
         except Exception:
             log.exception("roteiro: a proposta não saiu")
             if REGISTRAR is not None:
-                REGISTRAR("Não consegui montar o roteiro desta gravação.", {})
+                REGISTRAR("Não consegui montar o roteiro desta tarefa.", {})
         finally:
             CONTROLE.propondo = False
 
     threading.Thread(target=montar, name="roteiro-propor", daemon=True).start()
-    return len(passos)
 
 
 def estado() -> dict[str, Any]:

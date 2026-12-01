@@ -55,6 +55,8 @@ def frase(passo: dict[str, Any]) -> str:
             if alvo.get("segredo"):
                 return f"Digitar a senha em {_nome(alvo)} · não gravada"
             return f'Digitar "{passo.get("texto", "")}" em {_nome(alvo)}'
+        case "escolher":
+            return f'Escolher "{passo.get("texto", "")}" em {_nome(alvo)}'
         case "tecla":
             return f"Apertar {passo.get('tecla')}"
         case "voltar":

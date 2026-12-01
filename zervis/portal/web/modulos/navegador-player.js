@@ -304,12 +304,12 @@ async function pedir(rota) {
   try { estado = await api(rota, {}); desenhar(); } catch (erro) { toast(String(/** @type {Error} */ (erro).message || erro)); }
 }
 
-/** O cartão do navegador junto da resposta do Zé, no chat. @param {{ passos: string[], total: number, roteiro?: string } | undefined} nav */
+/** O cartão do navegador junto da resposta do Zé, no chat. @param {{ passos: string[], total: number, roteiro?: string, tarefa?: string } | undefined} nav */
 export function cartaoNavegador(nav) {
   if (!nav?.passos?.length) return "";
   const lista = nav.passos.slice(0, 4).map((p) => `<li>${esc(p)}</li>`).join("");
   const mais = nav.total > 4 ? `<li class="mais-nav">e mais ${nav.total - 4}</li>` : "";
-  return `<div class="cartao-nav">${icone("globe")}<div><strong>Navegador</strong><small>${nav.roteiro ? `Roteiro ${esc(nav.roteiro)} · ` : ""}${nav.total} ${nav.total === 1 ? "passo" : "passos"}</small><ol>${lista}${mais}</ol><button type="button" class="acao discreta" data-acao="nav-ver">Ver navegador</button></div></div>`;
+  return `<div class="cartao-nav">${icone("globe")}<div><strong>Navegador</strong><small>${nav.roteiro ? `Roteiro ${esc(nav.roteiro)} · ` : ""}${nav.total} ${nav.total === 1 ? "passo" : "passos"}</small><ol>${lista}${mais}</ol><div class="acoes-card"><button type="button" class="acao discreta" data-acao="nav-ver">Ver navegador</button>${nav.tarefa && !nav.roteiro ? `<button type="button" class="acao discreta" data-acao="nav-guardar" data-tarefa="${esc(nav.tarefa)}">Guardar como roteiro</button>` : ""}</div></div></div>`;
 }
 
 /** Um valor do roteiro, no lugar em que aparece nos passos. @param {string} texto @param {Proposta["valores"]} valores */
@@ -382,6 +382,12 @@ Object.assign(ACOES, {
 });
 
 Object.assign(ACOES, {
+  /** @param {HTMLButtonElement} b */
+  "nav-guardar": async (b) => {
+    b.disabled = true;
+    try { toast((await api("navegador/roteiro/guardar", { tarefa: b.dataset.tarefa || "" })).aviso || "Montando o roteiro."); }
+    catch (erro) { b.disabled = false; toast(String(/** @type {Error} */ (erro).message || erro)); }
+  },
   "nav-gravar": async () => { await pedir("navegador/gravar"); document.getElementById("navegador-ze")?.focus(); },
   "nav-concluir": () => pedir("navegador/concluir"),
   "nav-cancelar": () => pedir("navegador/cancelar"),
@@ -493,6 +499,8 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .cartao-nav ol { margin: 4px 0; padding-left: 18px; color: var(--suave); display: grid; gap: 2px; }
 .cartao-nav li.mais-nav { list-style: none; margin-left: -18px; }
 .cartao-nav .acao, .cartao-nav .acao.discreta { justify-self: start; padding: 2px 0; color: var(--acento); font-weight: 500; }
+.cartao-nav .acoes-card { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.cartao-nav .acoes-card .acao:disabled { color: var(--apagado); cursor: default; }
 /* No chat: o roteiro proposto de uma gravação (ADR 0145). */
 .cartao-roteiro { box-sizing: border-box; width: 100%; max-width: 470px; min-width: 0; display: grid; gap: 12px; padding: 14px 16px; margin-top: 8px; border-radius: 12px; border: 1px solid var(--borda-forte); background: var(--vidro); font-size: 13px; }
 .cartao-roteiro .topo-rot .i, .cartao-roteiro.curto > .i { width: 16px; height: 16px; color: var(--acento); flex: none; }

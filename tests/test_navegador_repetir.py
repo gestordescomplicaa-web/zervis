@@ -314,7 +314,9 @@ PAGINA = """<!doctype html><title>pronta</title><body style='margin:0;font:16px 
 <form style='padding:20px' onsubmit='return false'>
 <label>Ponto de partida <input id=o></label>
 <label>Destino <input id=d></label>
-<button type=button onclick="document.title=o.value+' > '+d.value"><span>Calcular</span></button>
+<label>Modo <select id=m><option>Carro</option><option>A pé</option></select></label>
+<button type=button onclick="document.title=[o.value, d.value, m.value].join(' > ')">
+<span>Calcular</span></button>
 <label>Senha <input type=password id=s></label>
 </form></body>"""
 CAPTCHA = (
@@ -363,7 +365,7 @@ def chromium(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 def _pagina(html: str) -> str:
-    return "data:text/html," + urllib.parse.quote(html)
+    return "data:text/html;charset=utf-8," + urllib.parse.quote(html)  # "A pé" chega inteiro
 
 
 @pytest.mark.skipif(CHROMIUM is None, reason="sem Chromium na máquina")
@@ -385,13 +387,24 @@ def test_o_executor_de_verdade(
     calcular = {"acao": "clicar", "alvo": {"papel": "button", "nome": "Calcular"}}
     # Os passos pelo nome, com os valores do pedido: o clique chega à página.
     feito = executor.repetir(
-        roteiro([campo("Ponto de partida", "{origem}"), campo("Destino", "{destino}"), calcular]),
+        roteiro(
+            [
+                campo("Ponto de partida", "{origem}"),
+                campo("Destino", "{destino}"),
+                {
+                    "acao": "escolher",
+                    "alvo": {"papel": "combobox", "nome": "Modo"},
+                    "texto": "A pé",
+                },
+                calcular,
+            ]
+        ),
         VALORES,
         c,
         ritmo=ritmo,
     )
     assert feito.ok, feito
-    assert feito.titulo == "Garanhuns > Petrolina"
+    assert feito.titulo == "Garanhuns > Petrolina > A pé"
     # O botão mudou de nome: para no passo e volta ao modelo.
     sumiu = executor.repetir(
         roteiro([{"acao": "clicar", "alvo": {"papel": "button", "nome": "Emitir"}}]),

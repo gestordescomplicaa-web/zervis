@@ -10,6 +10,7 @@ acima da tela e o `navegador_estado` conta pela voz.
 """
 
 import asyncio
+import re
 import threading
 import time
 from collections import deque
@@ -20,6 +21,8 @@ from zervis.cerebro.navegador import PREFIXO
 from zervis.navegador.gravacao import Gravacao
 
 ZE, PAUSADO, VOCE = "ze", "pausado", "voce"
+SENHA = re.compile(r"senha|password|passcode|c[oó]digo de (verifica|seguran)", re.IGNORECASE)
+TECLAS_DO_ROTEIRO = {"Enter", "Tab", "Escape"}
 ESPERA_S = 600.0
 PASSOS = 30
 PARADO = (
@@ -41,6 +44,59 @@ def _host(url: Any) -> str:
     texto = str(url or "")
     texto = texto.split("://", 1)[-1]
     return texto.split("/", 1)[0].removeprefix("www.") or "a página"
+
+
+def _alvo(ref: Any) -> dict[str, Any] | None:
+    achado = navegador.alvo(ref)
+    if achado is None:
+        return None
+    papel, nome = achado
+    return {"papel": papel, "nome": nome, "segredo": bool(SENHA.search(nome))}
+
+
+def _digitar(alvo: dict[str, Any], texto: Any) -> dict[str, Any]:
+    passo: dict[str, Any] = {"acao": "digitar", "alvo": alvo}
+    if not alvo["segredo"]:
+        passo["texto"] = str(texto or "")
+    return passo
+
+
+def como_passos(nome: str, entrada: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """Uma ferramenta do navegador como passos de roteiro (ADR 0145): [] para as que só leem;
+    None se o elemento não está na última leitura (a tarefa não dá para guardar)."""
+    ferramenta = nome.removeprefix(PREFIXO)
+    match ferramenta:
+        case "browser_navigate":
+            return [{"acao": "abrir", "url": str(entrada.get("url", ""))}]
+        case "browser_navigate_back":
+            return [{"acao": "voltar"}]
+        case "browser_click":
+            alvo = _alvo(entrada.get("target"))
+            return [{"acao": "clicar", "alvo": alvo}] if alvo else None
+        case "browser_type":
+            alvo = _alvo(entrada.get("target"))
+            if alvo is None:
+                return None
+            passos = [_digitar(alvo, entrada.get("text"))]
+            return passos + ([{"acao": "tecla", "tecla": "Enter"}] if entrada.get("submit") else [])
+        case "browser_fill_form":
+            passos = []
+            for campo in entrada.get("fields") or []:
+                alvo = _alvo((campo or {}).get("target"))
+                if alvo is None:
+                    return None
+                passos.append(_digitar(alvo, campo.get("value")))
+            return passos
+        case "browser_select_option":
+            alvo = _alvo(entrada.get("target"))
+            valores = [str(v) for v in entrada.get("values") or []]
+            if alvo is None or len(valores) != 1:
+                return None
+            return [{"acao": "escolher", "alvo": alvo, "texto": valores[0]}]
+        case "browser_press_key":
+            tecla = str(entrada.get("key", ""))
+            return [{"acao": "tecla", "tecla": tecla}] if tecla in TECLAS_DO_ROTEIRO else []
+    return []  # ler, procurar, olhar, esperar: não viram passo
 
 
 def rotulo(nome: str, entrada: dict[str, Any]) -> str:
@@ -101,6 +157,10 @@ class Controle:
         self.roteiro: dict[str, Any] | None = None
         self.roteiro_do_pedido = ""  # o roteiro usado no pedido de agora (o gasto vai para ele)
         self._titulo_do_pedido = ""  # o nome dele, para o cartão do chat
+        # Os passos da tarefa de agora pelo papel e pelo nome, para guardar como roteiro; None
+        # quando algum elemento não estava na leitura (não dá para guardar).
+        self.feitos: list[dict[str, Any]] | None = []
+        self.ultima_tarefa = ""  # a última tarefa guardável, para "guarda isso como roteiro"
 
     def _mudar(self, modo: str) -> None:
         with self._trava:
@@ -176,6 +236,7 @@ class Controle:
                 self.passos.clear()
                 self.numero, self._novo = 0, False
                 self.gravado = None  # o Zé voltou a usar o navegador: a gravação sai da tela
+                self.feitos = []
             self.numero += 1
             self.passos.append({"n": self.numero, "frase": frase, "hora": time.time()})
 
@@ -195,7 +256,22 @@ class Controle:
             await asyncio.sleep(self.pausa_s)
             esperado += self.pausa_s
         self._registrar(rotulo(nome, entrada))
+        passos = como_passos(nome, entrada)
+        with self._trava:
+            if passos is None:
+                self.feitos = None
+            elif self.feitos is not None:
+                self.feitos.extend(passos)
         return None
+
+    def tarefa_guardavel(self) -> list[dict[str, Any]] | None:
+        """Os passos da tarefa de agora, se ela pode virar roteiro: feita pelo Zé (não por um
+        roteiro), com algum passo além de abrir, sem parar no meio."""
+        with self._trava:
+            feitos = list(self.feitos or [])
+            if self.roteiro_do_pedido or self.parado or self._novo:
+                return None
+        return feitos if any(p.get("acao") != "abrir" for p in feitos) else None
 
     def do_pedido(self) -> dict[str, Any] | None:
         """Os passos do pedido de agora, para o chat mostrar o cartão do navegador junto da
