@@ -18,7 +18,7 @@ from zervis import navegador as navegador_ze
 from zervis.cerebro import claude, mcp_externo, navegador
 from zervis.cerebro.claude import ClaudeBrain
 from zervis.cerebro.ferramentas import navegador as g_navegador
-from zervis.navegador import controle, instalacao, tela
+from zervis.navegador import controle, instalacao, janela, tela
 from zervis.portal.acoes.navegador import AcoesNavegador
 from zervis.portal.acoes.pagina import Servicos
 from zervis.portal.servidor import PedidoInvalido
@@ -86,7 +86,8 @@ def test_o_servidor_usa_o_perfil_do_ze_e_a_porta_de_depuracao(instalado: Path) -
     config = json.loads(instalacao.CONFIG.read_text())["browser"]
     assert config["userDataDir"] == str(instalado / "perfil")
     assert "--remote-debugging-port=0" in config["launchOptions"]["args"]
-    assert config["launchOptions"]["headless"] is True
+    # Com tela, uma janela de verdade; sem tela, sem janela (tests/test_navegador_janela.py).
+    assert config["launchOptions"]["headless"] is (not janela.tem_tela())
     assert (instalado / "perfil").stat().st_mode & 0o777 == 0o700
     assert instalacao.CONFIG.stat().st_mode & 0o777 == 0o600
 

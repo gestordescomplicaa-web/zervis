@@ -19,6 +19,7 @@ import contextlib
 import itertools
 import json
 import logging
+import random
 import time
 import urllib.request
 from collections.abc import Generator
@@ -233,6 +234,29 @@ def fechar() -> bool:
     return True
 
 
+_PONTEIRO: list[tuple[float, float]] = [(640.0, 400.0)]  # onde o mouse de quem assume parou
+
+
+def caminho(
+    de: tuple[float, float], para: tuple[float, float], passos: int = 8
+) -> list[tuple[float, float]]:
+    """O caminho do mouse até o ponto: uma curva leve, mais devagar no fim, como a mão faz."""
+    (x0, y0), (x1, y1) = de, para
+    dx, dy = x1 - x0, y1 - y0
+    curva = random.uniform(-0.15, 0.15)  # noqa: S311 (o jeito da mão, não um segredo)
+    cx, cy = x0 + dx / 2 - dy * curva, y0 + dy / 2 + dx * curva  # o ponto que entorta a reta
+    pontos = []
+    for i in range(1, passos + 1):
+        t = 1 - (1 - i / passos) ** 2  # rápido no começo, devagar perto do alvo
+        pontos.append(
+            (
+                (1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t * t * x1,
+                (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t * t * y1,
+            )
+        )
+    return pontos
+
+
 def _texto_ax(no: dict[str, Any], chave: str) -> str:
     return " ".join(str((no.get(chave) or {}).get("value") or "").split())
 
@@ -355,8 +379,14 @@ def entrada(evento: dict[str, Any], gravacao: Gravacao | None = None) -> None:
                 if gravacao is not None:
                     gravacao.clicar(_alvo_no_ponto(cdp, x, y))
                 comum = {"x": x, "y": y, "button": "left", "clickCount": 1}
-                cdp.pedir("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
+                # O clique chega com o caminho do mouse até o ponto e o tempo de apertar, não num
+                # salto (um captcha olha isso; ADR 0143, ponto 11).
+                for px, py in caminho(_PONTEIRO[0], (x, y)):
+                    cdp.pedir("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": px, "y": py})
+                    time.sleep(0.012)
+                _PONTEIRO[0] = (x, y)
                 cdp.pedir("Input.dispatchMouseEvent", {"type": "mousePressed", **comum})
+                time.sleep(random.uniform(0.05, 0.11))  # noqa: S311 (o tempo de apertar)
                 cdp.pedir("Input.dispatchMouseEvent", {"type": "mouseReleased", **comum})
             elif tipo == "rolar":
                 x, y = _ponto(cdp, evento)

@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from zervis import lugares
+from zervis.navegador import janela
 
 log = logging.getLogger(__name__)
 VERSAO = "0.0.83"  # a do package-lock.json; subir a versão é um commit próprio
@@ -147,16 +148,28 @@ def preparar(ao_terminar: Callable[[], Any] | None = None) -> None:
 
 
 def configuracao(executavel: str) -> dict[str, Any]:
+    # Com tela, uma janela de verdade (a classe põe ela na área do Zé, `janela.py`): sem janela,
+    # o Chromium se apresenta como HeadlessChrome e o reCAPTCHA recusa até a resposta certa de
+    # quem usa. Sem tela (a VPS), sem janela. Nos dois, ele não se anuncia como automatizado:
+    # é o navegador de quem usa, e quem resolve um captcha é ela (ADR 0143, ponto 11).
+    tela = janela.tem_tela()
     return {
         "browser": {
             "browserName": "chromium",
             "userDataDir": str(PERFIL),
             "launchOptions": {
-                "headless": True,
+                "headless": not tela,
                 "executablePath": executavel,
+                "ignoreDefaultArgs": ["--enable-automation"],
                 # A porta de depuração (0 = o Chromium escolhe uma livre, só no 127.0.0.1) é a
                 # janela do Zé para a tela ao vivo e para os cliques de quem assume.
-                "args": ["--remote-debugging-port=0", "--lang=pt-BR", "--mute-audio"],
+                "args": [
+                    "--remote-debugging-port=0",
+                    "--lang=pt-BR",
+                    "--mute-audio",
+                    "--disable-blink-features=AutomationControlled",
+                    *([f"--class={janela.CLASSE}"] if tela else []),
+                ],
             },
             "contextOptions": {
                 "viewport": {"width": LARGURA, "height": ALTURA},

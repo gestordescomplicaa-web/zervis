@@ -46,6 +46,13 @@ def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _sem_hyprland_de_verdade(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Os testes nunca mexem nas janelas de quem roda (a área do navegador do Zé, ADR 0143): o
+    Hyprland da máquina fica de fora; os testes da janela usam um de mentira."""
+    monkeypatch.delenv("HYPRLAND_INSTANCE_SIGNATURE", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _voz_remota_sem_eco(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     """O cancelador de eco da voz remota (ADR 0051) filtra o áudio: fora dos testes dele, a voz
     passa intacta, para os testes do transporte compararem os bytes."""
