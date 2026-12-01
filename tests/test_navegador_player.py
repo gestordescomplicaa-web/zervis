@@ -92,7 +92,7 @@ def test_o_player_no_inicio(tmp_path: Path) -> None:
             await _carregar(nav, endereco + "#inicio")
             player = "document.getElementById('navegador-ze')"
             # Aparece sozinho, pequeno, sobre o chat, com a tela ao vivo.
-            await _esperar(nav, f"{player}?.classList.contains('mini')")
+            await _esperar(nav, f"{player}?.classList.contains('player-mini')")
             assert await nav.avaliar(f"!!{player}.closest('.coluna-chat')")
             await _esperar(nav, f"{player}.querySelector('img').naturalWidth === 64")
             # O cartão do navegador junto da resposta, no chat.
@@ -102,7 +102,7 @@ def test_o_player_no_inicio(tmp_path: Path) -> None:
             await _esperar(
                 nav, "document.querySelector('.pagina-inicio').classList.contains('com-navegador')"
             )
-            assert await nav.avaliar(f"{player}.classList.contains('lado')")
+            assert await nav.avaliar(f"{player}.classList.contains('player-lado')")
             # Tela cheia: a conversa fica no campo embaixo.
             await nav.avaliar(f"{player}.querySelector('[data-tamanho=cheia]').click()")
             await _esperar(
@@ -148,11 +148,11 @@ def test_o_player_no_inicio(tmp_path: Path) -> None:
             await _esperar(nav, f"!{player}.classList.contains('com-voce')")
             # "Ver navegador" no cartão abre lado a lado.
             await nav.avaliar(f"{player}.querySelector('[data-tamanho=mini]').click()")
-            await _esperar(nav, f"{player}.classList.contains('mini')")
+            await _esperar(nav, f"{player}.classList.contains('player-mini')")
             await nav.avaliar(
                 "document.querySelector('#fio .cartao-nav [data-acao=nav-ver]').click()"
             )
-            await _esperar(nav, f"{player}.classList.contains('lado')")
+            await _esperar(nav, f"{player}.classList.contains('player-lado')")
             # No celular: a barra acima do campo.
             await nav.comando(
                 "Emulation.setDeviceMetricsOverride",
@@ -353,7 +353,7 @@ def test_gravar_concluir_e_salvar_o_roteiro(tmp_path: Path) -> None:
             player = "document.getElementById('navegador-ze')"
             await _esperar(nav, f"!!{player}?.querySelector('[data-tamanho=lado]')")
             await nav.avaliar(f"{player}.querySelector('[data-tamanho=lado]').click()")
-            await _esperar(nav, f"{player}.classList.contains('lado')")
+            await _esperar(nav, f"{player}.classList.contains('player-lado')")
             # Gravar: o selo, os passos gravados e o endereço que se digita.
             await nav.avaliar(f"{player}.querySelector('[data-acao=nav-gravar]').click()")
             await _esperar(nav, f"{player}.classList.contains('com-gravacao')")
@@ -433,3 +433,55 @@ async def _esperar_pedido(pedidos: list[tuple[str, dict[str, Any]]], rota: str) 
             return
         await asyncio.sleep(0.1)
     raise AssertionError(f"o pedido {rota} não chegou: {pedidos}")
+
+
+@pytest.mark.skipif(CHROMIUM is None, reason="sem Chromium na máquina")
+def test_o_cartao_do_navegador_nao_desmonta_depois_das_sessoes(tmp_path: Path) -> None:
+    """01/12/2026: depois de abrir as Sessões, o .mais delas (o botão "+", 32 px) espremia o
+    "e mais N" do cartão "Navegador" no chat, por cima do "Ver navegador"."""
+    conversa = copy.deepcopy(json.loads(RESPOSTAS.read_text())["leituras"]["conversa"])
+    conversa.setdefault("itens", []).append(
+        {
+            "quando": "2026-12-01T10:43:00-03:00",
+            "tipo": "ze",
+            "texto": "São 138 km pela BR-232.",
+            "navegador": {"passos": [f"Passo {n}" for n in range(1, 5)], "total": 8},
+        }
+    )
+
+    async def conferir(depuracao: str, endereco: str) -> None:
+        async with websockets.connect(depuracao, max_size=None) as ws:
+            nav = _Navegador(ws)
+            await nav.comando(
+                "Emulation.setDeviceMetricsOverride",
+                {"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False},
+            )
+            await _carregar(nav, endereco + "#sessoes")
+            await _esperar(nav, "!!document.querySelector('link[href=\"/sessoes.css\"]')")
+            await nav.avaliar("location.hash = '#inicio'")
+            player = "document.getElementById('navegador-ze')"
+            await _esperar(nav, f"!!{player}?.querySelector('[data-tamanho=lado]')")
+            await nav.avaliar(f"{player}.querySelector('[data-tamanho=lado]').click()")
+            await _esperar(nav, f"{player}.classList.contains('player-lado')")
+            await _esperar(nav, "!!document.querySelector('#fio .cartao-nav li.mais-nav')")
+            medidas = await nav.avaliar(
+                "(() => { const c = document.querySelector('#fio .cartao-nav');"
+                " const mais = c.querySelector('li.mais-nav').getBoundingClientRect();"
+                " const ver = c.querySelector('[data-acao=nav-ver]').getBoundingClientRect();"
+                " return [mais.height, mais.bottom, ver.top, mais.width,"
+                " getComputedStyle(c.querySelector('li.mais-nav')).borderTopWidth]; })()"
+            )
+            altura, fim, botao, largura, borda = medidas
+            assert altura < 30 and fim <= botao + 1, medidas  # uma linha, acima do botão
+            assert largura > 60 and borda == "0px", medidas
+            assert not nav.erros, nav.erros
+
+    with _painel(
+        tmp_path,
+        leituras_vivas={
+            "navegador": lambda: copy.deepcopy(ABERTO),
+            "conversa": lambda: copy.deepcopy(conversa),
+        },
+        fluxos={"navegador/tela": _tela},
+    ) as (depuracao, endereco):
+        asyncio.run(conferir(depuracao, endereco))
