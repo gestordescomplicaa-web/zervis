@@ -25,6 +25,7 @@ from zervis.memoria.curta import Memoria
 from zervis.memoria.dias import SISTEMA as SISTEMA_DA_NOTA
 from zervis.memoria.dias import Dias
 from zervis.memoria.linha import LinhaDoTempo
+from zervis.navegador import roteiros
 from zervis.nucleo import estados as e
 from zervis.nucleo.apoio import CURADORIA_S, DADOS, PASTA_S, foto_da_memoria, versoes_das_skills
 from zervis.oficina.sessoes import Sessoes
@@ -161,6 +162,14 @@ class ServicoMemoria:
         if passos := navegador_ze.CONTROLE.do_pedido():
             # Os passos do navegador vão com a resposta: o chat mostra o cartão (ADR 0143).
             gasto = {**(gasto or {}), "navegador": passos}
+        if roteiro := navegador_ze.CONTROLE.roteiro_do_pedido:
+            # O gasto do pedido que repetiu um roteiro: Skills mostra a média por uso (ADR 0145).
+            navegador_ze.CONTROLE.roteiro_do_pedido = ""
+            try:
+                tokens = int(da_atividade(gasto).get("consumo") or 0)
+                roteiros.registrar_uso(self.n.skills, roteiro, tokens)
+            except (OSError, ValueError) as erro:
+                log.warning("roteiro: gasto por uso não guardado: %s", erro)
         try:
             feito = self.n.conversas.registrar(
                 turno["pessoa"], turno["jarvis"], self.n._pedido_quando, gasto

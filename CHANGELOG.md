@@ -2,6 +2,12 @@
 
 ## Não lançado
 
+- **O Zé repete um roteiro sozinho:** "Zé, a distância de Garanhuns a Petrolina" roda o roteiro
+  salvo com os valores novos, sem a IA a cada clique; o player mostra "Passo 3 de 5" e os passos
+  que faltam. Para não ser bloqueado: uma pausa de gente entre os passos, no máximo 30 vezes por
+  hora e 200 por dia no mesmo site, e o roteiro para em captcha, login ou acesso negado (você
+  assume, resolve, e ele continua do mesmo passo). Com um passo que tem efeito (emitir, enviar,
+  pagar), pede o seu "sim" uma vez. Skills mostra os tokens ao gravar e a média por uso (ADR 0145).
 - **Segurança nas ligações do WhatsApp:** o WaCalls passa a usar o `pion/dtls` 3.1.13, que corrige
   uma falha crítica no aperto de mão do DTLS (um par podia se passar por outro; GHSA-7c2r-jhm9-43vf).
 - **O navegador do Zé vem ligado:** o Zé instala o Playwright MCP (versão e integridade fixas) e

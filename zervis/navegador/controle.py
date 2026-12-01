@@ -97,6 +97,10 @@ class Controle:
         self.gravacao: Gravacao | None = None
         self.gravado: dict[str, Any] | None = None  # a última gravação, até o Zé usar de novo
         self.propondo = False  # a gravação acabou e o roteiro está sendo montado
+        # Um roteiro rodando sem o modelo (ADR 0145): o nome e quantos passos tem, para o player.
+        self.roteiro: dict[str, Any] | None = None
+        self.roteiro_do_pedido = ""  # o roteiro usado no pedido de agora (o gasto vai para ele)
+        self._titulo_do_pedido = ""  # o nome dele, para o cartão do chat
 
     def _mudar(self, modo: str) -> None:
         with self._trava:
@@ -139,8 +143,32 @@ class Controle:
         """Um pedido novo de quem usa: o "parar" de antes não vale mais, e as palavras dele
         podem ir para os campos sem pergunta (`cerebro/navegador.do_pedido`)."""
         with self._trava:
-            self.parado, self._novo = False, True
+            self.parado, self._novo, self.roteiro_do_pedido = False, True, ""
         navegador.lembrar_pedido(texto)
+
+    def comecar_roteiro(
+        self, titulo: str, total: int, desde: int = 1, frases: list[str] | None = None
+    ) -> None:
+        """Um roteiro começa (ou recomeça do passo `desde`, depois de um login): os passos dele
+        dali em diante saem da lista, para não aparecerem duas vezes. As frases de todos os
+        passos vão ao player, que mostra os que faltam."""
+        with self._trava:
+            self.roteiro = {"titulo": titulo, "total": total, "frases": list(frases or [])}
+            self._titulo_do_pedido = titulo
+            if desde > 1:
+                for passo in [p for p in self.passos if p["n"] >= desde]:
+                    self.passos.remove(passo)
+
+    def fim_roteiro(self) -> None:
+        with self._trava:
+            self.roteiro = None
+
+    def passo(self, frase: str, n: int | None = None) -> None:
+        """Um passo que não veio de uma ferramenta do cérebro (o executor de um roteiro)."""
+        self._registrar(frase)
+        if n is not None:
+            with self._trava:
+                self.passos[-1]["n"] = n
 
     def _registrar(self, frase: str) -> None:
         with self._trava:
@@ -175,7 +203,13 @@ class Controle:
         with self._trava:
             if self._novo or not self.passos:
                 return None
-            return {"passos": [p["frase"] for p in self.passos][-12:], "total": self.numero}
+            feito: dict[str, Any] = {
+                "passos": [p["frase"] for p in self.passos][-12:],
+                "total": len(self.passos) if self.roteiro_do_pedido else self.numero,
+            }
+            if self.roteiro_do_pedido:
+                feito["roteiro"] = self._titulo_do_pedido  # "Roteiro Distância no Maps · 5 passos"
+            return feito
 
     def estado(self) -> dict[str, Any]:
         with self._trava:
@@ -187,5 +221,6 @@ class Controle:
                 "passos": passos,
                 "gravacao": self.gravacao.foto() if self.gravacao else None,
                 "gravado": self.gravado,
+                "roteiro": self.roteiro,
                 "propondo": self.propondo,
             }

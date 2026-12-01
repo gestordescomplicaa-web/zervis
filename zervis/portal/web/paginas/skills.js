@@ -6,7 +6,7 @@ import { $, PAGINAS, api, botao, cabeca, cartao, confirmar, entradaCampo, esc, i
 // formulário; o SKILL.md (o formato aberto dos agentes) é montado por trás.
 
 /** @typedef {{ chave: string, rotulo: string, exemplo: string }} Valor */
-/** @typedef {{ nome: string, titulo: string, quando: string, valores: Valor[], passos: string[], pronto: string, ligada: boolean, usos: number, tokens_gravar: number }} Roteiro */
+/** @typedef {{ nome: string, titulo: string, quando: string, valores: Valor[], passos: string[], pronto: string, ligada: boolean, usos: number, tokens_gravar: number, tokens_por_uso?: number }} Roteiro */
 
 /** Os roteiros abertos em "Ver" (ficam abertos quando a página se redesenha). */
 const abertos = new Set();
@@ -24,7 +24,7 @@ function cartaoRoteiros(lista) {
   const linhas = lista.map((r) => {
     const meta = [`<span>${r.passos.length} ${r.passos.length === 1 ? "passo" : "passos"}</span>`, r.valores.length ? `<span>${esc(r.valores.map((v) => v.rotulo).join(", "))}</span>` : "", `<span>${r.usos} ${r.usos === 1 ? "uso" : "usos"}</span>`].join("");
     const aberto = abertos.has(r.nome);
-    const consumo = `${r.tokens_gravar ? `<div><strong>${mil(r.tokens_gravar)}</strong><small>tokens ao gravar</small></div>` : ""}<div><strong>${r.usos}</strong><small>${r.usos === 1 ? "uso" : "usos"}</small></div>`;
+    const consumo = `${r.tokens_gravar ? `<div><strong>${mil(r.tokens_gravar)}</strong><small>tokens ao gravar</small></div>` : ""}${r.tokens_por_uso ? `<div class="bom"><strong>${mil(r.tokens_por_uso)}</strong><small>tokens por uso, em média</small></div>` : ""}<div><strong>${r.usos}</strong><small>${r.usos === 1 ? "uso" : "usos"}</small></div>`;
     const detalhe = `<div class="detalhe-rot" data-detalhe="${esc(r.nome)}" ${aberto ? "" : "hidden"}><dl>
       <dt>Quando usar</dt><dd>${esc(r.quando) || "—"}</dd>
       <dt>Valores</dt><dd class="valores-rot">${r.valores.map((v) => `<span class="valor-rot"><b>${esc(v.rotulo)}</b><span>${esc(v.exemplo)}</span></span>`).join("") || "Nenhum"}</dd>

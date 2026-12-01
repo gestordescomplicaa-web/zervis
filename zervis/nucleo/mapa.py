@@ -153,8 +153,9 @@ PAGINAS: dict[str, Pagina] = {
     "skills": Pagina(
         "Skills",
         "os procedimentos do jeito de quem usa e as sugestões; e os roteiros do navegador, "
-        "tarefas gravadas por quem usa que o Zé repete com outros valores (ADR 0145)",
-        ("skills_ver", "sugestoes_listar"),
+        "tarefas gravadas por quem usa que o Zé repete com outros valores, sem o modelo a cada "
+        "clique (ADR 0145)",
+        ("skills_ver", "sugestoes_listar", "roteiro_usar"),
         ("skill", "skills", "roteiro", "roteiros"),
     ),
     "conectores": Pagina(

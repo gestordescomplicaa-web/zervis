@@ -485,3 +485,75 @@ def test_o_cartao_do_navegador_nao_desmonta_depois_das_sessoes(tmp_path: Path) -
         fluxos={"navegador/tela": _tela},
     ) as (depuracao, endereco):
         asyncio.run(conferir(depuracao, endereco))
+
+
+@pytest.mark.skipif(CHROMIUM is None, reason="sem Chromium na máquina")
+def test_o_player_mostra_o_roteiro_rodando(tmp_path: Path) -> None:
+    """ADR 0145: repetindo um roteiro, o player diz qual e o passo de quantos, com os que faltam
+    em cinza; o cartão do chat diz que foi pelo roteiro."""
+    frases = [
+        "Abrindo google.com/maps",
+        'Clicando em "Rotas"',
+        'Digitando "Garanhuns" em "Ponto de partida"',
+        'Digitando "Petrolina" em "Destino"',
+        "Apertando Enter",
+    ]
+    passos = [{"n": n, "frase": f, "hora": 1764590390.0 + n} for n, f in enumerate(frases[:3], 1)]
+    rodando = {
+        **ABERTO,
+        "passo": passos[-1],
+        "passos": passos,
+        "roteiro": {"titulo": "Distância no Maps", "total": 5, "frases": frases},
+    }
+    estado_ze = copy.deepcopy(json.loads(RESPOSTAS.read_text())["leituras"]["estado"])
+    estado_ze["ze"] = "pensando"
+    conversa = copy.deepcopy(json.loads(RESPOSTAS.read_text())["leituras"]["conversa"])
+    conversa.setdefault("itens", []).append(
+        {
+            "quando": "2026-12-02T09:12:14-03:00",
+            "tipo": "ze",
+            "texto": "São 548 km.",
+            "navegador": {"passos": frases, "total": 5, "roteiro": "Distância no Maps"},
+        }
+    )
+
+    async def conferir(depuracao: str, endereco: str) -> None:
+        async with websockets.connect(depuracao, max_size=None) as ws:
+            nav = _Navegador(ws)
+            await nav.comando(
+                "Emulation.setDeviceMetricsOverride",
+                {"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False},
+            )
+            await _carregar(nav, endereco + "#inicio")
+            player = "document.getElementById('navegador-ze')"
+            await _esperar(nav, f"!!{player}?.querySelector('[data-tamanho=lado]')")
+            await nav.avaliar(f"{player}.querySelector('[data-tamanho=lado]').click()")
+            await _esperar(nav, f"!!{player}?.querySelector('.etiqueta-rot')")
+            assert await nav.avaliar(f"{player}.querySelector('.etiqueta-rot').textContent") == (
+                "Distância no Maps"
+            )
+            linha = await nav.avaliar(f"{player}.querySelector('.texto-passo').textContent")
+            assert linha.startswith("Passo 3 de 5 · Digitando"), linha
+            assert (
+                await nav.avaliar(f"{player}.querySelectorAll('.passos-nav li.falta').length") == 2
+            )
+            assert "Roteiro · 5 passos" in await nav.avaliar(
+                f"{player}.querySelector('.passos-nav summary').textContent"
+            )
+            cartao = "document.querySelector('#fio .cartao-nav small')"
+            await _esperar(nav, f"!!{cartao}")
+            assert (
+                await nav.avaliar(f"{cartao}.textContent") == "Roteiro Distância no Maps · 5 passos"
+            )
+            assert not nav.erros, nav.erros
+
+    with _painel(
+        tmp_path,
+        leituras_vivas={
+            "navegador": lambda: copy.deepcopy(rodando),
+            "conversa": lambda: copy.deepcopy(conversa),
+            "estado": lambda: copy.deepcopy(estado_ze),
+        },
+        fluxos={"navegador/tela": _tela},
+    ) as (depuracao, endereco):
+        asyncio.run(conferir(depuracao, endereco))

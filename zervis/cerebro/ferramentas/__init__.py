@@ -331,7 +331,7 @@ def por_grupo(
         "automacoes": g_automacoes.ferramentas(jobs),
         "aprendizado": g_aprendizado.ferramentas(memoria, skills, pendencias, diario),
         "manutencao": g_manutencao.ferramentas(manutencao),
-        "navegador": g_navegador.ferramentas(),
+        "navegador": g_navegador.ferramentas(skills),
         "conectores": g_conectores.ferramentas(),
         "atualizacoes": g_atualizacoes.ferramentas(),
         "sobre": g_sobre.ferramentas(sobre),

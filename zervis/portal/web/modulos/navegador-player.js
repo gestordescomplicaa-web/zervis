@@ -13,7 +13,8 @@ import { compartilhado } from "./estado.js";
 /** @typedef {{ n: number, frase: string, hora: number }} Passo */
 /** @typedef {{ inicio: number, passos: string[] }} Gravacao */
 /** @typedef {{ passos: string[], hora: number }} Gravado */
-/** @typedef {{ disponivel: boolean, falta: string, aberto: boolean, endereco: string, titulo: string, modo: string, parado: boolean, passo: Passo | null, passos: Passo[], gravacao?: Gravacao | null, gravado?: Gravado | null, propondo?: boolean }} EstadoNavegador */
+/** @typedef {{ titulo: string, total: number, frases: string[] }} RoteiroRodando */
+/** @typedef {{ disponivel: boolean, falta: string, aberto: boolean, endereco: string, titulo: string, modo: string, parado: boolean, passo: Passo | null, passos: Passo[], gravacao?: Gravacao | null, gravado?: Gravado | null, propondo?: boolean, roteiro?: RoteiroRodando | null }} EstadoNavegador */
 /** @typedef {{ id: string, estado: string, nome: string, titulo: string, quando: string, valores: { chave: string, rotulo: string, exemplo: string }[], passos: string[], pronto: string }} Proposta */
 
 const TAMANHO = "ze-navegador-tamanho";
@@ -78,7 +79,7 @@ function situacao() {
   if (e.modo === "voce") return ["voce", "Você no controle", "O Zé espera você devolver."];
   if (e.modo === "pausado") return ["pausado", "Pausado", "O Zé espera você continuar."];
   if (e.parado) return ["parado", "Parado", `${e.passos.length} passos`];
-  if (e.passo && zePensando()) return ["ze", "Zé no controle", `Passo ${e.passo.n} · ${e.passo.frase}`];
+  if (e.passo && zePensando()) return ["ze", "Zé no controle", `Passo ${e.passo.n}${e.roteiro ? ` de ${e.roteiro.total}` : ""} · ${e.passo.frase}`];
   if (e.gravado) return ["pronto", "Gravado", e.propondo ? "Montando o roteiro…" : nPassos(e.gravado.passos.length)];
   return e.passos.length ? ["pronto", "Concluído", `${e.passos.length} passos`] : ["pronto", "Aberto", ""];
 }
@@ -113,7 +114,11 @@ const endereco = () => esc((estado?.endereco || "").replace(/^https?:\/\/(www\.)
 const tela = (pequena = false) => `<div class="tela-nav${pequena ? " pequena" : ""}" data-tela><img src="/fluxo/navegador/tela?v=${fonte}" alt="A tela do navegador do Zé" draggable="false"></div>`;
 /** Onde está; com quem usa no controle, o endereço se digita (Enter abre). @param {boolean} [editavel] */
 const onde = (editavel = false) => `<div class="onde-nav">${icone("globe")}<div><strong>Navegador</strong>${editavel ? `<input class="endereco-nav" data-endereco value="${endereco()}" aria-label="Endereço" spellcheck="false" autocomplete="off">` : `<small>${endereco()}</small>`}</div></div>`;
-const selo = () => { const [tipo, nome] = situacao(); return `<span class="selo-nav ${tipo}">${nome}</span>`; };
+const selo = () => {
+  const [tipo, nome] = situacao();
+  const roteiro = estado?.roteiro && tipo === "ze" ? `<span class="etiqueta-rot">${icone("route")}${esc(estado.roteiro.titulo)}</span>` : "";
+  return `<span class="selo-nav ${tipo}">${nome}</span>${roteiro}`;
+};
 const linhaPasso = () => `<span class="texto-passo">${esc(situacao()[2])}</span>`;
 
 function listaPassos() {
@@ -124,6 +129,15 @@ function listaPassos() {
     return gravados.length ? `<details class="passos-nav"><summary>${nPassos(gravados.length)} gravados</summary><ol>${itens}</ol></details>` : "";
   }
   const agora = situacao()[0] === "ze" ? e.passo?.n : -1;
+  if (e.roteiro && agora !== -1) {
+    // Um roteiro rodando: todos os passos dele, com os que faltam em cinza.
+    const r = e.roteiro, n = e.passo?.n || 0;
+    const itens = r.frases.map((frase, i) => {
+      const numero = i + 1, classe = numero < n ? "feito" : numero === n ? "agora" : "falta";
+      return `<li class="${classe}"><span class="n">${classe === "feito" ? icone("check") : numero}</span>${esc(numero === n && e.passo ? e.passo.frase : frase)}</li>`;
+    }).join("");
+    return `<details class="passos-nav"><summary>Roteiro · ${nPassos(r.total)}</summary><ol>${itens}</ol></details>`;
+  }
   const itens = e.passos.map((p) => `<li class="${p.n === agora ? "agora" : "feito"}"><span class="n">${p.n === agora ? p.n : icone("check")}</span>${esc(p.frase)}</li>`).join("");
   return e.passos.length ? `<details class="passos-nav"><summary>${e.passos.length} passos</summary><ol>${itens}</ol></details>` : "";
 }
@@ -290,12 +304,12 @@ async function pedir(rota) {
   try { estado = await api(rota, {}); desenhar(); } catch (erro) { toast(String(/** @type {Error} */ (erro).message || erro)); }
 }
 
-/** O cartão do navegador junto da resposta do Zé, no chat. @param {{ passos: string[], total: number } | undefined} nav */
+/** O cartão do navegador junto da resposta do Zé, no chat. @param {{ passos: string[], total: number, roteiro?: string } | undefined} nav */
 export function cartaoNavegador(nav) {
   if (!nav?.passos?.length) return "";
   const lista = nav.passos.slice(0, 4).map((p) => `<li>${esc(p)}</li>`).join("");
   const mais = nav.total > 4 ? `<li class="mais-nav">e mais ${nav.total - 4}</li>` : "";
-  return `<div class="cartao-nav">${icone("globe")}<div><strong>Navegador</strong><small>${nav.total} ${nav.total === 1 ? "passo" : "passos"}</small><ol>${lista}${mais}</ol><button type="button" class="acao discreta" data-acao="nav-ver">Ver navegador</button></div></div>`;
+  return `<div class="cartao-nav">${icone("globe")}<div><strong>Navegador</strong><small>${nav.roteiro ? `Roteiro ${esc(nav.roteiro)} · ` : ""}${nav.total} ${nav.total === 1 ? "passo" : "passos"}</small><ol>${lista}${mais}</ol><button type="button" class="acao discreta" data-acao="nav-ver">Ver navegador</button></div></div>`;
 }
 
 /** Um valor do roteiro, no lugar em que aparece nos passos. @param {string} texto @param {Proposta["valores"]} valores */
@@ -442,6 +456,10 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .passos-nav .n .i { width: 12px; height: 12px; }
 .passos-nav li.feito .n { background: var(--acento-suave); color: var(--acento); }
 .passos-nav li.agora { color: var(--texto); }
+.passos-nav li.falta { color: var(--apagado); }
+.passos-nav li.falta .n { background: none; border: 1px solid var(--borda-forte); }
+.etiqueta-rot { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 12px; font-weight: 600; color: var(--texto); background: var(--realce); flex: none; white-space: nowrap; }
+.etiqueta-rot .i { width: 13px; height: 13px; color: var(--acento); }
 /* Mini: flutua sobre o chat. */
 .coluna-chat { position: relative; }
 .navegador-ze.player-mini { position: absolute; right: 24px; bottom: 150px; width: min(380px, 100% - 48px); display: grid; gap: 10px; padding: 10px; border-radius: 14px; background: rgb(14 21 26 / .96); border: 1px solid var(--borda-forte); box-shadow: var(--sombra); z-index: 5; animation: entrar-nav .25s var(--saida); }

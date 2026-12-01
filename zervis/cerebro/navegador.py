@@ -34,6 +34,7 @@ import logging
 import re
 import unicodedata
 from collections import deque
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -193,13 +194,78 @@ def sem_efeito(nome: str, entrada: dict[str, Any]) -> bool:
     return False
 
 
+# Repetir um roteiro (ADR 0145): a mesma regra, para o roteiro inteiro. As ferramentas, que
+# conhecem as skills, ligam a leitura dos roteiros salvos.
+ROTEIRO_USAR = "mcp__jarvis__roteiro_usar"
+LER_ROTEIRO: Callable[[str], dict[str, Any] | None] | None = None
+
+
+def roteiro_sem_efeito(passos: list[dict[str, Any]]) -> bool:
+    """Nenhum passo do roteiro tem efeito fora da tela: nenhum elemento com nome de enviar,
+    emitir, pagar e afins, e o Enter só depois de digitar numa busca."""
+    papel, nome_campo = "", ""
+    for passo in passos:
+        alvo = passo.get("alvo") or {}
+        if EFEITO.search(str(alvo.get("nome", ""))):
+            return False
+        enter = passo.get("acao") == "tecla" and passo.get("tecla") == "Enter"
+        if enter and papel not in BUSCAS and not BUSCA.search(nome_campo):
+            return False
+        if passo.get("acao") == "digitar":
+            papel, nome_campo = str(alvo.get("papel", "")), str(alvo.get("nome", ""))
+    return True
+
+
+def _roteiro(entrada: dict[str, Any]) -> dict[str, Any] | None:
+    return LER_ROTEIRO(str(entrada.get("nome", ""))) if LER_ROTEIRO else None
+
+
+def roteiro_livre(entrada: dict[str, Any]) -> bool:
+    """Roda sem perguntar: o roteiro não tem efeito fora da tela e cada valor veio do pedido
+    (uma página lê o campo enquanto ele é preenchido: o ponto 5 do ADR 0143)."""
+    roteiro = _roteiro(entrada)
+    valores = entrada.get("valores") or {}
+    if roteiro is None or not isinstance(valores, dict):
+        return False
+    return roteiro_sem_efeito(list(roteiro.get("passos") or [])) and all(
+        do_pedido(v) for v in valores.values()
+    )
+
+
+def descrever_roteiro(entrada: dict[str, Any]) -> str:
+    """A frase da aprovação: o roteiro, os valores e o que ele faz que tem efeito."""
+    roteiro = _roteiro(entrada) or {}
+    titulo = roteiro.get("titulo") or entrada.get("nome", "")
+    rotulos = {v.get("chave"): v.get("rotulo") for v in roteiro.get("valores") or []}
+    valores = entrada.get("valores") or {}
+    ditos = (
+        ", ".join(f"{rotulos.get(k) or k} {v}" for k, v in valores.items() if str(v).strip())
+        if isinstance(valores, dict)
+        else ""
+    )
+    efeitos = [
+        str((p.get("alvo") or {}).get("nome", ""))
+        for p in roteiro.get("passos") or []
+        if EFEITO.search(str((p.get("alvo") or {}).get("nome", "")))
+    ]
+    frase = f"Vou rodar o roteiro {titulo}" + (f" com {ditos}" if ditos else "")
+    if efeitos:
+        frase += "; ele clica em " + ", ".join(f'"{e}"' for e in dict.fromkeys(efeitos))
+    return frase + "."
+
+
 def autoaprovar(nome: str, entrada: dict[str, Any]) -> bool:
-    """Os passos sem efeito fora da tela rodam sem pergunta (`sem_efeito`)."""
+    """Os passos sem efeito fora da tela rodam sem pergunta (`sem_efeito`); um roteiro inteiro,
+    quando nenhum passo dele tem efeito e os valores vieram do pedido (`roteiro_livre`)."""
+    if nome == ROTEIRO_USAR:
+        return roteiro_livre(entrada)
     return nome.startswith(PREFIXO) and sem_efeito(nome, entrada)
 
 
 def descrever(nome: str, entrada: dict[str, Any]) -> str | None:
     """A frase falada da aprovação, dizendo exatamente o que vai para a página."""
+    if nome == ROTEIRO_USAR:
+        return descrever_roteiro(entrada)
     if not nome.startswith(PREFIXO):
         return None
     ferramenta = nome.removeprefix(PREFIXO)
