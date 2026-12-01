@@ -42,6 +42,14 @@ página foge do gravado, conferir o fim).
    um valor declarado. Fora disso, ou sem modelo, vale a **proposta simples**: cada texto
    digitado vira um valor com o nome do campo. O cérebro da conversa não é usado aqui: é mais
    barato, e o cartão sai sozinho como mensagem do Zé.
+   **O que vai ao modelo é dado, e o mínimo** (achado da varredura de segurança no #280): o
+   pedido e os passos vão num bloco JSON entre `<dados>` e `</dados>`, que a página não consegue
+   fechar por dentro, com a regra de que é dado, nunca instrução. E-mail, CPF, CNPJ, telefone e
+   números longos vão como `[dado N]` (a troca devolvida com a marca vale para o dado de verdade,
+   traduzida aqui), e o endereço vai sem parâmetros nem âncora. Uma troca só põe um `{valor}` no
+   lugar do que já estava no passo, nunca acrescenta texto; o nome, o quando usar e o pronto
+   quando passam pela varredura das skills (`memoria.curta.varrer`), e o salvar, pela validação
+   de qualquer skill nova.
 4. **Quem usa decide no chat.** A proposta fica em `<dados>/navegador/propostas/<id>.json` e
    aparece num cartão abaixo da mensagem "Gravei N passos. Confira o roteiro antes de salvar.":
    nome, quando usar, os valores com o exemplo, os passos com o valor no lugar e o "pronto
