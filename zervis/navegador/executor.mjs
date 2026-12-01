@@ -20,6 +20,7 @@ import readline from "node:readline";
 const CAPTCHA = 'iframe[src*="hcaptcha"], iframe[src*="recaptcha"], iframe[src*="challenges.cloudflare.com"], iframe[title*="captcha" i]';
 const BLOQUEIO = /access denied|acesso negado|too many requests|muitas (requisi|solicita)|forbidden|you have been blocked/i;
 const DIGITAR_ASSIM = new Set(["combobox", "searchbox"]); // sugestões aparecem tecla a tecla
+const ALERTA = '[role="alert"], .alert-danger, .invalid-feedback, .error-message, .mensagem-erro, .erro';
 
 const linhas = readline.createInterface({ input: process.stdin });
 const fila = [];
@@ -124,7 +125,9 @@ async function principal() {
   }
   const motivo = await bloqueado(pagina);
   if (motivo) { dizer({ tipo: "parou", n: roteiro.passos.length, motivo, detalhe: pagina.url() }); return; }
-  dizer({ tipo: "fim", url: pagina.url(), titulo: await pagina.title().catch(() => "") });
+  // Um aviso de erro na página no fim (o site recusou o dado): o lote marca a linha.
+  const alerta = await pagina.locator(ALERTA).filter({ visible: true }).first().innerText({ timeout: 800 }).catch(() => "");
+  dizer({ tipo: "fim", url: pagina.url(), titulo: await pagina.title().catch(() => ""), alerta });
 }
 
 principal()

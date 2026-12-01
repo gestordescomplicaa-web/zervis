@@ -204,6 +204,26 @@ def sem_efeito(nome: str, entrada: dict[str, Any]) -> bool:
 # conhecem as skills, ligam a leitura dos roteiros salvos.
 ROTEIRO_USAR = "mcp__jarvis__roteiro_usar"
 LER_ROTEIRO: Callable[[str], dict[str, Any] | None] | None = None
+LOTE_RODAR = ("mcp__jarvis__roteiro_lote_rodar", "mcp__jarvis__roteiro_lote_refazer")
+LER_LOTE: Callable[[str], dict[str, Any] | None] | None = None
+
+
+def descrever_lote(entrada: dict[str, Any]) -> str:
+    """O sim de um lote inteiro: quantas linhas, de qual roteiro, e o que cada uma faz."""
+    lote = LER_LOTE(str(entrada.get("id", ""))) if LER_LOTE else None
+    if lote is None:
+        return "Vou rodar um lote."
+    roteiro = (LER_ROTEIRO(str(lote.get("roteiro", ""))) if LER_ROTEIRO else None) or {}
+    linhas = entrada.get("linhas") or [x["n"] for x in lote.get("linhas") or []]
+    efeitos = [
+        str((p.get("alvo") or {}).get("nome", ""))
+        for p in roteiro.get("passos") or []
+        if EFEITO.search(str((p.get("alvo") or {}).get("nome", "")))
+    ]
+    frase = f"Vou rodar o roteiro {lote.get('titulo')} em {len(linhas)} linhas"
+    if efeitos:
+        frase += "; cada uma clica em " + ", ".join(f'"{e}"' for e in dict.fromkeys(efeitos))
+    return frase + "."
 
 
 def roteiro_sem_efeito(passos: list[dict[str, Any]]) -> bool:
@@ -272,6 +292,8 @@ def descrever(nome: str, entrada: dict[str, Any]) -> str | None:
     """A frase falada da aprovação, dizendo exatamente o que vai para a página."""
     if nome == ROTEIRO_USAR:
         return descrever_roteiro(entrada)
+    if nome in LOTE_RODAR:
+        return descrever_lote(entrada)
     if not nome.startswith(PREFIXO):
         return None
     ferramenta = nome.removeprefix(PREFIXO)

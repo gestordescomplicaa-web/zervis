@@ -148,6 +148,10 @@ class Acoes:
             "navegador/roteiro/salvar": self.salvar_roteiro,
             "navegador/roteiro/descartar": self.descartar_roteiro,
             "navegador/roteiro/guardar": self.guardar_tarefa,
+            # As listas: o mesmo roteiro, uma vez por linha (ADR 0145).
+            "navegador/lote/rodar": self.rodar_lote,
+            "navegador/lote/refazer": self.refazer_lote,
+            "navegador/lote/cancelar": self.cancelar_lote,
             "fala/modo": self.mudar_modo_fala,
             "escuta/modo": self.mudar_escuta,
             "voz/token": self.token_voz,

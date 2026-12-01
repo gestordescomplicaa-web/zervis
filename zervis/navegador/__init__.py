@@ -22,6 +22,21 @@ CONTROLE = Controle()  # um só navegador do Zé, um só controle
 # Põe uma mensagem do Zé no chat (o texto e o que vai junto, como o cartão do roteiro). O núcleo
 # liga ao subir; sem ele (nos testes), a proposta fica guardada e nada vai ao chat.
 REGISTRAR: Callable[[str, dict[str, Any]], object] | None = None
+# Os lotes (uma lista, o roteiro uma vez por linha): ligados ao subir, com as skills.
+RODADA: Any = None
+
+
+def ligar(conversas: Any, skills: Any) -> None:
+    """Na subida: as mensagens do Zé no chat (o roteiro proposto, o lote) e a rodada dos lotes."""
+    from zervis.navegador import lote
+
+    global REGISTRAR, RODADA
+
+    def registrar(texto: str, extra: dict[str, Any]) -> object:
+        return conversas.registrar("", texto, None, extra)
+
+    REGISTRAR = registrar
+    RODADA = lote.Rodada(lambda nome: roteiros.ler(skills, nome), CONTROLE, registrar)
 
 
 def gravar(pedido: str = "") -> str | None:

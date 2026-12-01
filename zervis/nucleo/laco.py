@@ -568,9 +568,7 @@ class Nucleo(
         # antes de ela existir e ficava desligado até o Zé reiniciar (01/12/2026).
         navegador_ze.instalacao.preparar(ao_terminar=self.recarregar_conectores)
         # O roteiro proposto de uma gravação chega ao chat como uma mensagem do Zé (ADR 0145).
-        navegador_ze.REGISTRAR = lambda texto, extra: self.conversas.registrar(
-            "", texto, None, extra
-        )
+        navegador_ze.ligar(self.conversas, self.skills)  # o chat e os lotes dos roteiros
         self.portal: Portal | None = None
         self.acesso = Acesso(ao_entrar=self._aparelho_entrou)  # quem entra de outro aparelho
         self.tunel = tunel.Tunel(self._tunel_pronto, self._tunel_caiu)  # acesso de qualquer lugar

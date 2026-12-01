@@ -17,7 +17,8 @@ from zervis import navegador as navegador_ze
 from zervis.cerebro import navegador
 from zervis.cerebro.ferramentas.comum import _erro, _texto
 from zervis.habilidades.skills import SkillErro, Skills
-from zervis.navegador import executor, roteiros
+from zervis.memoria import anexos
+from zervis.navegador import executor, lote, roteiros
 
 MODOS = {"ze": "com o Zé", "pausado": "pausado", "voce": "com quem usa (assumiu)"}
 
@@ -51,6 +52,7 @@ def resumo(estado: dict[str, Any]) -> str:
 def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
     if skills is not None:  # a regra de aprovação lê o roteiro antes de liberar (ADR 0145)
         navegador.LER_ROTEIRO = lambda nome: roteiros.ler(skills, nome)
+    navegador.LER_LOTE = lambda id_: lote.cartao(id_) and lote.ler(id_)
 
     @tool(
         navegador.CONTINUAR,
@@ -168,6 +170,99 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
             return _erro(erro)
         return _texto(executor.para_o_modelo(resultado, roteiro))
 
+    @tool(
+        "roteiro_lote",
+        "Monta uma lista para um roteiro: o roteiro uma vez por linha (cadastrar 30 clientes, "
+        "emitir 12 notas, qualquer tarefa). A lista vem de um anexo CSV (anexo = o nome do "
+        "anexo; colunas = {chave do roteiro: nome da coluna}, lendo o cabeçalho antes com "
+        "anexo_ler) ou de linhas que quem usa colou (linhas = [{chave: valor}]). itens = o que "
+        'cada linha é, no plural ("notas", "clientes"). O cartão vai ao chat com as '
+        "primeiras linhas e o total; nada roda antes do sim de quem usa.",
+        {
+            "type": "object",
+            "properties": {
+                "nome": {"type": "string"},
+                "anexo": {"type": "string"},
+                "colunas": {"type": "object"},
+                "linhas": {"type": "array", "items": {"type": "object"}},
+                "itens": {"type": "string"},
+            },
+            "required": ["nome"],
+        },
+    )
+    async def roteiro_lote(args: dict[str, Any]) -> dict[str, Any]:
+        nome = str(args.get("nome", ""))
+        roteiro = roteiros.ler(skills, nome) if skills is not None else None
+        if roteiro is None:
+            return _erro(ValueError(f"Roteiro {nome} não encontrado."))
+        try:
+            if anexo := str(args.get("anexo") or ""):
+                caminho = anexos.PADRAO.caminho(anexo)
+                if caminho is None or caminho.suffix.lower() not in (".csv", ".txt"):
+                    raise lote.LoteErro("Anexo não encontrado (a lista vai em CSV).")
+                colunas = {str(k): str(v) for k, v in (args.get("colunas") or {}).items()}
+                texto = lote.texto_do_arquivo(await asyncio.to_thread(caminho.read_bytes))
+                linhas = lote.linhas_do_csv(texto, colunas)
+            else:
+                linhas = [dict(x) for x in args.get("linhas") or [] if isinstance(x, dict)]
+            feito = await asyncio.to_thread(
+                lote.montar, nome, roteiro, linhas, str(args.get("itens") or "")
+            )
+        except lote.LoteErro as erro:
+            return _erro(erro)
+        navegador_ze.CONTROLE.lote_do_pedido = feito["id"]
+        return _texto(
+            f"Lote montado: {len(feito['linhas'])} linhas do roteiro {feito['titulo']} (id "
+            f"{feito['id']}). O cartão vai no chat com as primeiras linhas e o botão "
+            f'"{lote.rotulo_do_botao(feito)}". Diga o total em uma frase e peça para conferir '
+            "no cartão; se ela disser que pode, roteiro_lote_rodar com esse id."
+        )
+
+    @tool(
+        "roteiro_lote_rodar",
+        "Roda um lote montado por roteiro_lote, depois do sim de quem usa: linha por linha, no "
+        "ritmo de gente, parando em captcha ou login (você é avisado no chat). id = o do lote.",
+        {"id": str},
+    )
+    async def roteiro_lote_rodar(args: dict[str, Any]) -> dict[str, Any]:
+        return await _rodar_lote(str(args.get("id", "")), None)
+
+    @tool(
+        "roteiro_lote_refazer",
+        "Refaz linhas de um lote (as que deram erro, ou outras). Se quem usa corrigiu um dado, "
+        'valores = {"número da linha": {chave: valor}} troca antes de refazer.',
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string"},
+                "linhas": {"type": "array", "items": {"type": "integer"}},
+                "valores": {"type": "object"},
+            },
+            "required": ["id", "linhas"],
+        },
+    )
+    async def roteiro_lote_refazer(args: dict[str, Any]) -> dict[str, Any]:
+        id_ = str(args.get("id", ""))
+        linhas = [int(n) for n in args.get("linhas") or [] if str(n).isdigit()]
+        try:
+            if trocas := args.get("valores"):
+                await asyncio.to_thread(lote.corrigir, id_, trocas)
+        except lote.LoteErro as erro:
+            return _erro(erro)
+        return await _rodar_lote(id_, linhas)
+
+    async def _rodar_lote(id_: str, linhas: list[int] | None) -> dict[str, Any]:
+        if navegador_ze.RODADA is None:
+            return _erro(ValueError("Os lotes não estão ligados."))
+        try:
+            await asyncio.to_thread(navegador_ze.RODADA.comecar, id_, linhas)
+        except lote.LoteErro as erro:
+            return _erro(erro)
+        return _texto(
+            "Lote rodando: o cartão no chat mostra o progresso, e você é avisado se o site "
+            "pedir captcha ou login. Diga isso em uma frase."
+        )
+
     return [
         navegador_continuar,
         navegador_estado,
@@ -175,4 +270,7 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
         navegador_gravacao_concluir,
         navegador_guardar_roteiro,
         roteiro_usar,
+        roteiro_lote,
+        roteiro_lote_rodar,
+        roteiro_lote_refazer,
     ]
