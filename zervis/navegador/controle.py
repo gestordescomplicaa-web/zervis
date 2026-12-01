@@ -18,6 +18,7 @@ from typing import Any
 
 from zervis.cerebro import navegador
 from zervis.cerebro.navegador import PREFIXO
+from zervis.navegador import janela
 from zervis.navegador.gravacao import Gravacao
 
 ZE, PAUSADO, VOCE = "ze", "pausado", "voce"
@@ -283,6 +284,7 @@ class Controle:
                 self.feitos = None
             elif self.feitos is not None:
                 self.feitos.extend(passos)
+        janela.guardar_em_breve()  # a janela que a ferramenta abrir vai para a área do Zé
         return None
 
     def tarefa_guardavel(self) -> list[dict[str, Any]] | None:

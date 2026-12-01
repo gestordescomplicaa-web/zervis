@@ -2,6 +2,11 @@
 
 ## Não lançado
 
+- **Captcha que aceita a sua resposta:** no computador, o navegador do Zé passa a ser uma janela de
+  verdade, numa área de trabalho só dele no Omarchy, e não se anuncia mais como automatizado. O
+  reCAPTCHA recusava até a resposta certa, porque o navegador se apresentava como robô. Num
+  captcha ou login, e quando você toca em Assumir, a janela aparece e você resolve com o seu
+  mouse; ao devolver, ela sai da frente. Na VPS, nada muda (ADR 0143).
 - **Uma lista pelo roteiro:** mande uma planilha em CSV (ou cole as linhas) e diga o que fazer
   ("cadastra esses clientes", "tira essas notas"): o Zé monta o lote com o roteiro, mostra no
   chat as linhas e o botão ("Cadastrar 30 clientes") e só começa com o seu sim. Ele faz uma

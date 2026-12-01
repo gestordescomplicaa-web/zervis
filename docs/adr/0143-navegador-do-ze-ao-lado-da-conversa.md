@@ -92,3 +92,20 @@ perguntas.
    campo levaria segundos a mais.
 10. **O cartão no chat:** os passos do navegador vão junto com a resposta do Zé (guardados com o
     custo dela), e o chat mostra o cartão "Navegador · N passos" com "Ver navegador".
+
+## Adendo (01/12/2026): o navegador é uma janela de verdade no computador
+
+11. **Sem janela, o site vê um robô.** Rodando sem janela (headless), o Chromium do Zé se
+    apresentava como `HeadlessChrome` e com o selo de automação (`navigator.webdriver`), e o
+    reCAPTCHA recusava até a resposta certa de quem usa, resolvendo pelo Assumir. Com tela (o
+    computador), o navegador do Zé abre como **janela de verdade**, com a classe
+    `zervis-navegador`, e fica numa área de trabalho só dele no Hyprland (a especial `zervis`):
+    fora do caminho, à mão quando precisa (`zervis/navegador/janela.py`). Num captcha, login ou
+    bloqueio de um roteiro, e quando quem usa toca em Assumir, a área aparece por cima de onde ela
+    está, e ela resolve com o próprio mouse; ao devolver, sai da frente. Nos dois casos ele não se
+    anuncia como automatizado (sem `--enable-automation`, com
+    `--disable-blink-features=AutomationControlled`): é o navegador de quem usa, com a conta dela,
+    e quem resolve um captcha é ela. O clique pelo player chega com o caminho do mouse e o tempo
+    de apertar, não num salto. Sem tela (a VPS), continua sem janela. Fora do Hyprland, a janela
+    abre como qualquer outra. O Zé continua nunca resolvendo captcha sozinho, e o ritmo e o limite
+    por site do ADR 0145 continuam valendo.

@@ -32,7 +32,7 @@ from typing import Any
 from zervis import lugares
 from zervis.cerebro import navegador as politica
 from zervis.navegador import controle as controle_mod
-from zervis.navegador import executor
+from zervis.navegador import executor, janela
 from zervis.navegador.gravacao import endereco_curto
 
 log = logging.getLogger(__name__)
@@ -386,6 +386,7 @@ class Rodada:
     def _esperar_quem_usa(self) -> bool:
         """Depois de um captcha ou login: espera quem usa assumir e devolver (ou continuar)."""
         self.controle.lote_esperando(True)
+        janela.mostrar()  # no computador, quem usa resolve na janela de verdade
         try:
             return self._esperar_devolver()
         finally:
