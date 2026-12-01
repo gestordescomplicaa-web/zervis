@@ -244,7 +244,8 @@
     "navegador/concluir",
     "navegador/cancelar",
     "navegador/roteiro/salvar",
-    "navegador/roteiro/descartar"
+    "navegador/roteiro/descartar",
+    "navegador/roteiro/guardar"
   ],
   "envios": [
     "conversa/anexo",

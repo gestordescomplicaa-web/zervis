@@ -160,7 +160,14 @@ class ServicoMemoria:
         if atividade.e_correcao(pedido):
             atividade.PADRAO.registrar("correcao", pedido)
         if passos := navegador_ze.CONTROLE.do_pedido():
-            # Os passos do navegador vão com a resposta: o chat mostra o cartão (ADR 0143).
+            # Os passos do navegador vão com a resposta: o chat mostra o cartão (ADR 0143). A
+            # tarefa feita pelo Zé fica guardada para o "Guardar como roteiro" (ADR 0145).
+            if feitos := navegador_ze.CONTROLE.tarefa_guardavel():
+                try:
+                    passos["tarefa"] = roteiros.guardar_tarefa(feitos, turno["pessoa"])
+                    navegador_ze.CONTROLE.ultima_tarefa = passos["tarefa"]
+                except OSError as erro:
+                    log.warning("roteiro: tarefa não guardada: %s", erro)
             gasto = {**(gasto or {}), "navegador": passos}
         if roteiro := navegador_ze.CONTROLE.roteiro_do_pedido:
             # O gasto do pedido que repetiu um roteiro: Skills mostra a média por uso (ADR 0145).

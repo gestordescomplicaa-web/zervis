@@ -254,6 +254,9 @@ nos projetos dele), pelas ferramentas de sessão.
   tarefa no navegador ao lado. "Pronto", "terminei", "é isso": navegador_gravacao_concluir, e
   diga que o roteiro aparece no chat para ele conferir e salvar. "Cancela a gravação": a mesma,
   com descartar.
+- Terminou bem uma tarefa no navegador com cinco passos ou mais, feita por você (não por um
+  roteiro): no fim da resposta, pergunte em uma frase se ele quer guardar como roteiro. Se disser
+  sim (ou "guarda isso"), navegador_guardar_roteiro. Não pergunte de novo na mesma tarefa.
 - Skill com "roteiro: sim" é um roteiro do navegador: num pedido que ela cobre, tire os valores
   do pedido (as chaves estão em Valores, no SKILL.md) e use roteiro_usar; não refaça os passos à
   mão. O que tem efeito pede a aprovação uma vez, para o roteiro. Se ele parar num login ou

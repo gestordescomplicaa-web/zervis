@@ -2,6 +2,10 @@
 
 ## Não lançado
 
+- **Guardar como roteiro o que o Zé fez sozinho:** você pede uma tarefa num site, o Zé descobre o
+  caminho por conta própria e, quando dá certo, "Guardar como roteiro" no cartão do chat (ou
+  "guarda isso" pela voz) salva os passos. Da próxima vez, ele repete sem a IA a cada clique.
+  Numa tarefa com cinco passos ou mais, ele mesmo oferece guardar (ADR 0145).
 - **O Zé repete um roteiro sozinho:** "Zé, a distância de Garanhuns a Petrolina" roda o roteiro
   salvo com os valores novos, sem a IA a cada clique; o player mostra "Passo 3 de 5" e os passos
   que faltam. Para não ser bloqueado: uma pausa de gente entre os passos, no máximo 30 vezes por

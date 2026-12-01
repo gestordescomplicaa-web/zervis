@@ -36,6 +36,8 @@ from zervis.navegador.gravacao import frase
 
 log = logging.getLogger(__name__)
 PROPOSTAS = lugares.DADOS / "navegador" / "propostas"
+TAREFAS = lugares.DADOS / "navegador" / "tarefas"  # as feitas pelo Zé, para "Guardar como roteiro"
+MAX_TAREFAS = 50
 ARQUIVO = "roteiro.json"
 MODELO = "claude-sonnet-5-5"  # uma consulta por gravação: generalizar bem vale mais que poupar
 CHAVE = re.compile(r"[a-z][a-z0-9_]{0,31}")
@@ -341,6 +343,34 @@ def descartar(id_: str) -> None:
         if proposta.get("estado") == "aberta":
             proposta["estado"] = "descartada"
             _guardar(proposta)
+
+
+# --- Tarefas feitas pelo Zé ------------------------------------------------------------------
+
+
+def guardar_tarefa(passos: list[dict[str, Any]], pedido: str) -> str:
+    """Uma tarefa que o Zé fez no navegador, para quem usa poder guardar como roteiro depois.
+    Ficam só as últimas `MAX_TAREFAS`."""
+    id_ = secrets.token_hex(6)
+    TAREFAS.mkdir(parents=True, exist_ok=True, mode=0o700)
+    arquivo = TAREFAS / f"{id_}.json"
+    arquivo.write_text(json.dumps({"pedido": _texto(pedido), "passos": passos}, ensure_ascii=False))
+    arquivo.chmod(0o600)
+    for velha in sorted(TAREFAS.glob("*.json"), key=lambda p: p.stat().st_mtime)[:-MAX_TAREFAS]:
+        velha.unlink(missing_ok=True)
+    return id_
+
+
+def ler_tarefa(id_: str) -> dict[str, Any]:
+    if not re.fullmatch(r"[0-9a-f]{12}", id_ or ""):
+        raise RoteiroErro("Tarefa não encontrada.")
+    try:
+        dado = json.loads((TAREFAS / f"{id_}.json").read_text())
+    except (OSError, ValueError):
+        raise RoteiroErro("Tarefa não encontrada.") from None
+    if not isinstance(dado, dict) or not isinstance(dado.get("passos"), list):
+        raise RoteiroErro("Tarefa não encontrada.")
+    return dado
 
 
 # --- Salvar como skill ---------------------------------------------------------------------

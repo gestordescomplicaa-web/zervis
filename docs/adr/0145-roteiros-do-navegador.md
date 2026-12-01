@@ -84,6 +84,17 @@ página foge do gravado, conferir o fim).
    Enter só depois de uma busca) e cada valor veio do pedido; senão, pede o "sim" uma vez, com a
    frase dizendo os valores e o que tem efeito ("ele clica em "Emitir nota""). Cada pedido que
    usa um roteiro guarda o gasto nele, e Skills mostra os tokens ao gravar e a média por uso.
+6b. **O Zé descobre, e o caminho vira roteiro.** Gravar é só um dos jeitos: o principal é o Zé
+   navegar sozinho com o modelo (etapa 1) e, quando a tarefa dá certo, guardar o caminho. Cada
+   ferramenta do navegador que passa pelo controle vira passo pelo papel e pelo nome do elemento
+   na última leitura da página (`controle.como_passos`): abrir, clicar, digitar (a senha nunca),
+   escolher uma opção, o Enter, voltar; ler, procurar e olhar não viram passo. Um elemento que não
+   estava na leitura deixa a tarefa sem guardar (o caminho não se repetiria). Tarefa feita por um
+   roteiro, parada no meio ou só de abrir também não. No fim do pedido, a tarefa fica guardada
+   (`<dados>/navegador/tarefas`, as últimas 50) e o cartão "Navegador" ganha "Guardar como
+   roteiro"; pela voz, `navegador_guardar_roteiro`. Os passos vão à mesma proposta da gravação
+   (ponto 3) e ao mesmo cartão. Com cinco passos ou mais, o Zé oferece guardar uma vez, no fim da
+   resposta.
 7. **Lista (com imagens antes).** Uma lista colada ou uma planilha anexada roda o roteiro uma
    vez por linha. Um "sim" só para o lote, mostrando as linhas, antes do primeiro passo com
    efeito; o erro de uma linha não para as outras; no fim, o relatório (feitas, com erro e o

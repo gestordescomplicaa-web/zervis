@@ -95,6 +95,14 @@ class AcoesNavegador(Pagina):
             raise PedidoInvalido(str(erro)) from None
         return {"nome": nome, "roteiro": roteiros.cartao(id_), "aviso": "Roteiro salvo."}
 
+    def guardar_tarefa(self, dados: dict[str, Any]) -> dict[str, Any]:
+        """ "Guardar como roteiro" no cartão do navegador: a tarefa que o Zé fez vira proposta."""
+        try:
+            navegador_ze.guardar_tarefa(str(dados.get("tarefa", "")))
+        except roteiros.RoteiroErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+        return {"aviso": "Montando o roteiro."}
+
     def descartar_roteiro(self, dados: dict[str, Any]) -> dict[str, Any]:
         id_ = str(dados.get("id", ""))
         try:

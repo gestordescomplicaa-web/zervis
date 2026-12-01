@@ -557,3 +557,66 @@ def test_o_player_mostra_o_roteiro_rodando(tmp_path: Path) -> None:
         fluxos={"navegador/tela": _tela},
     ) as (depuracao, endereco):
         asyncio.run(conferir(depuracao, endereco))
+
+
+@pytest.mark.skipif(CHROMIUM is None, reason="sem Chromium na máquina")
+def test_guardar_como_roteiro_pelo_cartao(tmp_path: Path) -> None:
+    """ADR 0145: a tarefa que o Zé fez sozinho tem "Guardar como roteiro" no cartão do chat; a
+    que veio de um roteiro, não."""
+    pedidos: list[tuple[str, dict[str, Any]]] = []
+
+    def guardar(dados: dict[str, Any]) -> dict[str, Any]:
+        pedidos.append(("navegador/roteiro/guardar", dados))
+        return {"aviso": "Montando o roteiro."}
+
+    conversa = copy.deepcopy(json.loads(RESPOSTAS.read_text())["leituras"]["conversa"])
+    conversa.setdefault("itens", []).extend(
+        [
+            {
+                "quando": "2026-12-01T10:43:00-03:00",
+                "tipo": "ze",
+                "texto": "Cadastrei a Ana Ribeiro.",
+                "navegador": {
+                    "passos": [p["frase"] for p in PASSOS],
+                    "total": 6,
+                    "tarefa": "a1b2c3d4e5f6",
+                },
+            },
+            {
+                "quando": "2026-12-01T10:50:00-03:00",
+                "tipo": "ze",
+                "texto": "Cadastrei o Pedro Alves.",
+                "navegador": {
+                    "passos": [p["frase"] for p in PASSOS],
+                    "total": 6,
+                    "roteiro": "Cadastro",
+                },
+            },
+        ]
+    )
+
+    async def conferir(depuracao: str, endereco: str) -> None:
+        async with websockets.connect(depuracao, max_size=None) as ws:
+            nav = _Navegador(ws)
+            await _carregar(nav, endereco + "#inicio")
+            await _esperar(nav, "document.querySelectorAll('#fio .cartao-nav').length === 2")
+            assert (
+                await nav.avaliar(
+                    "document.querySelectorAll('#fio [data-acao=nav-guardar]').length"
+                )
+                == 1
+            )
+            await nav.avaliar("document.querySelector('#fio [data-acao=nav-guardar]').click()")
+            await _esperar_pedido(pedidos, "navegador/roteiro/guardar")
+            assert pedidos[0][1] == {"tarefa": "a1b2c3d4e5f6"}
+            assert await nav.avaliar(
+                "document.querySelector('#fio [data-acao=nav-guardar]').disabled"
+            )
+            assert not nav.erros, nav.erros
+
+    with _painel(
+        tmp_path,
+        extras={"navegador/roteiro/guardar": guardar},
+        leituras_vivas={"conversa": lambda: copy.deepcopy(conversa)},
+    ) as (depuracao, endereco):
+        asyncio.run(conferir(depuracao, endereco))

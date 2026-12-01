@@ -90,6 +90,7 @@ async function principal() {
           await pagina.keyboard.press(passo.tecla);
           break;
         case "clicar":
+        case "escolher":
         case "digitar": {
           const alvo = passo.alvo || {};
           const elemento = await achar(pagina, alvo, tempo);
@@ -100,6 +101,10 @@ async function principal() {
           }
           if (!elemento) { dizer({ tipo: "parou", n, motivo: "nao_achou", detalhe: `${alvo.papel} "${alvo.nome}"` }); return; }
           if (passo.acao === "clicar") await elemento.click({ timeout: tempo });
+          else if (passo.acao === "escolher") {
+            const opcao = String(passo.texto ?? "");
+            await elemento.selectOption({ label: opcao }, { timeout: tempo }).catch(() => elemento.selectOption(opcao, { timeout: tempo }));
+          }
           else if (DIGITAR_ASSIM.has(alvo.papel)) {
             await elemento.fill("");
             await elemento.pressSequentially(String(passo.texto ?? ""), { delay: 45 });
