@@ -110,7 +110,7 @@ export async function abrir() {
     if (html !== guardada && !(guardada !== undefined && editando())) mostrarPagina(secao, html);
     if (secao === "sessoes") await carregadas.prepararSessoes(vez);
     if (secao === "melhorias") await carregadas.prepararMelhorias(vez);
-    if (secao === "inicio") { await carregadas.prepararConversa(vez); carregadas.vigiarLado(vez); }
+    if (secao === "inicio") { await carregadas.prepararConversa(vez); carregadas.vigiarLado(vez); carregadas.vigiarNavegador(vez); }
   } catch (erro) {
     if (vez !== compartilhado.navegacao) return;
     conteudo.innerHTML = `<div class="secao">${cabeca("Não foi possível abrir a página")}<p class="aviso">${esc(erro.message)}</p></div>`;

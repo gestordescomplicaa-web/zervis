@@ -29,11 +29,19 @@ class AcoesNavegador(Pagina):
 
     def assumir_navegador(self, _dados: dict[str, Any]) -> dict[str, Any]:
         navegador_ze.CONTROLE.assumir()
+        tela.quem("voce")  # o cursor na página passa a dizer "Você"
         return self._com_aviso("Navegador com você.")
 
     def devolver_navegador(self, _dados: dict[str, Any]) -> dict[str, Any]:
         navegador_ze.CONTROLE.continuar()
+        tela.quem("ze")
         return self._com_aviso("Navegador com o Zé.")
+
+    def fechar_navegador(self, _dados: dict[str, Any]) -> dict[str, Any]:
+        """Fecha o Chromium do Zé; a próxima tarefa abre de novo, com os logins guardados."""
+        navegador_ze.CONTROLE.continuar()
+        tela.fechar()
+        return self._com_aviso("Navegador fechado.")
 
     def parar_navegador(self, _dados: dict[str, Any]) -> dict[str, Any]:
         """Para a tarefa: as ferramentas do navegador são recusadas até o próximo pedido, e o

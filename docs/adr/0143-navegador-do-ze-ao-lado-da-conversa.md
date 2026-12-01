@@ -71,5 +71,24 @@ perguntas.
   Quem usa vê cada passo ao vivo e pode parar; tudo fica na Atividade.
 - Na VPS, o navegador funciona se a imagem tiver Node e Chromium; sem eles, o painel diz o que
   falta.
-- A coluna do navegador no Início (a tela, o passo atual, os botões e o Ampliar; no celular,
-  acima do chat) é o próximo PR, depois das imagens aprovadas.
+- A coluna virou um **player no Início** (imagens aprovadas em 01/12/2026; ponto 8).
+
+## Adendo (01/12/2026): o player no Início
+
+8. **O navegador é um player dentro da conversa**, como um vídeo em segundo plano
+   (`modulos/navegador-player.js`). Aparece sozinho quando o Zé usa o navegador, em três
+   tamanhos que quem usa escolhe e o painel lembra: **mini**, flutuando sobre o chat; **lado a
+   lado**, no lugar do resumo do dia (só em tela larga); e **tela cheia**, com a conversa no campo
+   embaixo e a última resposta do Zé acima dele. No celular, uma barra acima do campo que abre como
+   uma folha. Os botões mudam com o momento: Pausar, Assumir e Parar enquanto o Zé faz; Continuar
+   quando está pausado; Devolver e Voltar quando quem usa assumiu; Assumir e Fechar quando ele
+   terminou. Assumido, o clique na tela, a rolagem e o teclado vão para a página
+   (`navegador/entrada`); colar também.
+9. **O cursor do Zé na própria página** (`zervis/navegador/cursor.js`): onde ele aponta, o círculo
+   do clique e o campo que ele preenche, com o nome "Zé" (ou "Você", quando quem usa assume). Roda
+   num mundo isolado do CDP, enquanto alguém assiste, fora da árvore de acessibilidade (o Zé não lê
+   o próprio cursor) e sem receber cliques (não atrapalha o Playwright). Por estar na página,
+   aparece na transmissão sem deixar nada mais lento. Digitar letra por letra fica de fora: cada
+   campo levaria segundos a mais.
+10. **O cartão no chat:** os passos do navegador vão junto com a resposta do Zé (guardados com o
+    custo dela), e o chat mostra o cartão "Navegador · N passos" com "Ver navegador".

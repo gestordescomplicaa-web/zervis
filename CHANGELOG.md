@@ -6,8 +6,11 @@
   o liga sozinho quando a máquina tem Node e Chromium, com um perfil próprio que guarda os logins.
   Os passos de uma tarefa que não têm efeito fora da tela (abrir, ler, clicar num link, digitar
   o que você pediu, enviar uma busca) rodam sem perguntar; enviar, comprar, pagar, publicar,
-  emitir, salvar e apagar continuam pedindo o "sim". A base da tela ao vivo e de Pausar, Assumir
-  e Parar já está no Zé; a coluna no Início vem em seguida (ADR 0143).
+  emitir, salvar e apagar continuam pedindo o "sim" (ADR 0143).
+- **O navegador como um player no Início:** quando o Zé usa o navegador, a tela dele aparece na
+  conversa, com o cursor, o clique e o campo que ele preenche. Três tamanhos: mini sobre o chat,
+  lado a lado e tela cheia; no celular, uma barra acima do campo. Pausar, Assumir (o clique e o
+  teclado vão para a página), Devolver, Parar e Fechar; no chat, o cartão com os passos.
 
 ## 0.5.2 (27/11/2026)
 

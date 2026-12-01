@@ -139,7 +139,11 @@ class AcoesInicio(Pagina):
             if t.ze:
                 resposta: dict[str, Any] = {"quando": quando, "tipo": "ze", "texto": t.ze}
                 if gasto := getattr(t, "gasto", None):
-                    resposta["gasto"] = gasto
+                    gasto = dict(gasto)
+                    if navegador := gasto.pop("navegador", None):
+                        resposta["navegador"] = navegador  # o cartão do navegador (ADR 0143)
+                    if gasto:
+                        resposta["gasto"] = gasto
                 itens.append(resposta)
         inicio = datetime(dia.year, dia.month, dia.day, tzinfo=agora_.tzinfo)
         fim = min(inicio + timedelta(days=1), agora_ + timedelta(seconds=1))

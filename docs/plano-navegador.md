@@ -40,8 +40,9 @@ Cada etapa é um PR na `master`, nesta ordem. Só conta como feita com a prova.
   transmite a tela ao vivo, recebe os cliques e teclas de quem assume, conta o passo atual e
   segura as ferramentas enquanto está pausado ou assumido. Nova regra de aprovação. A ferramenta
   `navegador_estado` e o Início no mapa do Zé (ADR 0128).
-- [ ] **Tela no Início** (depois das imagens aprovadas): a coluna do navegador com a tela ao vivo,
-  o passo atual e os botões; Ampliar; no celular, acima do chat.
+- [x] **O player no Início** (imagens aprovadas em 01/12/2026): mini, lado a lado e tela cheia;
+  no celular, a barra acima do campo que abre como folha; o cursor do Zé na página; Assumir com
+  clique, rolagem e teclado; o cartão dos passos no chat.
 - Pronto quando: o pedido do Maps funciona do começo ao fim pela voz e pelo chat, no PC e no
   celular, e Assumir/Devolver funcionam no meio da tarefa.
 

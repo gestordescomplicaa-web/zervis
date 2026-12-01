@@ -20,7 +20,8 @@ import json
 import logging
 import time
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Generator
+from pathlib import Path
 from typing import Any
 
 from websockets.exceptions import WebSocketException
@@ -37,6 +38,10 @@ REPETIR_S = 5.0
 FECHADO_S = 20.0  # sem navegador aberto por este tempo, a transmissão termina (o painel reabre)
 INTERNOS = ("chrome://", "chrome-extension://", "devtools://", "chrome-untrusted://")
 MAXIMO_TEXTO = 2000
+# O cursor do Zé na página (cursor.js), num mundo isolado: aparece na transmissão.
+CURSOR = Path(__file__).with_name("cursor.js").read_text()
+MUNDO = "ze-cursor"
+QUEM = "document.querySelector('[data-ze-cursor]')?.setAttribute('data-quem', '{nome}')"
 TECLAS = {
     "Enter": 13, "Backspace": 8, "Tab": 9, "Escape": 27, "Delete": 46, "Home": 36, "End": 35,
     "PageUp": 33, "PageDown": 34, "ArrowLeft": 37, "ArrowUp": 38, "ArrowRight": 39,
@@ -109,7 +114,7 @@ def _abrir(alvo: dict[str, Any]) -> ClientConnection:
     return connect(endereco, max_size=None, open_timeout=TEMPO_S, origin=None)
 
 
-def quadros(relogio: Any = time.monotonic) -> Iterator[bytes]:
+def quadros(relogio: Any = time.monotonic) -> Generator[bytes]:
     """Os JPEG da aba em uso, um a cada mudança, trocando de aba junto com o Zé."""
     fechado_desde: float | None = None
     ultimo = b""
@@ -125,6 +130,7 @@ def quadros(relogio: Any = time.monotonic) -> Iterator[bytes]:
         try:
             with _abrir(alvo) as ws:
                 cdp = _Cdp(ws)
+                _por_cursor(cdp)
                 # A página parada não muda e o screencast só manda o que muda: o primeiro
                 # quadro é um print, para quem acabou de abrir ver a tela na hora.
                 foto = cdp.pedir("Page.captureScreenshot", {"format": "jpeg", "quality": QUALIDADE})
@@ -157,6 +163,54 @@ def quadros(relogio: Any = time.monotonic) -> Iterator[bytes]:
         except (OSError, ValueError, KeyError, WebSocketException, TelaErro) as erro:
             log.debug("tela do navegador: %s", erro)
             time.sleep(0.5)
+
+
+def _por_cursor(cdp: _Cdp) -> None:
+    """O cursor na página de agora e nas próximas desta aba, enquanto alguém assiste."""
+    try:
+        cdp.pedir("Page.addScriptToEvaluateOnNewDocument", {"source": CURSOR, "worldName": MUNDO})
+        quadro = cdp.pedir("Page.getFrameTree").get("frameTree", {}).get("frame", {})
+        mundo = cdp.pedir(
+            "Page.createIsolatedWorld", {"frameId": quadro.get("id"), "worldName": MUNDO}
+        )
+        cdp.pedir(
+            "Runtime.evaluate", {"expression": CURSOR, "contextId": mundo["executionContextId"]}
+        )
+    except (KeyError, TelaErro) as erro:
+        log.debug("cursor do Zé: %s", erro)  # a tela segue sem ele
+
+
+def quem(nome: str) -> None:
+    """O nome no cursor: "ze" enquanto o Zé faz, "voce" quando quem usa assume."""
+    alvo = pagina()
+    if alvo is None or nome not in ("ze", "voce"):
+        return
+    try:
+        with _abrir(alvo) as ws:
+            _Cdp(ws).pedir(
+                "Runtime.evaluate",
+                {"expression": QUEM.format(nome=nome)},
+            )
+    except (OSError, WebSocketException, TelaErro) as erro:
+        log.debug("cursor do Zé: %s", erro)
+
+
+def fechar() -> bool:
+    """Fecha o Chromium do Zé (o Playwright abre de novo na próxima ferramenta)."""
+    p = porta()
+    if p is None:
+        return False
+    try:
+        versao = _ler("/json/version", p)
+        endereco = str(versao.get("webSocketDebuggerUrl", ""))
+        if not endereco.startswith("ws://127.0.0.1:"):
+            return False
+        with connect(endereco, max_size=None, open_timeout=TEMPO_S, origin=None) as ws:
+            ws.send(json.dumps({"id": 1, "method": "Browser.close"}))
+    except (OSError, ValueError, WebSocketException) as erro:
+        log.debug("fechar o navegador: %s", erro)
+        return False
+    return True
 
 
 def _tecla(cdp: _Cdp, tecla: str) -> None:
