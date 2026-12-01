@@ -53,7 +53,7 @@ async def verificar(tmp_path, monkeypatch):
     try:
         porta = perfil / "DevToolsActivePort"
         for _ in range(100):
-            if porta.exists():
+            if porta.exists() and porta.read_text().strip():
                 break
             await asyncio.sleep(.1)
         with urllib.request.urlopen(
@@ -139,7 +139,7 @@ async def verificar_pelo_painel(tmp_path, monkeypatch):
     try:
         porta = perfil / "DevToolsActivePort"
         for _ in range(100):
-            if porta.exists():
+            if porta.exists() and porta.read_text().strip():
                 break
             await asyncio.sleep(.1)
         with urllib.request.urlopen(
