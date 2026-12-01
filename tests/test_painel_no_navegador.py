@@ -1890,6 +1890,50 @@ def test_o_sino_conta_so_o_novo_e_o_ponto_some_no_clique(tmp_path: Path) -> None
 
 
 @pytest.mark.skipif(CHROMIUM is None, reason="sem Chromium na máquina")
+def test_o_clique_logo_ao_abrir_o_sino_nao_e_desfeito_pela_leitura(tmp_path: Path) -> None:
+    """CI de 27/11 e 01/12/2026: abrir o sino relê a lista, e o item clicado antes de a leitura
+    voltar reaparecia como não lido (a resposta saiu antes de o Zé guardar o "lido")."""
+    base = json.loads(RESPOSTAS.read_text())["leituras"]["precisa"]
+    lidas: set[str] = set()
+    devagar = [False]
+
+    def precisa() -> dict[str, Any]:
+        sino: dict[str, Any] = copy.deepcopy(base)
+        for x in [*sino["itens"], *sino["avisos"]]:
+            x["lido"] = x["lido"] or x["chave"] in lidas
+        if devagar[0]:
+            time.sleep(1.5)  # a lista já foi tirada: o "lido" que chegar agora não entra nela
+        return sino
+
+    def marcar(dados: dict[str, Any]) -> dict[str, Any]:
+        if dados["como"] == "lido":
+            lidas.update(dados["chaves"])
+        return {}
+
+    nao_lidas = "document.querySelectorAll('#avisos .nao-lida').length"
+
+    async def conferir(depuracao: str, endereco: str) -> None:
+        async with websockets.connect(depuracao, max_size=None) as ws:
+            nav = _Navegador(ws)
+            await _carregar(nav, endereco + "#inicio")
+            devagar[0] = True
+            await nav.avaliar("document.getElementById('sino').click()")
+            await _esperar(nav, f"{nao_lidas} === 3")
+            await nav.avaliar(
+                "document.querySelector('#avisos li[data-chave=e1b2c3d4e5f60718]').click()"
+            )
+            await _esperar(nav, f"{nao_lidas} === 2")
+            await asyncio.sleep(2.5)  # a leitura lenta volta e redesenha a lista
+            assert await nav.avaliar(nao_lidas) == 2
+            assert not nav.erros, nav.erros
+
+    with _painel(
+        tmp_path, extras={"avisos/marcar": marcar}, leituras_vivas={"precisa": precisa}
+    ) as (depuracao, endereco):
+        asyncio.run(conferir(depuracao, endereco))
+
+
+@pytest.mark.skipif(CHROMIUM is None, reason="sem Chromium na máquina")
 def test_o_x_dispensa_e_o_whatsapp_abre_fora_da_janela_do_ze(tmp_path: Path) -> None:
     """Caso de 25/11/2026 (ADR 0142): o lead ficava no sino sem como tirar, e "Responder" abria o
     WhatsApp no lugar do painel, na janela do Zé, sem como voltar."""
