@@ -15,6 +15,12 @@ import { dataCompleta, dataDoEpoch, diaDe, rotuloDia } from "./datas.js";
 /** @type {{ itens: ItemPrecisa[], avisos: AvisoDoZe[], novos: number }} */
 let ultimo = { itens: [], avisos: [], novos: 0 };
 let prazo = 0;
+// O que foi visto ou lido nesta tela, por chave. Abrir o sino relê a lista; um clique feito antes
+// de a leitura voltar era desfeito por ela (a resposta saiu antes de o Zé guardar o "lido") e o
+// item voltava a aparecer como não lido. A marca daqui vale sobre toda leitura.
+/** @type {Map<string, "visto" | "lido">} */
+const marcados = new Map();
+const MAXIMO_MARCADOS = 500;
 
 /** Há quanto tempo: "agora", "5 min", "2 h", "ontem", "24/11". @param {number} s epoch, em segundos */
 export function ha(s) {
@@ -70,14 +76,21 @@ function contar() {
 
 /** Guarda no Zé o que foi visto ou lido; a tela muda na hora. @param {string[]} chaves @param {"visto" | "lido"} como */
 function marcar(chaves, como) {
-  const quais = new Set(chaves);
-  for (const x of [...ultimo.itens, ...ultimo.avisos]) {
-    if (!x.chave || !quais.has(x.chave)) continue;
-    if (x.novo) { x.novo = false; ultimo.novos = Math.max(0, ultimo.novos - 1); }
-    if (como === "lido") x.lido = true;
-  }
+  if (marcados.size > MAXIMO_MARCADOS) marcados.clear();
+  for (const c of chaves) marcados.set(c, como === "lido" || marcados.get(c) === "lido" ? "lido" : "visto");
+  aplicarMarcados();
   contar();
   if (chaves.length) api("avisos/marcar", { chaves, como }).catch(() => {});
+}
+
+/** As marcas desta tela sobre a lista em `ultimo` (também sobre a que acabou de chegar). */
+function aplicarMarcados() {
+  for (const x of [...ultimo.itens, ...ultimo.avisos]) {
+    const marca = x.chave && marcados.get(x.chave);
+    if (!marca) continue;
+    if (x.novo) { x.novo = false; ultimo.novos = Math.max(0, ultimo.novos - 1); }
+    if (marca === "lido") x.lido = true;
+  }
 }
 
 /** Aberto, o que aparece já foi visto. */
@@ -92,6 +105,7 @@ export async function atualizarAvisos() {
   try { ultimo = await api("precisa"); } catch { return; }
   ultimo.avisos ||= [];
   ultimo.novos ??= 0;
+  aplicarMarcados();
   contar();
   desenhar();
   verAbertos();
