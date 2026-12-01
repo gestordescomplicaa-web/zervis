@@ -46,6 +46,7 @@ PAINEL = lugares.CONFIG / "mcp-painel.json"  # os conectores criados pelo painel
 SEGREDOS = lugares.CONFIG / "chaves/mcp"  # <conector>/<VARIAVEL>, 0600
 NOME = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 RESERVADOS = {"jarvis"}
+NAVEGADOR = "navegador"  # o servidor do navegador do Zé (zervis/navegador)
 CHAVES = {
     "tipo",
     "comando",
@@ -251,11 +252,29 @@ def para_conversa(
         if not bloco.get("projetos") or bloco.get("conversa") is True
     ]
     prefixos = tuple(f"mcp__{nome}__" for nome in escolhidos)
+    return com_navegador(
+        Externos(
+            servidores={n: c for n, c in todos.servidores.items() if n in escolhidos},
+            livres=[f for f in todos.livres if f.startswith(prefixos)],
+            bloqueadas=[f for f in todos.bloqueadas if f.startswith(prefixos)],
+            nomes={k: v for k, v in todos.nomes.items() if v in escolhidos},
+        )
+    )
+
+
+def com_navegador(externos: Externos) -> Externos:
+    """O navegador do Zé (ADR 0143) entra sozinho na conversa quando a máquina o tem; um
+    `[servidores.navegador]` no mcp.toml tem a vez (quem configurou à mão continua mandando)."""
+    from zervis.navegador import instalacao  # o pacote do navegador importa o cérebro
+
+    if NAVEGADOR in externos.servidores or (bloco := instalacao.servidor()) is None:
+        return externos
+    prefixo = f"mcp__{NAVEGADOR}__"
     return Externos(
-        servidores={n: c for n, c in todos.servidores.items() if n in escolhidos},
-        livres=[f for f in todos.livres if f.startswith(prefixos)],
-        bloqueadas=[f for f in todos.bloqueadas if f.startswith(prefixos)],
-        nomes={k: v for k, v in todos.nomes.items() if v in escolhidos},
+        servidores={**externos.servidores, NAVEGADOR: bloco},
+        livres=[*externos.livres, *(prefixo + f for f in instalacao.LIVRES)],
+        bloqueadas=[*externos.bloqueadas, *(prefixo + f for f in instalacao.BLOQUEADAS)],
+        nomes={**externos.nomes, prefixo.removesuffix("__"): NAVEGADOR},
     )
 
 

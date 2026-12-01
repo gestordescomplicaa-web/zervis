@@ -19,7 +19,7 @@ import warnings
 from collections.abc import AsyncIterator, Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from claude_agent_sdk import (
@@ -47,6 +47,10 @@ log = logging.getLogger(__name__)
 # As ferramentas só de leitura (`livres`) passam sem o `can_use_tool` de propósito.
 warnings.filterwarnings("ignore", category=CanUseToolShadowedWarning)
 FUSO = fuso.local()
+# O gancho de antes de cada ferramenta pode esperar o navegador voltar de quem usa (até 10 min,
+# `navegador/controle.py`). Vencido o prazo do SDK (60 s por padrão), a ferramenta rodaria com
+# quem usa ainda no controle: o prazo aqui é maior que a espera.
+ESPERA_ANTES_S = 660.0
 DIAS = [
     "segunda-feira",
     "terça-feira",
@@ -56,6 +60,15 @@ DIAS = [
     "sábado",
     "domingo",
 ]
+
+
+class Vigia(Protocol):
+    """Quem segura as ferramentas antes de rodarem (o navegador pausado ou com quem usa, ADR
+    0143): `antes` devolve None para deixar rodar, ou o motivo da recusa, que vai ao modelo."""
+
+    async def antes(self, nome: str, entrada: dict[str, Any]) -> str | None: ...
+
+    def novo_pedido(self, texto: str) -> None: ...
 
 
 def carimbo(agora: datetime | None = None) -> str:
@@ -199,6 +212,16 @@ def _titulo_do_video(ident: str) -> str:
     return f"“{v.titulo or v.tema}”"
 
 
+def _negado(motivo: str) -> SyncHookJSONOutput:
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": motivo,
+        }
+    }
+
+
 class ClaudeBrain:
     def __init__(
         self,
@@ -222,6 +245,7 @@ class ClaudeBrain:
         com_efeito: frozenset[str] = frozenset(),
         autoaprovar_de_fora: Callable[[str, dict[str, Any]], bool] | None = None,
         essenciais: Callable[[], set[str]] = carga.do_uso_registrado,
+        vigia: Vigia | None = None,
     ) -> None:
         self.modelo = modelo
         self.ferramentas = ferramentas
@@ -254,6 +278,7 @@ class ClaudeBrain:
         self.de_fora = de_fora
         self.com_efeito = com_efeito
         self.autoaprovar_de_fora = autoaprovar_de_fora
+        self.vigia = vigia  # segura as ferramentas antes de rodarem (o navegador, ADR 0143)
         self.fonte_de_fora = ""  # de onde veio o texto de terceiros deste turno ("": nenhum)
         self.assinatura = assinatura  # False pelo OmniRoute: o RateLimitEvent não é da assinatura
         self.cliente: ClaudeSDKClient | None = None
@@ -294,7 +319,9 @@ class ClaudeBrain:
             mcp_servers=self.mcp,
             can_use_tool=self._pode_usar,
             hooks={
-                "PreToolUse": [HookMatcher(hooks=[self._antes_da_ferramenta])],
+                "PreToolUse": [
+                    HookMatcher(hooks=[self._antes_da_ferramenta], timeout=ESPERA_ANTES_S)
+                ],
                 "PostToolUse": [HookMatcher(hooks=[self._depois_da_ferramenta])],
             },
             permission_mode="default",
@@ -335,20 +362,31 @@ class ClaudeBrain:
         if entrada["hook_event_name"] != "PreToolUse":
             return {}
         nome = entrada["tool_name"]
+        if motivo := await self.segurar(nome, entrada.get("tool_input") or {}):
+            return _negado(motivo)
         if nome not in self.livres or not self.precisa_perguntar(nome):
             return {}
         decisao = await self._pode_usar(
             nome, entrada.get("tool_input") or {}, ToolPermissionContext()
         )
         if isinstance(decisao, PermissionResultDeny):
-            return {
-                "hookSpecificOutput": {
-                    "hookEventName": "PreToolUse",
-                    "permissionDecision": "deny",
-                    "permissionDecisionReason": decisao.message,
-                }
-            }
+            return _negado(decisao.message)
         return {}
+
+    async def segurar(self, nome: str, entrada: dict[str, Any]) -> str | None:
+        """A vez do vigia (vale também para as livres): o motivo da recusa, já registrado."""
+        if self.vigia is None:
+            return None
+        motivo = await self.vigia.antes(nome, entrada)
+        if motivo:
+            atividade.PADRAO.registrar(
+                "negada",
+                atividade.titulo_da_ferramenta(nome, entrada),
+                ferramenta=nome.removeprefix("mcp__jarvis__"),
+                entrada=entrada,
+                motivo=motivo,
+            )
+        return motivo
 
     async def _depois_da_ferramenta(
         self, entrada: HookInput, _id: str | None, _contexto: HookContext
@@ -432,6 +470,8 @@ class ClaudeBrain:
         self._erro_resposta = None
         self.ferramentas_usadas = []
         self.fonte_de_fora = ""  # um pedido novo do usuário começa limpo
+        if self.vigia is not None:
+            self.vigia.novo_pedido(texto)
         try:
             async with asyncio.timeout(self.tempo_limite_s) as prazo:
                 cliente = await self._conectar()

@@ -36,7 +36,8 @@
     "impressora",
     "empresas",
     "prospeccao",
-    "marketing/videos"
+    "marketing/videos",
+    "navegador"
   ],
   "escritas": [
     "cerebro",
@@ -230,7 +231,13 @@
     "conversa/anteriores",
     "avisos/marcar",
     "avisos/dispensar",
-    "link/abrir"
+    "link/abrir",
+    "navegador/pausar",
+    "navegador/continuar",
+    "navegador/assumir",
+    "navegador/devolver",
+    "navegador/parar",
+    "navegador/entrada"
   ],
   "envios": [
     "conversa/anexo",

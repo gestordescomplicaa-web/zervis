@@ -5,11 +5,18 @@ quando pedem), mas pelo servidor MCP oficial da Microsoft (Apache-2.0), ligado e
 `~/.config/zervis/mcp.toml` como `[servidores.navegador]`; nenhum código copiado.
 
 Regras desta camada, por cima da aprovação falada de todo MCP externo:
-- livre (está em `livres` do mcp.toml): abrir endereço, voltar, ler a página, procurar texto,
-  esperar, abas, passar o mouse, fechar; e rolar (só as teclas de rolagem, `autoaprovar`);
-- pergunta falada: clicar, digitar, preencher, escolher opção, outras teclas, responder avisos;
+- livre (`livres`): abrir endereço, voltar, ler a página, procurar texto, print, esperar, abas,
+  passar o mouse, fechar;
+- sem pergunta, os passos de uma tarefa que não têm efeito fora da tela (ADR 0143,
+  `autoaprovar`): clicar num link, aba ou botão comum, digitar sem enviar, preencher, escolher
+  uma opção, rolar, enviar uma busca. Vale também no turno "de fora": o que uma página consegue
+  fazer o Zé fazer sem o "sim" é o mesmo que ele faria navegando;
+- pergunta falada: o que tem efeito (o nome do botão ou do campo diz: enviar, comprar, pagar,
+  publicar, emitir, salvar, apagar...), o Enter fora de uma busca, um alvo que a última leitura
+  não conhece (falhar fechado), responder avisos da página, arrastar;
 - recusado antes de perguntar: rodar código na página, enviar ou soltar arquivos.
-O perfil é separado do Chromium do usuário (sem as senhas e sessões dele).
+A decisão é pelo que o elemento é na página (o papel e o nome na última leitura, `lembrar_alvos`),
+não pela descrição que o modelo escreveu. O perfil é separado do Chromium do usuário.
 
 O que volta do navegador passa por `ajustar` antes do modelo (gancho PostToolUse do ClaudeBrain),
 como o `browser_tool_snapshot` do Hermes, com três melhorias:
@@ -25,6 +32,8 @@ como o `browser_tool_snapshot` do Hermes, com três melhorias:
 import hashlib
 import logging
 import re
+import unicodedata
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -76,6 +85,58 @@ _CAMPO_SECRETO = re.compile(
 )
 _CARTAO = re.compile(r"\b(?:\d[ -]?){13,19}\b")
 
+# O que tem efeito fora da tela, pelo nome do botão, link ou campo (ADR 0143): pergunta antes.
+# Os verbos como aparecem num botão (o infinitivo e o imperativo); na dúvida, pergunta.
+EFEITO = re.compile(
+    r"(?i)\b(?:"
+    r"enviar|envie|mandar|mande|comprar|compre|pagar|pague|finalizar|finalize|confirmar|"
+    r"confirme|publicar|publique|postar|poste|emitir|emita|gerar|gere|criar|crie|salvar|"
+    r"salve|gravar|grave|excluir|exclua|apagar|apague|deletar|remover|remova|transferir|"
+    r"transfira|assinar|assine|concluir|conclua|cadastrar|cadastre|registrar|registre|"
+    r"agendar|agende|reservar|reserve|contratar|contrate|cancelar|cancele|aceitar|aceite|"
+    r"autorizar|autorize|aprovar|aprove|doar|inscrever|inscreva|sair|desconectar|instalar|"
+    r"instale|baixar|baixe|anexar|anexe|responder|responda|encaminhar|encaminhe|solicitar|"
+    r"solicite|pix|boleto|send|submit|buy|purchase|checkout|pay|publish|post|save|delete|"
+    r"remove|transfer|sign|confirm|finish|complete|register|book|reserve|cancel|accept|"
+    r"authorize|approve|donate|subscribe|logout|install|download|upload|attach|reply|"
+    r"forward|order"
+    r")\b"
+)
+# Enviar o que se digitou só vale sem pergunta numa busca (a caixa de busca, o campo de
+# endereço ou cidade de um mapa): no resto, o Enter pode mandar uma mensagem.
+BUSCAS = {"searchbox", "combobox"}
+BUSCA = re.compile(
+    r"(?i)busca|pesquis|procur|search|origem|destino|partida|chegada|endere[cç]o|cidade|local"
+)
+NAVEGAR = {"Tab", "Escape", "ArrowLeft", "ArrowRight"}
+_ALVO = re.compile(r'^\s*- ([a-zA-Z]+)(?: "((?:[^"\\]|\\.)*)")?[^\n]*\[ref=([^\]]+)\]')
+MAXIMO_ALVOS = 5000
+_ALVOS: dict[str, tuple[str, str]] = {}  # ref -> (papel, nome), das leituras da página
+_DIGITADO = [""]  # o papel do último campo em que o Zé digitou (decide o Enter depois dele)
+# Os últimos pedidos de quem usa (o de agora e os dois antes, para "pronto, continua"). Digitar
+# sem perguntar só vale para o que veio deles: uma página consegue ler um campo enquanto ele é
+# preenchido, então um dado que ninguém pediu para digitar (o CPF da memória, um texto que a
+# própria página sugeriu) pede o "sim" antes.
+_PEDIDOS: deque[set[str]] = deque(maxlen=3)
+_PALAVRA = re.compile(r"\w+")
+
+
+def _palavras(texto: str) -> set[str]:
+    sem_acento = unicodedata.normalize("NFKD", texto.casefold())
+    return set(_PALAVRA.findall("".join(c for c in sem_acento if not unicodedata.combining(c))))
+
+
+def lembrar_pedido(texto: str) -> None:
+    """Um pedido novo de quem usa: as palavras dele podem ir para os campos sem pergunta."""
+    if texto.strip():
+        _PEDIDOS.append(_palavras(texto))
+
+
+def do_pedido(texto: Any) -> bool:
+    """Todas as palavras do texto estão num pedido recente de quem usa."""
+    palavras = _palavras(str(texto or ""))
+    return bool(palavras) and any(palavras <= pedido for pedido in _PEDIDOS)
+
 
 def _elemento(entrada: dict[str, Any]) -> str:
     return str(entrada.get("element") or "o elemento marcado").strip()
@@ -91,9 +152,50 @@ def prechecar(nome: str, entrada: dict[str, Any]) -> str | None:
     return None
 
 
+def lembrar_alvos(arvore: str) -> None:
+    """Guarda o papel e o nome de cada elemento com [ref=…] de uma leitura da página."""
+    if len(_ALVOS) > MAXIMO_ALVOS:
+        _ALVOS.clear()
+    for linha in arvore.split("\n"):
+        if m := _ALVO.match(linha):
+            _ALVOS[m[3]] = (m[1], m[2] or "")
+
+
+def sem_efeito(nome: str, entrada: dict[str, Any]) -> bool:
+    """O passo não muda nada fora da tela: roda sem perguntar (ADR 0143)."""
+    ferramenta = nome.removeprefix(PREFIXO)
+    alvo = _ALVOS.get(str(entrada.get("target", "")))
+    papel, nome_alvo = alvo or ("", "")
+    if EFEITO.search(f"{nome_alvo} {entrada.get('element', '')}"):
+        return False
+    if ferramenta == "browser_click":
+        return alvo is not None and not entrada.get("modifiers")
+    if ferramenta == "browser_type":
+        _DIGITADO[0] = papel if alvo else ""
+        if alvo is None or not do_pedido(entrada.get("text")):
+            return False
+        return not entrada.get("submit") or papel in BUSCAS or bool(BUSCA.search(nome_alvo))
+    if ferramenta == "browser_fill_form":
+        campos = [c for c in entrada.get("fields") or [] if isinstance(c, dict)]
+        return bool(campos) and all(
+            str(c.get("target", "")) in _ALVOS
+            and do_pedido(c.get("value"))
+            and not EFEITO.search(str(c.get("name", "")))
+            for c in campos
+        )
+    if ferramenta == "browser_select_option":
+        return True
+    if ferramenta == "browser_press_key":
+        tecla = str(entrada.get("key"))
+        if tecla == "Enter":
+            return _DIGITADO[0] in BUSCAS
+        return tecla in ROLAGEM | NAVEGAR
+    return False
+
+
 def autoaprovar(nome: str, entrada: dict[str, Any]) -> bool:
-    """Rolar a página não muda nada nela: sem pergunta."""
-    return nome == PREFIXO + "browser_press_key" and str(entrada.get("key")) in ROLAGEM
+    """Os passos sem efeito fora da tela rodam sem pergunta (`sem_efeito`)."""
+    return nome.startswith(PREFIXO) and sem_efeito(nome, entrada)
 
 
 def descrever(nome: str, entrada: dict[str, Any]) -> str | None:
@@ -299,14 +401,20 @@ def _snapshot_gravado(texto: str, saida: Path) -> str | None:
 
 def ajustar_texto(nome: str, texto: str, saida: Path = SAIDA) -> str:
     cru = len(texto)
+    lembrar_alvos(texto)
     texto = mascarar(enxugar(texto))
-    if nome == PREFIXO + "browser_navigate":
-        arvore = _snapshot_gravado(texto, saida)
-        if arvore:
-            texto = _SNAPSHOT_ARQUIVO.sub("(esboço abaixo)", texto)
-            texto += "\n### Esboço da página (títulos e o que dá para clicar ou preencher)\n"
-            texto += mascarar(esboco(arvore))
-            texto += "\n(Para o texto: browser_find com o assunto, ou browser_snapshot.)"
+    # Toda ação grava a leitura nova num arquivo (cru, sem máscara) e manda só o link, que o
+    # cérebro não abre: ela serve à política (os alvos) e sai do disco.
+    arvore = _snapshot_gravado(texto, saida)
+    if arvore is not None:
+        lembrar_alvos(arvore)
+    if nome == PREFIXO + "browser_navigate" and arvore:
+        texto = _SNAPSHOT_ARQUIVO.sub("(esboço abaixo)", texto)
+        texto += "\n### Esboço da página (títulos e o que dá para clicar ou preencher)\n"
+        texto += mascarar(esboco(arvore))
+        texto += "\n(Para o texto: browser_find com o assunto, ou browser_snapshot.)"
+    elif arvore is not None:
+        texto = _SNAPSHOT_ARQUIVO.sub("(a página mudou: browser_snapshot para ler)", texto)
     final = cortar(texto, saida / "leituras")
     log.info(
         "navegador: %s devolveu %d caracteres, o modelo vê %d",

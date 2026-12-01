@@ -22,6 +22,12 @@ limite do dia. Falta provar com a chave da Apify e o primeiro envio de verdade. 
 primeira mensagem (ADR 0140): por enquanto, a conversa depois é de quem usa. Etapa 2, depois: a
 conversa de quem respondeu até a reunião, como no direct do Instagram (ADR 0119).
 
+Fora do congelamento, a pedido de quem usa (01/12/2026): o **navegador do Zé** ao lado da
+conversa, como o Manus ([plano](plano-navegador.md), ADR 0143): ele lê, tira print e executa, quem
+usa assiste e pode assumir; depois, aprender as tarefas que repete para gastar menos tokens, e a
+porta para automações no estilo RPA. Etapa 1 em andamento: a base (instalação, tela ao vivo,
+controle e a regra de aprovação) feita; falta a coluna no Início, depois das imagens aprovadas.
+
 ## Onde estamos (passagem de 16/10/2026)
 
 Para quem continua o projeto, humano ou IA: comece por aqui; o resto do roteiro é o histórico.

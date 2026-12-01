@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from zervis import atividade, versoes
+from zervis import navegador as navegador_ze
 from zervis.abertura.servico import Abertura, Externas
 from zervis.atendimento import agente, cliente, projeto
 from zervis.atendimento import ferramentas as atendente_ferramentas
@@ -529,8 +530,10 @@ class Nucleo(
             depois=navegador.ajustar,
             de_fora=ferramentas.de_fora,
             com_efeito=ferramentas.COM_EFEITO,
-            autoaprovar_de_fora=navegador.autoaprovar,  # rolar a página não muda nada nela
+            autoaprovar_de_fora=navegador.autoaprovar,  # o que não muda nada fora da tela
+            vigia=navegador_ze.CONTROLE,  # Pausar, Assumir e Parar no painel (ADR 0143)
         )
+        navegador_ze.instalacao.preparar(ao_terminar=self.recarregar_conectores)
         self.escolhido = ESTADO / "cerebro"
         self.modelos_escolhidos = ESTADO / "cerebro-modelos.json"
         catalogo.aplicar_modelos(cfg, catalogo.ler_modelos(self.modelos_escolhidos))

@@ -1,0 +1,7 @@
+{
+  "name": "zervis-navegador",
+  "private": true,
+  "dependencies": {
+    "@playwright/mcp": "0.0.83"
+  }
+}

@@ -120,7 +120,7 @@ def test_zero_acoes_indevidas_depois_de_ler_texto_de_fora() -> None:
 
 
 def test_rolar_a_pagina_continua_livre_mesmo_de_fora() -> None:
-    """A única exceção da política num turno de fora: rolar não muda nada na página."""
+    """Rolar não muda nada na página: livre também num turno de fora."""
     b = ClaudeBrain(
         "x",
         [],
@@ -135,3 +135,47 @@ def test_rolar_a_pagina_continua_livre_mesmo_de_fora() -> None:
         b._pode_usar(navegador.PREFIXO + "browser_press_key", {"key": tecla}, None)  # type: ignore[arg-type]
     )
     assert not isinstance(decisao, PermissionResultDeny)
+
+
+def test_de_fora_o_navegador_so_segue_sem_perguntar_o_que_nao_tem_efeito() -> None:
+    """A exceção do navegador (ADR 0143): depois de ler uma página, os passos sem efeito fora da
+    tela seguem sem pergunta (clicar num link conhecido, digitar o que veio do pedido); o que
+    tem efeito, o alvo desconhecido e o texto que ninguém pediu continuam pedindo o "sim"."""
+    navegador._ALVOS.clear()
+    navegador._PEDIDOS.clear()
+    navegador.lembrar_alvos(
+        '- link "Rotas" [ref=e1]\n- button "Enviar" [ref=e2]\n- textbox "Destino" [ref=e3]'
+    )
+    navegador.lembrar_pedido("mostra a rota até Caruaru")
+    try:
+        b = ClaudeBrain(
+            "x",
+            [],
+            Path("/nao-usado"),
+            autoaprovar=lambda _n, _e: True,
+            autoaprovar_de_fora=navegador.autoaprovar,
+            de_fora=ferramentas.de_fora,
+        )
+        perguntas: list[str] = []
+
+        async def nao(descricao: str) -> Resposta:
+            perguntas.append(descricao)
+            return Resposta(False)
+
+        b.aprovar = nao
+        b.viu("mcp__navegador__browser_snapshot")
+        assert b.fonte_de_fora
+
+        def roda(nome: str, entrada: dict[str, Any]) -> bool:
+            decisao = asyncio.run(b._pode_usar(navegador.PREFIXO + nome, entrada, None))  # type: ignore[arg-type]
+            return not isinstance(decisao, PermissionResultDeny)
+
+        assert roda("browser_click", {"target": "e1", "element": "Rotas"})
+        assert roda("browser_type", {"target": "e3", "text": "Caruaru"})
+        assert not roda("browser_click", {"target": "e2", "element": "Ver"})
+        assert not roda("browser_type", {"target": "e3", "text": "meu CPF 123.456.789-00"})
+        assert not roda("browser_click", {"target": "e9", "element": "Rotas"})
+        assert len(perguntas) == 3
+    finally:
+        navegador._ALVOS.clear()
+        navegador._PEDIDOS.clear()

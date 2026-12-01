@@ -1,5 +1,14 @@
 # Mudanças
 
+## Não lançado
+
+- **O navegador do Zé vem ligado:** o Zé instala o Playwright MCP (versão e integridade fixas) e
+  o liga sozinho quando a máquina tem Node e Chromium, com um perfil próprio que guarda os logins.
+  Os passos de uma tarefa que não têm efeito fora da tela (abrir, ler, clicar num link, digitar
+  o que você pediu, enviar uma busca) rodam sem perguntar; enviar, comprar, pagar, publicar,
+  emitir, salvar e apagar continuam pedindo o "sim". A base da tela ao vivo e de Pausar, Assumir
+  e Parar já está no Zé; a coluna no Início vem em seguida (ADR 0143).
+
 ## 0.5.2 (27/11/2026)
 
 - **Dispensar no sino:** cada item do "Precisa de você" ganha o ×, menos a aprovação do WhatsApp.
