@@ -2,6 +2,8 @@
 
 ## Não lançado
 
+- **Segurança nas ligações do WhatsApp:** o WaCalls passa a usar o `pion/dtls` 3.1.13, que corrige
+  uma falha crítica no aperto de mão do DTLS (um par podia se passar por outro; GHSA-7c2r-jhm9-43vf).
 - **O navegador do Zé vem ligado:** o Zé instala o Playwright MCP (versão e integridade fixas) e
   o liga sozinho quando a máquina tem Node e Chromium, com um perfil próprio que guarda os logins.
   Os passos de uma tarefa que não têm efeito fora da tela (abrir, ler, clicar num link, digitar
