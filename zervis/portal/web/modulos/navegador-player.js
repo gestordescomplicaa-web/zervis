@@ -151,7 +151,9 @@ function desenhar() {
     ? `<div class="cabeca-nav">${onde(editavel)}<div class="botoes-nav">${controles(true)}<span class="separa"></span>${janela(["mini", "cheia"])}</div></div><div class="passo-nav">${selo()}${linhaPasso()}</div>${tela()}${listaPassos()}`
     : `<div class="cabeca-nav">${onde(editavel)}${celular ? "" : `<div class="passo-nav">${selo()}${linhaPasso()}</div>`}<div class="botoes-nav">${celular ? janela(["baixar"]) : `${controles(true)}<span class="separa"></span>${janela(LARGA.matches ? ["mini", "lado", "sair"] : ["mini", "sair"])}`}</div></div>${celular ? `<div class="passo-nav">${selo()}${linhaPasso()}</div>` : ""}<div class="palco-nav">${tela()}</div>${celular ? `<div class="botoes-nav cheios">${controles(true)}</div>${listaPassos()}` : ""}`;
   // "barra-celular", não "barra": a .barra do painel é a barrinha de progresso (80 px, cortada).
-  const classe = `navegador-ze ${celular && t === "mini" ? "barra-celular" : t} ${situacao()[0] === "voce" ? "com-voce" : ""} ${gravando ? "com-gravacao" : ""}`;
+  // Nomes só do player: uma classe genérica de outra página o desmonta (a .barra do progresso, o
+  // .mais das Sessões). tests/test_navegador_classes.py vigia.
+  const classe = `navegador-ze ${celular && t === "mini" ? "barra-celular" : `player-${t}`} ${situacao()[0] === "voce" ? "com-voce" : ""} ${gravando ? "com-gravacao" : ""}`;
   if (!player) {
     player = Object.assign(document.createElement(t === "lado" ? "aside" : "section"), { id: "navegador-ze" });
     player.setAttribute("aria-label", "Navegador do Zé");
@@ -292,7 +294,7 @@ async function pedir(rota) {
 export function cartaoNavegador(nav) {
   if (!nav?.passos?.length) return "";
   const lista = nav.passos.slice(0, 4).map((p) => `<li>${esc(p)}</li>`).join("");
-  const mais = nav.total > 4 ? `<li class="mais">e mais ${nav.total - 4}</li>` : "";
+  const mais = nav.total > 4 ? `<li class="mais-nav">e mais ${nav.total - 4}</li>` : "";
   return `<div class="cartao-nav">${icone("globe")}<div><strong>Navegador</strong><small>${nav.total} ${nav.total === 1 ? "passo" : "passos"}</small><ol>${lista}${mais}</ol><button type="button" class="acao discreta" data-acao="nav-ver">Ver navegador</button></div></div>`;
 }
 
@@ -442,25 +444,25 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .passos-nav li.agora { color: var(--texto); }
 /* Mini: flutua sobre o chat. */
 .coluna-chat { position: relative; }
-.navegador-ze.mini { position: absolute; right: 24px; bottom: 150px; width: min(380px, 100% - 48px); display: grid; gap: 10px; padding: 10px; border-radius: 14px; background: rgb(14 21 26 / .96); border: 1px solid var(--borda-forte); box-shadow: var(--sombra); z-index: 5; animation: entrar-nav .25s var(--saida); }
-.navegador-ze.mini .onde-nav strong { font-size: 13px; }
-.navegador-ze.mini .onde-nav .i { width: 15px; height: 15px; }
-.navegador-ze.mini .onde-nav div { display: flex; gap: 8px; align-items: baseline; }
+.navegador-ze.player-mini { position: absolute; right: 24px; bottom: 150px; width: min(380px, 100% - 48px); display: grid; gap: 10px; padding: 10px; border-radius: 14px; background: rgb(14 21 26 / .96); border: 1px solid var(--borda-forte); box-shadow: var(--sombra); z-index: 5; animation: entrar-nav .25s var(--saida); }
+.navegador-ze.player-mini .onde-nav strong { font-size: 13px; }
+.navegador-ze.player-mini .onde-nav .i { width: 15px; height: 15px; }
+.navegador-ze.player-mini .onde-nav div { display: flex; gap: 8px; align-items: baseline; }
 @keyframes entrar-nav { from { opacity: 0; transform: translateY(8px); } }
 /* Lado a lado: no lugar do resumo do dia. */
 .pagina-inicio.com-navegador { grid-template-columns: minmax(360px, .82fr) minmax(0, 1.3fr); }
 .pagina-inicio.com-navegador .lado-inicio { display: none; }
 .pagina-inicio.com-navegador .coluna-chat { grid-column: 1; grid-row: 1; }
 .pagina-inicio.com-navegador .miolo-chat, .pagina-inicio.com-navegador .pe-chat { max-width: 560px; }
-.navegador-ze.lado { grid-column: 2; grid-row: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 14px; padding: 18px 20px; border-left: 1px solid var(--borda); background: var(--fundo-2); }
-.navegador-ze.lado .tela-nav { box-shadow: var(--sombra); }
+.navegador-ze.player-lado { grid-column: 2; grid-row: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 14px; padding: 18px 20px; border-left: 1px solid var(--borda); background: var(--fundo-2); }
+.navegador-ze.player-lado .tela-nav { box-shadow: var(--sombra); }
 /* Tela cheia: o navegador ocupa a página; a conversa fica no campo embaixo. */
 .pagina-inicio.nav-cheia { display: block; position: relative; }
 .pagina-inicio.nav-cheia .lado-inicio, .pagina-inicio.nav-cheia .rolagem-chat, .pagina-inicio.nav-cheia .pedidos { display: none; }
 .pagina-inicio.nav-cheia .coluna-chat { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; display: block; pointer-events: none; }
 .pagina-inicio.nav-cheia .pe-chat { pointer-events: auto; }
-.navegador-ze.cheia { position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; padding: 16px 24px 150px; background: var(--fundo); }
-.navegador-ze.cheia .cabeca-nav .passo-nav { flex: 0 1 auto; }
+.navegador-ze.player-cheia { position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; padding: 16px 24px 150px; background: var(--fundo); }
+.navegador-ze.player-cheia .cabeca-nav .passo-nav { flex: 0 1 auto; }
 .palco-nav { display: grid; place-items: center; min-height: 0; }
 .palco-nav .tela-nav { height: 100%; width: auto; max-width: 100%; box-shadow: var(--sombra); }
 .ultima-fala-nav { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: 12px; background: rgb(14 21 26 / .94); border: 1px solid var(--borda-forte); box-shadow: var(--sombra); max-height: 4.5em; overflow: hidden; }
@@ -471,7 +473,7 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .cartao-nav > div { display: grid; gap: 4px; min-width: 0; }
 .cartao-nav small { color: var(--suave); }
 .cartao-nav ol { margin: 4px 0; padding-left: 18px; color: var(--suave); display: grid; gap: 2px; }
-.cartao-nav li.mais { list-style: none; margin-left: -18px; }
+.cartao-nav li.mais-nav { list-style: none; margin-left: -18px; }
 .cartao-nav .acao, .cartao-nav .acao.discreta { justify-self: start; padding: 2px 0; color: var(--acento); font-weight: 500; }
 /* No chat: o roteiro proposto de uma gravação (ADR 0145). */
 .cartao-roteiro { box-sizing: border-box; width: 100%; max-width: 470px; min-width: 0; display: grid; gap: 12px; padding: 14px 16px; margin-top: 8px; border-radius: 12px; border: 1px solid var(--borda-forte); background: var(--vidro); font-size: 13px; }
@@ -498,8 +500,8 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .navegador-ze.barra-celular .textos { display: grid; min-width: 0; flex: 1; gap: 2px; }
 .navegador-ze.barra-celular small { color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 720px) {
-  .navegador-ze.cheia { position: fixed; inset: 64px 0 0; z-index: 30; grid-template-rows: auto auto auto auto 1fr; align-content: start; padding: 12px 14px 20px; border-radius: 18px 18px 0 0; border-top: 1px solid var(--borda-forte); background: var(--fundo-2); box-shadow: 0 -18px 40px rgb(0 0 0 / .5); overflow-y: auto; }
-  .navegador-ze.cheia .palco-nav .tela-nav { width: 100%; height: auto; }
+  .navegador-ze.player-cheia { position: fixed; inset: 64px 0 0; z-index: 30; grid-template-rows: auto auto auto auto 1fr; align-content: start; padding: 12px 14px 20px; border-radius: 18px 18px 0 0; border-top: 1px solid var(--borda-forte); background: var(--fundo-2); box-shadow: 0 -18px 40px rgb(0 0 0 / .5); overflow-y: auto; }
+  .navegador-ze.player-cheia .palco-nav .tela-nav { width: 100%; height: auto; }
   .pagina-inicio.nav-cheia .coluna-chat { display: none; }
 }
 ` }));

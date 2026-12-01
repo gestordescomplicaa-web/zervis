@@ -17,6 +17,9 @@
   cartão no chat: o nome, quando usar, o que muda de uma vez para outra e como saber que deu
   certo. Salvo, ele aparece em Skills, "Roteiros do navegador" (ADR 0145).
 - **A barra do navegador no celular** volta a ocupar a largura do campo (estava cortada em 80 px).
+- **O cartão "Navegador" no chat** não se desmonta mais depois de abrir as Sessões: o "e mais N"
+  ficava espremido por cima de "Ver navegador". As classes do player passam a ser só dele, e um
+  teste vigia que nenhuma folha do painel mexa nelas.
 
 ## 0.5.2 (27/11/2026)
 
