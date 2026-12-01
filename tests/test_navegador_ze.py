@@ -326,7 +326,7 @@ def test_o_painel_so_repassa_gestos_de_quem_assumiu(monkeypatch: pytest.MonkeyPa
     ponte = SimpleNamespace(interromper=lambda: interrompido.append(True))
     acoes = AcoesNavegador(SimpleNamespace(), Servicos({"ponte": lambda: ponte}))
     gestos: list[dict[str, Any]] = []
-    monkeypatch.setattr(tela, "entrada", gestos.append)
+    monkeypatch.setattr(tela, "entrada", lambda gesto, _gravacao=None: gestos.append(gesto))
     monkeypatch.setattr(navegador_ze, "CONTROLE", controle.Controle())
     with pytest.raises(PedidoInvalido, match="Assumir"):
         acoes.entrada_navegador({"tipo": "texto", "texto": "oi"})

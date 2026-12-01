@@ -537,3 +537,24 @@ blockquote.trecho { margin: 8px 0 0; padding: 8px 12px; border-left: 2px solid v
 .ae-quando .linha { align-items: flex-end; }
 .ae-curto { flex: 0 1 160px !important; }
 .ae-form .resultado:empty { display: none; }
+
+/* Os roteiros do navegador (ADR 0145): os valores de um roteiro, no chat e em Skills. */
+.valores-rot { display: flex; flex-wrap: wrap; gap: 6px; }
+.valor-rot { display: inline-flex; align-items: center; height: 22px; border-radius: 6px; overflow: hidden; font-size: 12px; border: 1px solid rgb(70 217 222 / .35); }
+.valor-rot b { padding: 0 7px; height: 100%; display: inline-flex; align-items: center; font-weight: 600; color: var(--sobre-acento); background: var(--acento); }
+.valor-rot span { padding: 0 7px; height: 100%; display: inline-flex; align-items: center; color: var(--texto); background: var(--acento-suave); }
+.var-rot { display: inline-block; padding: 0 6px; border-radius: 5px; font-weight: 600; font-size: 12px; color: var(--acento); background: var(--acento-suave); }
+.cabeca-cartao { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.cabeca-cartao h2 { margin: 0; }
+.meta-rot { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--suave); font-size: 12.5px; margin-top: 4px; }
+.meta-rot .aviso-rot { color: var(--alerta); }
+.detalhe-rot { display: grid; gap: 14px; padding: 16px 18px; margin: 4px 0 8px; border-radius: 12px; background: var(--fundo); border: 1px solid var(--borda-forte); }
+.detalhe-rot dl { margin: 0; display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px 14px; font-size: 13.5px; }
+.detalhe-rot dt { color: var(--suave); }
+.detalhe-rot dd { margin: 0; min-width: 0; }
+.detalhe-rot ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.consumo-rot { display: flex; flex-wrap: wrap; gap: 22px; }
+.consumo-rot div { display: grid; gap: 2px; }
+.consumo-rot strong { font-size: 18px; font-weight: 600; }
+.consumo-rot small { color: var(--suave); font-size: 12px; }
+@media (max-width: 720px) { .detalhe-rot dl { grid-template-columns: 1fr; gap: 4px; } .detalhe-rot dd { margin-bottom: 8px; } }

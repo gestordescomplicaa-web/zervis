@@ -530,10 +530,15 @@
   ],
   "Excluir": [],
   "Excluir (2)": [],
+  "Excluir (3)": [],
+  "Gravar roteiro": [
+   "conversa/escrever(texto)"
+  ],
   "Instalar": [
    "skill/instalar-sugerida(nome)"
   ],
-  "Nova skill": []
+  "Nova skill": [],
+  "Ver": []
  },
  "tv": {
   "Abrir na TV": [

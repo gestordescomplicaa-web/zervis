@@ -10,6 +10,7 @@ from zervis import atividade, usuario, visuais
 from zervis.avisos import lidos, mensagens
 from zervis.cerebro import rapido
 from zervis.memoria import anexos
+from zervis.navegador import roteiros
 from zervis.nucleo import precisa as lista_precisa
 from zervis.portal.acoes.apoio import _latencia_de_hoje, linhas_do_registro
 from zervis.portal.acoes.pagina import Pagina
@@ -132,16 +133,21 @@ class AcoesInicio(Pagina):
             if not cedo(t.em):
                 continue
             quando = t.em.isoformat(timespec="seconds")
-            pedido = _pedido(quando, t.pessoa)
-            if origem := getattr(t, "origem", ""):
-                pedido["origem"] = origem  # "whatsapp": a Conversa marca (ADR 0104)
-            itens.append(pedido)
+            if t.pessoa:  # sem pedido: uma mensagem do Zé sozinha (o roteiro proposto)
+                pedido = _pedido(quando, t.pessoa)
+                if origem := getattr(t, "origem", ""):
+                    pedido["origem"] = origem  # "whatsapp": a Conversa marca (ADR 0104)
+                itens.append(pedido)
             if t.ze:
                 resposta: dict[str, Any] = {"quando": quando, "tipo": "ze", "texto": t.ze}
                 if gasto := getattr(t, "gasto", None):
                     gasto = dict(gasto)
                     if navegador := gasto.pop("navegador", None):
                         resposta["navegador"] = navegador  # o cartão do navegador (ADR 0143)
+                    if (proposta := gasto.pop("roteiro", None)) and (
+                        cartao := roteiros.cartao(str(proposta))
+                    ):
+                        resposta["roteiro"] = cartao  # o roteiro proposto, no estado de agora
                     if gasto:
                         resposta["gasto"] = gasto
                 itens.append(resposta)

@@ -93,7 +93,7 @@ Legenda: **●** tem · **◐** parcial ou sem validação · **—** não tem o
 | Conectores por projeto (cliente) | ◐ perfis separados | ◐ agentes e gateways isolados | ● cada sessão liga os do seu projeto; fora da conversa |
 | Vigiar os sistemas dos clientes | ◐ cron sem modelo (`no_agent`) | ◐ heartbeat | ● vigia do n8n: fora do ar e de volta, sem modelo |
 | Política por ferramenta | ● filtro | ● perfis e política | ● livre, com aprovação ou bloqueada |
-| Navegador | ● vários backends | ● | ◐ Playwright MCP sem validação |
+| Navegador | ● vários backends | ● | ● o navegador do Zé ao lado da conversa (assumir, devolver); grava tarefas como roteiros |
 | Busca na web | ● | ● doze provedores | ◐ pelo agente |
 | Visão e imagem colada | ● | ● | ◐ anexos nas sessões |
 | Gerar imagem | ● | ● | — |

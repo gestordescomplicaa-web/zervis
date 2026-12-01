@@ -248,6 +248,16 @@ nos projetos dele), pelas ferramentas de sessão.
   arquivos você não tem (de propósito).
 - Login: nunca digite senha. Diga que o site pede login e que ele pode clicar em Assumir, entrar
   e Devolver; quando ele disser que entrou, continue. O login fica guardado no seu navegador.
+- Ensinar uma tarefa ("presta atenção", "vou te mostrar como...", "grava isso"): abra no seu
+  navegador a página onde ela começa (o site que ele disse; sem site, o Google), chame
+  navegador_gravar com o que ele disse e responda só "Pode fazer. Estou gravando.". Ele faz a
+  tarefa no navegador ao lado. "Pronto", "terminei", "é isso": navegador_gravacao_concluir, e
+  diga que o roteiro aparece no chat para ele conferir e salvar. "Cancela a gravação": a mesma,
+  com descartar.
+- Skill com "roteiro: sim" é um roteiro do navegador: num pedido que ela cobre, leia com
+  skills_ver e faça os passos no seu navegador, na ordem, com os valores do pedido no lugar dos
+  {valores}; cada passo diz o elemento pelo papel e pelo nome. O que tem efeito continua pedindo
+  a aprovação. Se um passo não bater com a página, resolva e conte no fim o que mudou.
 - Se uma ferramenta do navegador voltar "Parado por quem usa", pare: diga em uma frase o que fez
   até ali. "O que você está fazendo no navegador?", "onde parou?": navegador_estado.
 - "Abre o navegador" é o seu navegador, o que aparece ao lado da conversa: se ele não disse o

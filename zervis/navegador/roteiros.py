@@ -1,0 +1,391 @@
+"""Os roteiros do navegador (ADR 0145): a gravação vira uma proposta, e a proposta salva vira uma
+skill com o `roteiro.json` ao lado do `SKILL.md`.
+
+- **Propor:** uma consulta só ao modelo, sem ferramentas, diz o nome, quando usar, o que muda de
+  uma vez para outra (os valores) e como saber que deu certo. Ele não reescreve os passos: só
+  aponta trocas ("Caruaru" no passo 2 vira {origem}) e passos a tirar, e as trocas são
+  conferidas aqui. Sem modelo (ou com uma resposta torta), a proposta simples: cada texto
+  digitado vira um valor com o nome do campo.
+- **Proposta:** fica em `<dados>/navegador/propostas/<id>.json` com o estado (aberta, salva,
+  descartada); o chat mostra o cartão dela até quem usa decidir.
+- **Salvar:** a skill `<nome>/SKILL.md` (com `roteiro: sim`, lida como qualquer skill) e o
+  `roteiro.json` com os passos pelo papel e pelo nome de cada elemento.
+"""
+
+import asyncio
+import json
+import logging
+import re
+import secrets
+import threading
+import time
+import unicodedata
+from pathlib import Path
+from typing import Any
+
+from zervis import lugares
+from zervis.habilidades.skills import NOME, SkillErro, Skills
+from zervis.navegador.gravacao import frase
+
+log = logging.getLogger(__name__)
+PROPOSTAS = lugares.DADOS / "navegador" / "propostas"
+ARQUIVO = "roteiro.json"
+MODELO = "claude-sonnet-5-5"  # uma consulta por gravação: generalizar bem vale mais que poupar
+CHAVE = re.compile(r"[a-z][a-z0-9_]{0,31}")
+MARCA = re.compile(r"\{([a-z][a-z0-9_]{0,31})\}")
+LIMITE_TEXTO = 300
+_trava = threading.Lock()
+
+SISTEMA = (
+    "Você transforma a gravação de uma tarefa num navegador num roteiro reutilizável. Responda "
+    "só um JSON, sem texto em volta."
+)
+
+PROMPT = """Quem usa gravou uma tarefa no navegador. O que ela disse ao começar: "{pedido}".
+
+Passos gravados (n, ação, elemento pelo papel e nome, texto digitado):
+{passos}
+
+Monte o roteiro para repetir a tarefa com outros dados:
+- "titulo": nome curto da tarefa, como num menu (ex.: "Distância no Maps", "Nota fiscal no Bling").
+- "quando": uma frase começando com "Quando eu pedir", dizendo quando usar.
+- "valores": o que muda de uma vez para outra (cliente, cidade, valor, data), cada um com
+  "chave" (minúsculas, sem acento, ex.: "origem"), "rotulo" (ex.: "Origem") e "exemplo" (o que
+  foi usado na gravação). Texto que é sempre o mesmo (um filtro, uma opção fixa) não é valor.
+- "trocas": onde cada valor aparece nos passos, como {{"passo": n, "campo": "texto" | "url" |
+  "nome", "de": trecho exato que estava lá, "para": o mesmo trecho com {{chave}} no lugar do
+  valor}}. Inclua as opções escolhidas que trazem o valor (clicar na sugestão "Caruaru, PE"
+  vira o nome "{{origem}}, PE").
+- "remover": números dos passos que foram engano e não fazem parte da tarefa (pode ser vazio).
+- "pronto": uma frase dizendo como saber que deu certo, pelo que aparece na página no fim.
+"""
+
+
+class RoteiroErro(ValueError):
+    pass
+
+
+def _sem_acento(texto: str) -> str:
+    normal = unicodedata.normalize("NFKD", texto)
+    return "".join(c for c in normal if not unicodedata.combining(c))
+
+
+def chave_de(rotulo: str) -> str:
+    """ "Ponto de partida" -> "ponto_de_partida"."""
+    base = re.sub(r"[^a-z0-9]+", "_", _sem_acento(rotulo).lower()).strip("_")[:32]
+    return base if base and base[0].isalpha() else f"valor_{base}"[:32]
+
+
+def nome_de(titulo: str) -> str:
+    """ "Distância no Maps" -> "distancia-no-maps" (o nome da pasta da skill)."""
+    base = re.sub(r"[^a-z0-9]+", "-", _sem_acento(titulo).lower()).strip("-")[:48].strip("-")
+    return base if NOME.fullmatch(base or "") else "roteiro-do-navegador"
+
+
+def _texto(valor: Any, limite: int = LIMITE_TEXTO) -> str:
+    return " ".join(str(valor or "").split())[:limite]
+
+
+# --- Propor ------------------------------------------------------------------------------
+
+
+def simples(passos: list[dict[str, Any]], pedido: str = "") -> dict[str, Any]:
+    """A proposta sem modelo: cada texto digitado vira um valor com o nome do campo."""
+    passos = [dict(p) for p in passos]
+    valores: list[dict[str, str]] = []
+    usadas: set[str] = set()
+    for passo in passos:
+        alvo = passo.get("alvo") or {}
+        if passo.get("acao") != "digitar" or alvo.get("segredo") or not passo.get("texto"):
+            continue
+        rotulo = _texto(alvo.get("nome"), 40) or f"Valor {len(valores) + 1}"
+        chave = chave_de(rotulo)
+        while chave in usadas:
+            chave = f"{chave[:29]}_{len(usadas) + 1}"
+        usadas.add(chave)
+        valores.append({"chave": chave, "rotulo": rotulo, "exemplo": str(passo["texto"])})
+        passo["texto"] = "{" + chave + "}"
+    host = next(
+        (_host(p.get("url", "")) for p in passos if p.get("acao") == "abrir"), "o navegador"
+    )
+    return {
+        "titulo": f"Tarefa em {host}",
+        "quando": f"Quando eu pedir: {_texto(pedido, 160)}" if pedido else "",
+        "valores": valores,
+        "passos": passos,
+        "pronto": "",
+    }
+
+
+def _host(url: str) -> str:
+    texto = str(url or "").split("://", 1)[-1].removeprefix("www.")
+    return texto.split("/", 1)[0] or "o navegador"
+
+
+def _json(texto: str) -> dict[str, Any]:
+    inicio, fim = texto.find("{"), texto.rfind("}")
+    if inicio < 0 or fim <= inicio:
+        raise RoteiroErro("resposta sem JSON")
+    dado = json.loads(texto[inicio : fim + 1])
+    if not isinstance(dado, dict):
+        raise RoteiroErro("resposta não é um objeto")
+    return dado
+
+
+def aplicar(passos: list[dict[str, Any]], resposta: dict[str, Any]) -> dict[str, Any]:
+    """A resposta do modelo sobre os passos gravados, conferida: as trocas só valem se o trecho
+    estava lá e se cada {chave} é um valor declarado. Fora disso, RoteiroErro (vale a simples)."""
+    passos = [json.loads(json.dumps(p)) for p in passos]
+    valores: list[dict[str, str]] = []
+    for item in resposta.get("valores") or []:
+        chave = _texto((item or {}).get("chave"), 32)
+        if not CHAVE.fullmatch(chave) or any(v["chave"] == chave for v in valores):
+            raise RoteiroErro(f"valor inválido: {chave!r}")
+        rotulo = _texto(item.get("rotulo"), 40) or chave
+        valores.append({"chave": chave, "rotulo": rotulo, "exemplo": _texto(item.get("exemplo"))})
+    chaves = {v["chave"] for v in valores}
+    for troca in resposta.get("trocas") or []:
+        try:
+            n, campo = int(troca["passo"]), str(troca["campo"])
+            de, para = str(troca["de"]), str(troca["para"])
+        except (KeyError, TypeError, ValueError):
+            raise RoteiroErro("troca incompleta") from None
+        if not 1 <= n <= len(passos) or campo not in ("texto", "url", "nome") or not de:
+            raise RoteiroErro(f"troca fora dos passos: {n} {campo}")
+        if not set(MARCA.findall(para)) <= chaves:
+            raise RoteiroErro(f"troca com valor não declarado: {para!r}")
+        passo = passos[n - 1]
+        dono = passo.get("alvo") if campo == "nome" else passo
+        if not isinstance(dono, dict) or de not in str(dono.get(campo, "")):
+            raise RoteiroErro(f"o trecho {de!r} não está no passo {n}")
+        dono[campo] = str(dono[campo]).replace(de, para, 1)
+    tirar = {int(n) for n in resposta.get("remover") or [] if str(n).isdigit()}
+    passos = [p for i, p in enumerate(passos, 1) if i not in tirar]
+    if not passos:
+        raise RoteiroErro("nenhum passo sobrou")
+    usadas = {m for p in passos for m in MARCA.findall(json.dumps(p, ensure_ascii=False))}
+    valores = [v for v in valores if v["chave"] in usadas]  # valor que não aparece não pede nada
+    return {
+        "titulo": _texto(resposta.get("titulo"), 60) or "Roteiro do navegador",
+        "quando": _texto(resposta.get("quando"), 200),
+        "valores": valores,
+        "passos": passos,
+        "pronto": _texto(resposta.get("pronto"), 200),
+    }
+
+
+def _linhas(passos: list[dict[str, Any]]) -> str:
+    linhas = []
+    for n, passo in enumerate(passos, 1):
+        alvo = passo.get("alvo") or {}
+        partes = [f"{n}. {passo.get('acao')}"]
+        if alvo:
+            nome = json.dumps(alvo.get("nome", ""), ensure_ascii=False)
+            partes.append(f"{alvo.get('papel')} {nome}")
+        if "texto" in passo:
+            partes.append(f"texto {json.dumps(passo['texto'], ensure_ascii=False)}")
+        if alvo.get("segredo"):
+            partes.append("(senha, não gravada)")
+        for chave in ("url", "tecla"):
+            if passo.get(chave):
+                partes.append(f"{chave} {passo[chave]}")
+        linhas.append(" · ".join(partes))
+    return "\n".join(linhas)
+
+
+def _perguntar(prompt: str) -> tuple[str, int]:
+    from zervis.habilidades import revisao
+
+    saida, uso = asyncio.run(
+        revisao.perguntar_ao_modelo(prompt, MODELO, lugares.DADOS / "cerebro", 0, SISTEMA)
+    )
+    tokens = sum(int((uso or {}).get(k) or 0) for k in (
+        "input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens",
+    ))  # fmt: skip
+    return saida, tokens
+
+
+def propor(passos: list[dict[str, Any]], pedido: str = "", perguntar: Any = None) -> dict[str, Any]:
+    """A proposta de roteiro de uma gravação, guardada e pronta para o cartão do chat."""
+    if not passos:
+        raise RoteiroErro("Nenhum passo gravado.")
+    tokens = 0
+    try:
+        prompt = PROMPT.format(pedido=_texto(pedido, 300) or "(nada)", passos=_linhas(passos))
+        saida, tokens = (perguntar or _perguntar)(prompt)
+        proposta = aplicar(passos, _json(saida))
+    except Exception as erro:  # o modelo fora do ar ou uma resposta torta: vale a simples
+        log.warning("roteiro: proposta pelo modelo falhou (%s); vai a simples", erro)
+        proposta = simples(passos, pedido)
+    proposta.update(
+        id=secrets.token_hex(6),
+        estado="aberta",
+        criada=time.time(),
+        pedido=_texto(pedido),
+        tokens=tokens,
+        nome=nome_de(proposta["titulo"]),
+    )
+    _guardar(proposta)
+    return proposta
+
+
+# --- Propostas guardadas -----------------------------------------------------------------
+
+
+def _caminho(id_: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f]{12}", id_ or ""):
+        raise RoteiroErro("Proposta não encontrada.")
+    return PROPOSTAS / f"{id_}.json"
+
+
+def _guardar(proposta: dict[str, Any]) -> None:
+    caminho = _caminho(proposta["id"])
+    caminho.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    temporario = caminho.with_suffix(".tmp")
+    temporario.write_text(json.dumps(proposta, ensure_ascii=False, indent=2))
+    temporario.chmod(0o600)
+    temporario.replace(caminho)
+
+
+def ver(id_: str) -> dict[str, Any]:
+    try:
+        dado = json.loads(_caminho(id_).read_text())
+    except (OSError, ValueError):
+        raise RoteiroErro("Proposta não encontrada.") from None
+    return dict(dado)
+
+
+def cartao(id_: str) -> dict[str, Any] | None:
+    """A proposta como o chat mostra: os passos em frase, com os valores no lugar."""
+    try:
+        p = ver(id_)
+    except RoteiroErro:
+        return None
+    return {
+        "id": p["id"],
+        "estado": p.get("estado", "aberta"),
+        "nome": p.get("nome", ""),
+        "titulo": p.get("titulo", ""),
+        "quando": p.get("quando", ""),
+        "valores": p.get("valores", []),
+        "passos": [frase(passo) for passo in p.get("passos", [])],
+        "pronto": p.get("pronto", ""),
+    }
+
+
+def descartar(id_: str) -> None:
+    with _trava:
+        proposta = ver(id_)
+        if proposta.get("estado") == "aberta":
+            proposta["estado"] = "descartada"
+            _guardar(proposta)
+
+
+# --- Salvar como skill ---------------------------------------------------------------------
+
+
+def skill_md(roteiro: dict[str, Any]) -> str:
+    """O SKILL.md do roteiro: lido como qualquer skill (o catálogo leva a descrição)."""
+    quando = _texto(roteiro.get("quando"), 200) or f"Quando eu pedir: {roteiro['titulo']}"
+    valores = roteiro.get("valores") or []
+    linhas = [
+        "---",
+        f"name: {roteiro['nome']}",
+        f"description: {quando}",
+        "roteiro: sim",
+        "---",
+        f"# {roteiro['titulo']}",
+        "",
+        "Roteiro do navegador: os passos estão no roteiro.json, pelo papel e pelo nome de cada "
+        "elemento. Faça-os no seu navegador com os valores do pedido.",
+        "",
+        "## Valores",
+        *(
+            [f"- {v['chave']}: {v['rotulo']} (ex.: {v['exemplo']})" for v in valores]
+            or ["- nenhum"]
+        ),
+        "",
+        "## Passos",
+        *[f"{n}. {frase(p)}" for n, p in enumerate(roteiro["passos"], 1)],
+        "",
+        "## Pronto quando",
+        f"- {roteiro.get('pronto') or 'A última página mostra o resultado.'}",
+        "",
+    ]
+    return "\n".join(linhas)
+
+
+def salvar(skills: Skills, id_: str, mudancas: dict[str, Any] | None = None) -> str:
+    """Grava a proposta como skill e devolve o nome. `mudancas`: o que quem usa editou no
+    cartão (título, quando usar, pronto quando)."""
+    with _trava:
+        proposta = ver(id_)
+        if proposta.get("estado") != "aberta":
+            raise RoteiroErro("Esta proposta já foi decidida.")
+        for campo, limite in (("titulo", 60), ("quando", 200), ("pronto", 200)):
+            if mudancas and campo in mudancas:
+                proposta[campo] = _texto(mudancas[campo], limite) or proposta.get(campo, "")
+        nome = nome_de(proposta["titulo"])
+        existentes = {n for n, _ in skills.listar()} | set(skills.arquivadas())
+        base, n = nome, 2
+        while nome in existentes or (skills.pasta / nome).exists():
+            nome = f"{base[:44]}-{n}"
+            n += 1
+        roteiro = {
+            "versao": 1,
+            "nome": nome,
+            "titulo": proposta["titulo"],
+            "quando": proposta.get("quando", ""),
+            "valores": proposta.get("valores", []),
+            "passos": proposta["passos"],
+            "pronto": proposta.get("pronto", ""),
+            "criado": time.time(),
+            "tokens_gravar": int(proposta.get("tokens") or 0),
+        }
+        try:
+            skills.gravar(nome, skill_md(roteiro))
+        except SkillErro as erro:
+            raise RoteiroErro(str(erro)) from None
+        destino = skills.pasta / nome / ARQUIVO
+        destino.write_text(json.dumps(roteiro, ensure_ascii=False, indent=2))
+        proposta.update(estado="salva", nome=nome)
+        _guardar(proposta)
+        return nome
+
+
+def ler(skills: Skills, nome: str) -> dict[str, Any] | None:
+    try:
+        dado = json.loads((skills.pasta / nome / ARQUIVO).read_text())
+    except (OSError, ValueError):
+        return None
+    return dado if isinstance(dado, dict) and isinstance(dado.get("passos"), list) else None
+
+
+def listar(skills: Skills) -> list[dict[str, Any]]:
+    """Os roteiros salvos, como a página Skills mostra."""
+    uso = skills.uso()
+    ligadas = {n for n, _ in skills.listar()}
+    itens = []
+    for pasta in sorted(p for p in skills.pasta.glob(f"*/{ARQUIVO}")):
+        nome = pasta.parent.name
+        roteiro = ler(skills, nome)
+        if roteiro is None:
+            continue
+        itens.append(
+            {
+                "nome": nome,
+                "titulo": roteiro.get("titulo") or nome,
+                "quando": roteiro.get("quando", ""),
+                "valores": roteiro.get("valores", []),
+                "passos": [frase(p) for p in roteiro["passos"]],
+                "pronto": roteiro.get("pronto", ""),
+                "ligada": nome in ligadas,
+                "usos": int((uso.get(nome) or {}).get("usos") or 0),
+                "tokens_gravar": int(roteiro.get("tokens_gravar") or 0),
+            }
+        )
+    return itens
+
+
+def e_roteiro(skills: Skills, nome: str) -> bool:
+    return (skills.pasta / nome / ARQUIVO).is_file()

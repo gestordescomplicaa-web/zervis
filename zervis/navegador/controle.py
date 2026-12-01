@@ -17,6 +17,7 @@ from typing import Any
 
 from zervis.cerebro import navegador
 from zervis.cerebro.navegador import PREFIXO
+from zervis.navegador.gravacao import Gravacao
 
 ZE, PAUSADO, VOCE = "ze", "pausado", "voce"
 ESPERA_S = 600.0
@@ -92,6 +93,10 @@ class Controle:
         self._novo = True  # o próximo passo começa uma tarefa nova (os passos zeram)
         self.passos: deque[dict[str, Any]] = deque(maxlen=PASSOS)
         self.numero = 0
+        # Gravando um roteiro (ADR 0145): quem usa está no controle e cada gesto vira passo.
+        self.gravacao: Gravacao | None = None
+        self.gravado: dict[str, Any] | None = None  # a última gravação, até o Zé usar de novo
+        self.propondo = False  # a gravação acabou e o roteiro está sendo montado
 
     def _mudar(self, modo: str) -> None:
         with self._trava:
@@ -109,7 +114,26 @@ class Controle:
 
     def parar(self) -> None:
         with self._trava:
-            self.parado, self.modo = True, ZE
+            self.parado, self.modo, self.gravacao = True, ZE, None
+
+    def gravar(self, pedido: str = "", endereco: str = "", aba: str = "") -> Gravacao:
+        """Começa a gravar: quem usa assume, e o que ela fizer vira passo de um roteiro."""
+        with self._trava:
+            self.gravacao = Gravacao(pedido, endereco, aba)
+            self.modo, self.gravado = VOCE, None
+            self.passos.clear()  # os passos da tarefa de antes não são desta
+            self.numero, self._novo = 0, True
+            return self.gravacao
+
+    def concluir(self, descartar: bool = False) -> Gravacao | None:
+        """Acaba a gravação (None se não havia): o navegador volta para o Zé, que mostra os
+        passos gravados até usar o navegador de novo."""
+        with self._trava:
+            gravacao, self.gravacao = self.gravacao, None
+            self.modo = ZE
+            if gravacao is not None and not descartar:
+                self.gravado = {"passos": gravacao.foto()["passos"], "hora": time.time()}
+            return gravacao
 
     def novo_pedido(self, texto: str = "") -> None:
         """Um pedido novo de quem usa: o "parar" de antes não vale mais, e as palavras dele
@@ -123,6 +147,7 @@ class Controle:
             if self._novo:
                 self.passos.clear()
                 self.numero, self._novo = 0, False
+                self.gravado = None  # o Zé voltou a usar o navegador: a gravação sai da tela
             self.numero += 1
             self.passos.append({"n": self.numero, "frase": frase, "hora": time.time()})
 
@@ -160,4 +185,7 @@ class Controle:
                 "parado": self.parado,
                 "passo": passos[-1] if passos else None,
                 "passos": passos,
+                "gravacao": self.gravacao.foto() if self.gravacao else None,
+                "gravado": self.gravado,
+                "propondo": self.propondo,
             }

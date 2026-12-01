@@ -15,6 +15,7 @@ foi ativada por último, e o Playwright ativa a que o cérebro escolhe).
 """
 
 import base64
+import contextlib
 import itertools
 import json
 import logging
@@ -28,6 +29,7 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import ClientConnection, connect
 
 from zervis.navegador import instalacao
+from zervis.navegador.gravacao import Alvo, Gravacao
 
 log = logging.getLogger(__name__)
 TEMPO_S = 2.0
@@ -47,6 +49,24 @@ TECLAS = {
     "PageUp": 33, "PageDown": 34, "ArrowLeft": 37, "ArrowUp": 38, "ArrowRight": 39,
     "ArrowDown": 40,
 }  # fmt: skip
+
+
+# Gravando um roteiro (ADR 0145), o passo é o elemento que se clica ou preenche, do clicado para
+# cima: o <span> dentro do botão vira o botão. Sem nenhum desses, o primeiro com nome (um texto,
+# um título, uma célula); a página inteira (RootWebArea) nunca.
+INTERATIVOS = {
+    "button", "link", "textbox", "searchbox", "combobox", "checkbox", "radio", "switch",
+    "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "option", "spinbutton", "slider",
+    "treeitem", "listbox",
+}  # fmt: skip
+SEM_PASSO = {"RootWebArea", "WebArea", "generic", "none", "presentation", "InlineTextBox"}
+# O campo em foco: senha e código de verificação nunca saem do navegador.
+FOCO = (
+    "function () { const t = String(this.type || '').toLowerCase();"
+    " const c = String(this.autocomplete || '').toLowerCase();"
+    " if (t === 'password' || c === 'one-time-code') return {segredo: true};"
+    " return {valor: this.isContentEditable ? this.innerText : String(this.value ?? '')}; }"
+)
 
 
 class TelaErro(RuntimeError):
@@ -213,6 +233,86 @@ def fechar() -> bool:
     return True
 
 
+def _texto_ax(no: dict[str, Any], chave: str) -> str:
+    return " ".join(str((no.get(chave) or {}).get("value") or "").split())
+
+
+def _escolher(nos: list[dict[str, Any]], backend: int) -> Alvo | None:
+    """Do nó achado para cima, o elemento do passo (a árvore de acessibilidade, que é como o
+    Playwright acha o elemento de novo: pelo papel e pelo nome)."""
+    por_id = {n.get("nodeId"): n for n in nos}
+    no = next((n for n in nos if n.get("backendDOMNodeId") == backend), None)
+    nomeado: Alvo | None = None
+    vistos = 0
+    while no is not None and vistos < 50:
+        vistos += 1
+        papel, nome = _texto_ax(no, "role"), _texto_ax(no, "name")[:120]
+        if not no.get("ignored") and papel not in ("RootWebArea", "WebArea"):
+            if papel in INTERATIVOS:
+                return Alvo(papel, nome)
+            if nome and nomeado is None and papel not in SEM_PASSO:
+                nomeado = Alvo("text" if papel == "StaticText" else papel, nome)
+        no = por_id.get(no.get("parentId"))
+    return nomeado
+
+
+def _alvo_no_ponto(cdp: _Cdp, x: float, y: float) -> Alvo | None:
+    """O elemento sob o clique, antes de o clique mudar a página."""
+    try:
+        cdp.pedir("DOM.getDocument", {"depth": 0})
+        achado = cdp.pedir(
+            "DOM.getNodeForLocation",
+            {"x": round(x), "y": round(y), "ignorePointerEventsNone": True},
+        )
+        backend = int(achado["backendNodeId"])
+        nos = cdp.pedir(
+            "Accessibility.getPartialAXTree", {"backendNodeId": backend, "fetchRelatives": True}
+        ).get("nodes", [])
+    except (KeyError, TypeError, ValueError, TelaErro) as erro:
+        log.debug("gravação: elemento do clique: %s", erro)
+        return None
+    return _escolher(nos, backend)
+
+
+def _alvo_em_foco(cdp: _Cdp) -> tuple[Alvo | None, str | None]:
+    """O campo em foco e o valor de agora dele (nada, se for senha)."""
+    objeto = ""
+    try:
+        foco = cdp.pedir("Runtime.evaluate", {"expression": "document.activeElement"})
+        objeto = str(foco.get("result", {}).get("objectId") or "")
+        if not objeto:
+            return None, None
+        no = cdp.pedir("DOM.describeNode", {"objectId": objeto}).get("node", {})
+        if str(no.get("nodeName", "")).upper() in ("BODY", "HTML"):
+            return None, None
+        backend = int(no["backendNodeId"])
+        nos = cdp.pedir(
+            "Accessibility.getPartialAXTree", {"backendNodeId": backend, "fetchRelatives": True}
+        ).get("nodes", [])
+        lido = (
+            cdp.pedir(
+                "Runtime.callFunctionOn",
+                {"objectId": objeto, "functionDeclaration": FOCO, "returnByValue": True},
+            )
+            .get("result", {})
+            .get("value")
+            or {}
+        )
+    except (KeyError, TypeError, ValueError, TelaErro) as erro:
+        log.debug("gravação: campo em foco: %s", erro)
+        return None, None
+    finally:
+        if objeto:
+            with contextlib.suppress(TelaErro, OSError, WebSocketException):
+                cdp.pedir("Runtime.releaseObject", {"objectId": objeto})
+    alvo = _escolher(nos, backend)
+    if alvo is None:
+        return None, None
+    if lido.get("segredo"):
+        return alvo._replace(segredo=True), None
+    return alvo, str(lido.get("valor", ""))[:MAXIMO_TEXTO]
+
+
 def _tecla(cdp: _Cdp, tecla: str) -> None:
     codigo = TECLAS.get(tecla)
     if codigo is None:
@@ -238,8 +338,9 @@ def _ponto(cdp: _Cdp, evento: dict[str, Any]) -> tuple[float, float]:
     )
 
 
-def entrada(evento: dict[str, Any]) -> None:
-    """Um gesto de quem assumiu: clique, rolagem, texto, tecla, voltar ou um endereço."""
+def entrada(evento: dict[str, Any], gravacao: Gravacao | None = None) -> None:
+    """Um gesto de quem assumiu: clique, rolagem, texto, tecla, voltar ou um endereço. Gravando
+    um roteiro, o gesto também vira passo, pelo elemento em que ele cai."""
     alvo = pagina()
     if alvo is None:
         raise TelaErro("Navegador fechado.")
@@ -247,8 +348,12 @@ def entrada(evento: dict[str, Any]) -> None:
     try:
         with _abrir(alvo) as ws:
             cdp = _Cdp(ws)
+            if gravacao is not None:
+                gravacao.na_aba(str(alvo.get("id", "")), str(alvo.get("url", "")))
             if tipo == "clique":
                 x, y = _ponto(cdp, evento)
+                if gravacao is not None:
+                    gravacao.clicar(_alvo_no_ponto(cdp, x, y))
                 comum = {"x": x, "y": y, "button": "left", "clickCount": 1}
                 cdp.pedir("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
                 cdp.pedir("Input.dispatchMouseEvent", {"type": "mousePressed", **comum})
@@ -265,9 +370,18 @@ def entrada(evento: dict[str, Any]) -> None:
                 if not texto or len(texto) > MAXIMO_TEXTO:
                     raise TelaErro("Texto inválido.")
                 cdp.pedir("Input.insertText", {"text": texto})
+                if gravacao is not None:
+                    gravacao.digitar(*_alvo_em_foco(cdp))
             elif tipo == "tecla":
-                _tecla(cdp, str(evento.get("tecla", "")))
+                tecla = str(evento.get("tecla", ""))
+                _tecla(cdp, tecla)
+                if gravacao is not None and tecla in ("Backspace", "Delete"):
+                    gravacao.digitar(*_alvo_em_foco(cdp))  # o valor do campo mudou
+                elif gravacao is not None:
+                    gravacao.tecla(tecla)
             elif tipo == "voltar":
+                if gravacao is not None:
+                    gravacao.voltar()
                 historico = cdp.pedir("Page.getNavigationHistory")
                 atual = int(historico.get("currentIndex", 0))
                 entradas = historico.get("entries") or []
@@ -277,6 +391,8 @@ def entrada(evento: dict[str, Any]) -> None:
                 url = str(evento.get("url", "")).strip()
                 if not url.startswith(("https://", "http://")):
                     url = "https://" + url
+                if gravacao is not None:
+                    gravacao.abrir(url)
                 cdp.pedir("Page.navigate", {"url": url})
             else:
                 raise TelaErro("Gesto não aceito.")

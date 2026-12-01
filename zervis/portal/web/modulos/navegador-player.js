@@ -3,14 +3,18 @@
 // embaixo); no celular, uma barra acima do campo que abre como folha. Aparece sozinho quando o Zé
 // usa o navegador; quem usa pausa, assume (os cliques e o teclado vão para a página), devolve,
 // para ou fecha. A tela é a transmissão do Chromium do Zé (/fluxo/navegador/tela), com o cursor
-// dele desenhado na própria página (zervis/navegador/cursor.js).
+// dele desenhado na própria página (zervis/navegador/cursor.js). Gravar (ADR 0145): quem usa faz a
+// tarefa, cada gesto vira passo, e o roteiro proposto vem num cartão no chat para salvar.
 import { api, esc, toast } from "../painel.js";
 import { ACOES } from "./acoes.js";
 import { icone } from "./casca.js";
 import { compartilhado } from "./estado.js";
 
 /** @typedef {{ n: number, frase: string, hora: number }} Passo */
-/** @typedef {{ disponivel: boolean, falta: string, aberto: boolean, endereco: string, titulo: string, modo: string, parado: boolean, passo: Passo | null, passos: Passo[] }} EstadoNavegador */
+/** @typedef {{ inicio: number, passos: string[] }} Gravacao */
+/** @typedef {{ passos: string[], hora: number }} Gravado */
+/** @typedef {{ disponivel: boolean, falta: string, aberto: boolean, endereco: string, titulo: string, modo: string, parado: boolean, passo: Passo | null, passos: Passo[], gravacao?: Gravacao | null, gravado?: Gravado | null, propondo?: boolean }} EstadoNavegador */
+/** @typedef {{ id: string, estado: string, nome: string, titulo: string, quando: string, valores: { chave: string, rotulo: string, exemplo: string }[], passos: string[], pronto: string }} Proposta */
 
 const TAMANHO = "ze-navegador-tamanho";
 const PERIODO_MS = 1500;
@@ -48,22 +52,34 @@ function tamanhoReal() {
 }
 
 const zePensando = () => PENSANDO.has(/** @type {HTMLElement | null} */ (document.querySelector(".topo .icone-ze"))?.dataset.estado || "");
-const ultimaHora = () => estado?.passo?.hora || 0;
+const ultimaHora = () => Math.max(estado?.passo?.hora || 0, estado?.gravado?.hora || 0);
+/** @param {number} n */
+const nPassos = (n) => `${n} ${n === 1 ? "passo" : "passos"}`;
+
+/** Há quanto tempo grava (m:ss). */
+function relogio() {
+  const s = Math.max(0, Math.floor(Date.now() / 1000 - (estado?.gravacao?.inicio || 0)));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
 
 /** Visível: navegador aberto, com uma tarefa (ou com quem usa) e não dispensado. */
 function visivel() {
   if (!estado?.disponivel || !estado.aberto) return false;
+  if (estado.gravacao) return true;
   if (estado.modo !== "ze") return true;
+  if (estado.gravado) return ultimaHora() > dispensado;
   return estado.passos.length > 0 && ultimaHora() > dispensado;
 }
 
 /** O selo e a linha do passo. @returns {[string, string, string]} */
 function situacao() {
   const e = /** @type {EstadoNavegador} */ (estado);
+  if (e.gravacao) return ["gravando", "Gravando", `Você no controle · ${nPassos(e.gravacao.passos.length)} · ${relogio()}`];
   if (e.modo === "voce") return ["voce", "Você no controle", "O Zé espera você devolver."];
   if (e.modo === "pausado") return ["pausado", "Pausado", "O Zé espera você continuar."];
   if (e.parado) return ["parado", "Parado", `${e.passos.length} passos`];
   if (e.passo && zePensando()) return ["ze", "Zé no controle", `Passo ${e.passo.n} · ${e.passo.frase}`];
+  if (e.gravado) return ["pronto", "Gravado", e.propondo ? "Montando o roteiro…" : nPassos(e.gravado.passos.length)];
   return e.passos.length ? ["pronto", "Concluído", `${e.passos.length} passos`] : ["pronto", "Aberto", ""];
 }
 
@@ -74,10 +90,12 @@ const botao = (nome, rotulo, acao, classe = "", dados = "", comRotulo = true) =>
 /** Os botões do que o Zé está fazendo. @param {boolean} comRotulo */
 function controles(comRotulo) {
   const [tipo] = situacao();
-  if (tipo === "voce") return botao("arrow-left", "Voltar", "nav-voltar", "", "", false) + botao("play", "Devolver", "nav-devolver", "principal", "", comRotulo) + botao("square", "Parar", "nav-parar", "parar", "", comRotulo);
+  const gravar = botao("circle-dot", "Gravar", "nav-gravar", "gravar", "", comRotulo);
+  if (tipo === "gravando") return botao("arrow-left", "Voltar", "nav-voltar", "", "", false) + botao("check", "Concluir", "nav-concluir", "principal", "", comRotulo) + botao("x", "Cancelar", "nav-cancelar", "", "", comRotulo);
+  if (tipo === "voce") return botao("arrow-left", "Voltar", "nav-voltar", "", "", false) + botao("play", "Devolver", "nav-devolver", "principal", "", comRotulo) + gravar + botao("square", "Parar", "nav-parar", "parar", "", comRotulo);
   if (tipo === "pausado") return botao("play", "Continuar", "nav-continuar", "principal", "", comRotulo) + botao("hand", "Assumir", "nav-assumir", "", "", comRotulo) + botao("square", "Parar", "nav-parar", "parar", "", comRotulo);
   if (tipo === "ze") return botao("pause", "Pausar", "nav-pausar", "", "", comRotulo) + botao("hand", "Assumir", "nav-assumir", "", "", comRotulo) + botao("square", "Parar", "nav-parar", "parar", "", comRotulo);
-  return botao("hand", "Assumir", "nav-assumir", "", "", comRotulo) + botao("x", "Fechar", "nav-fechar", "", "", comRotulo);
+  return botao("hand", "Assumir", "nav-assumir", "", "", comRotulo) + gravar + botao("x", "Fechar", "nav-fechar", "", "", comRotulo);
 }
 
 /** Os botões de tamanho. @param {string[]} quais */
@@ -93,12 +111,18 @@ const janela = (quais) => quais.map((q) => ({
 
 const endereco = () => esc((estado?.endereco || "").replace(/^https?:\/\/(www\.)?/, ""));
 const tela = (pequena = false) => `<div class="tela-nav${pequena ? " pequena" : ""}" data-tela><img src="/fluxo/navegador/tela?v=${fonte}" alt="A tela do navegador do Zé" draggable="false"></div>`;
-const onde = () => `<div class="onde-nav">${icone("globe")}<div><strong>Navegador</strong><small>${endereco()}</small></div></div>`;
+/** Onde está; com quem usa no controle, o endereço se digita (Enter abre). @param {boolean} [editavel] */
+const onde = (editavel = false) => `<div class="onde-nav">${icone("globe")}<div><strong>Navegador</strong>${editavel ? `<input class="endereco-nav" data-endereco value="${endereco()}" aria-label="Endereço" spellcheck="false" autocomplete="off">` : `<small>${endereco()}</small>`}</div></div>`;
 const selo = () => { const [tipo, nome] = situacao(); return `<span class="selo-nav ${tipo}">${nome}</span>`; };
 const linhaPasso = () => `<span class="texto-passo">${esc(situacao()[2])}</span>`;
 
 function listaPassos() {
   const e = /** @type {EstadoNavegador} */ (estado);
+  const gravados = e.gravacao?.passos || (situacao()[1] === "Gravado" ? e.gravado?.passos : null);
+  if (gravados) {
+    const itens = gravados.map((p) => `<li class="feito"><span class="n">${icone("check")}</span>${esc(p)}</li>`).join("");
+    return gravados.length ? `<details class="passos-nav"><summary>${nPassos(gravados.length)} gravados</summary><ol>${itens}</ol></details>` : "";
+  }
   const agora = situacao()[0] === "ze" ? e.passo?.n : -1;
   const itens = e.passos.map((p) => `<li class="${p.n === agora ? "agora" : "feito"}"><span class="n">${p.n === agora ? p.n : icone("check")}</span>${esc(p.frase)}</li>`).join("");
   return e.passos.length ? `<details class="passos-nav"><summary>${e.passos.length} passos</summary><ol>${itens}</ol></details>` : "";
@@ -116,28 +140,40 @@ function desenhar() {
   }
   const t = tamanhoReal(), celular = CELULAR.matches;
   const aberto = /** @type {HTMLDetailsElement | null} */ (player?.querySelector(".passos-nav"))?.open;
+  const gravando = situacao()[0] === "gravando", editavel = gravando || situacao()[0] === "voce";
   const html = celular && t === "mini"
-    ? `${tela(true)}<div class="textos"><strong>Navegador · ${esc(situacao()[1])}</strong><small>${esc(situacao()[2])}</small></div>${controles(false).split("</button>")[0]}</button>${janela(["abrir"])}`
+    ? gravando
+      ? `${tela(true)}<div class="textos">${selo()}<small>${esc(situacao()[2].replace(/^Você no controle · /, ""))}</small></div>${botao("check", "Concluir", "nav-concluir", "principal sem-icone")}${janela(["abrir"])}`
+      : `${tela(true)}<div class="textos"><strong>Navegador · ${esc(situacao()[1])}</strong><small>${esc(situacao()[2])}</small></div>${controles(false).split("</button>")[0]}</button>${janela(["abrir"])}`
     : t === "mini"
     ? `<div class="cabeca-nav">${onde()}${janela([...(LARGA.matches ? ["lado"] : []), "cheia", "dispensar"])}</div>${tela(true)}<div class="passo-nav">${selo()}${linhaPasso()}</div><div class="botoes-nav">${controles(false)}</div>`
     : t === "lado"
-    ? `<div class="cabeca-nav">${onde()}<div class="botoes-nav">${controles(true)}<span class="separa"></span>${janela(["mini", "cheia"])}</div></div><div class="passo-nav">${selo()}${linhaPasso()}</div>${tela()}${listaPassos()}`
-    : `<div class="cabeca-nav">${onde()}${celular ? "" : `<div class="passo-nav">${selo()}${linhaPasso()}</div>`}<div class="botoes-nav">${celular ? janela(["baixar"]) : `${controles(true)}<span class="separa"></span>${janela(LARGA.matches ? ["mini", "lado", "sair"] : ["mini", "sair"])}`}</div></div>${celular ? `<div class="passo-nav">${selo()}${linhaPasso()}</div>` : ""}<div class="palco-nav">${tela()}</div>${celular ? `<div class="botoes-nav cheios">${controles(true)}</div>${listaPassos()}` : ""}`;
+    ? `<div class="cabeca-nav">${onde(editavel)}<div class="botoes-nav">${controles(true)}<span class="separa"></span>${janela(["mini", "cheia"])}</div></div><div class="passo-nav">${selo()}${linhaPasso()}</div>${tela()}${listaPassos()}`
+    : `<div class="cabeca-nav">${onde(editavel)}${celular ? "" : `<div class="passo-nav">${selo()}${linhaPasso()}</div>`}<div class="botoes-nav">${celular ? janela(["baixar"]) : `${controles(true)}<span class="separa"></span>${janela(LARGA.matches ? ["mini", "lado", "sair"] : ["mini", "sair"])}`}</div></div>${celular ? `<div class="passo-nav">${selo()}${linhaPasso()}</div>` : ""}<div class="palco-nav">${tela()}</div>${celular ? `<div class="botoes-nav cheios">${controles(true)}</div>${listaPassos()}` : ""}`;
   // "barra-celular", não "barra": a .barra do painel é a barrinha de progresso (80 px, cortada).
-  const classe = `navegador-ze ${celular && t === "mini" ? "barra-celular" : t} ${situacao()[0] === "voce" ? "com-voce" : ""}`;
+  const classe = `navegador-ze ${celular && t === "mini" ? "barra-celular" : t} ${situacao()[0] === "voce" ? "com-voce" : ""} ${gravando ? "com-gravacao" : ""}`;
   if (!player) {
     player = Object.assign(document.createElement(t === "lado" ? "aside" : "section"), { id: "navegador-ze" });
     player.setAttribute("aria-label", "Navegador do Zé");
   }
-  // A imagem fica: trocar o HTML todo reabriria a transmissão a cada leitura do estado.
+  // A imagem fica: trocar o HTML todo reabriria a transmissão a cada leitura do estado. O
+  // endereço que quem usa está digitando também.
   const img = player.querySelector("img");
+  const campo = /** @type {HTMLInputElement | null} */ (player.querySelector("[data-endereco]"));
+  const digitando = campo && document.activeElement === campo ? { valor: campo.value, cursor: campo.selectionStart } : null;
   player.className = classe;
-  player.tabIndex = situacao()[0] === "voce" ? 0 : -1;
+  player.tabIndex = editavel ? 0 : -1;
   player.innerHTML = html;
+  const novoCampo = /** @type {HTMLInputElement | null} */ (player.querySelector("[data-endereco]"));
+  if (digitando && novoCampo) {
+    novoCampo.value = digitando.valor;
+    novoCampo.focus();
+    novoCampo.setSelectionRange(digitando.cursor, digitando.cursor);
+  }
   const lugar = player.querySelector("[data-tela] img");
   if (img && lugar && img.src.endsWith(`v=${fonte}`)) lugar.replaceWith(img);
   const passos = /** @type {HTMLDetailsElement | null} */ (player.querySelector(".passos-nav"));
-  if (passos) passos.open = aberto ?? t === "lado";
+  if (passos) passos.open = aberto ?? (t === "lado" || gravando);
   pagina.classList.toggle("com-navegador", t === "lado");
   pagina.classList.toggle("nav-cheia", t === "cheia");
   const destino = celular && t === "mini" ? pagina.querySelector(".pe-chat") : t === "mini" ? pagina.querySelector(".coluna-chat") : pagina;
@@ -193,6 +229,16 @@ function enviarTexto() {
 
 const assumido = () => estado?.modo === "voce";
 
+// O endereço digitado por quem está no controle: Enter abre a página.
+document.addEventListener("keydown", (ev) => {
+  const campo = /** @type {HTMLElement} */ (ev.target).closest?.("#navegador-ze [data-endereco]");
+  if (!campo || ev.key !== "Enter") return;
+  ev.preventDefault();
+  const url = /** @type {HTMLInputElement} */ (campo).value.trim();
+  if (url) gesto({ tipo: "endereco", url });
+  document.getElementById("navegador-ze")?.focus();
+});
+
 document.addEventListener("click", (ev) => {
   if (!assumido()) return;
   const tela_ = /** @type {HTMLElement} */ (ev.target).closest("#navegador-ze [data-tela]");
@@ -214,7 +260,7 @@ document.addEventListener("wheel", (ev) => {
 }, { passive: false });
 
 document.addEventListener("keydown", (ev) => {
-  if (!assumido() || document.activeElement?.id !== "navegador-ze") return;
+  if (!assumido() || document.activeElement?.id !== "navegador-ze") return; // o endereço tem o dele
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return; // colar e atalhos do navegador de quem usa
   if (ev.key.length === 1) {
     ev.preventDefault();
@@ -250,7 +296,79 @@ export function cartaoNavegador(nav) {
   return `<div class="cartao-nav">${icone("globe")}<div><strong>Navegador</strong><small>${nav.total} ${nav.total === 1 ? "passo" : "passos"}</small><ol>${lista}${mais}</ol><button type="button" class="acao discreta" data-acao="nav-ver">Ver navegador</button></div></div>`;
 }
 
+/** Um valor do roteiro, no lugar em que aparece nos passos. @param {string} texto @param {Proposta["valores"]} valores */
+function comValores(texto, valores) {
+  return esc(texto).replace(/(&quot;)?\{([a-z][a-z0-9_]*)\}(&quot;)?/g, (tudo, _a, chave) => {
+    const v = valores.find((x) => x.chave === chave);
+    return v ? `<span class="var-rot">${esc(v.rotulo)}</span>` : tudo;
+  });
+}
+
+/** O roteiro proposto de uma gravação, no chat (ADR 0145). @param {Proposta | undefined} r @param {boolean} [editando] */
+export function cartaoRoteiro(r, editando = false) {
+  if (!r?.id) return "";
+  if (r.estado === "salva") return `<div class="cartao-roteiro curto" data-roteiro="${esc(r.id)}">${icone("route")}<div><strong>Roteiro salvo</strong><small>${esc(r.titulo)}</small></div><a class="acao discreta" href="#skills">Ver em Skills</a></div>`;
+  if (r.estado === "descartada") return `<div class="cartao-roteiro curto" data-roteiro="${esc(r.id)}">${icone("route")}<div><strong>Roteiro descartado</strong><small>${esc(r.titulo)}</small></div></div>`;
+  const valores = r.valores.length ? r.valores.map((v) => `<span class="valor-rot"><b>${esc(v.rotulo)}</b><span>${esc(v.exemplo)}</span></span>`).join("") : "<span class=\"suave\">Nenhum</span>";
+  const passos = `<ol>${r.passos.map((p) => `<li>${comValores(p, r.valores)}</li>`).join("")}</ol>`;
+  const campo = (/** @type {string} */ nome, /** @type {string} */ valor, /** @type {string} */ rotulo) => `<input data-campo="${nome}" value="${esc(valor)}" aria-label="${rotulo}" autocomplete="off">`;
+  const linhas = editando
+    ? `<dt>Nome</dt><dd>${campo("titulo", r.titulo, "Nome")}</dd><dt>Quando usar</dt><dd>${campo("quando", r.quando, "Quando usar")}</dd><dt>Valores</dt><dd class="valores-rot">${valores}</dd><dt>Passos</dt><dd>${passos}</dd><dt>Pronto quando</dt><dd>${campo("pronto", r.pronto, "Pronto quando")}</dd>`
+    : `<dt>Nome</dt><dd>${esc(r.titulo)}</dd><dt>Quando usar</dt><dd>${esc(r.quando) || "<span class=\"suave\">—</span>"}</dd><dt>Valores</dt><dd class="valores-rot">${valores}</dd><dt>Passos</dt><dd>${passos}</dd><dt>Pronto quando</dt><dd>${esc(r.pronto) || "<span class=\"suave\">—</span>"}</dd>`;
+  const acoes = editando
+    ? `${botao("check", "Salvar roteiro", "rot-salvar", "principal", `data-id="${esc(r.id)}"`)}<button type="button" class="discreta-rot" data-acao="rot-cancelar" data-id="${esc(r.id)}">Cancelar</button>`
+    : `${botao("check", "Salvar roteiro", "rot-salvar", "principal", `data-id="${esc(r.id)}"`)}<button type="button" class="discreta-rot" data-acao="rot-editar" data-id="${esc(r.id)}">Editar</button><button type="button" class="discreta-rot" data-acao="rot-descartar" data-id="${esc(r.id)}">Descartar</button>`;
+  return `<div class="cartao-roteiro" data-roteiro="${esc(r.id)}"><div class="topo-rot">${icone("route")}<strong>Roteiro novo</strong><small>${nPassos(r.passos.length)}</small></div><dl>${linhas}</dl><div class="acoes-rot">${acoes}</div></div>`;
+}
+
+/** As propostas na tela, para editar e redesenhar sem voltar ao servidor. @type {Map<string, Proposta>} */
+const propostas = new Map();
+
+/** @param {string} id @returns {HTMLElement | null} */
+const cartaoNaTela = (id) => document.querySelector(`.cartao-roteiro[data-roteiro="${CSS.escape(id)}"]`);
+
+/** @param {Proposta | undefined} r */
+export function lembrarProposta(r) { if (r?.id) propostas.set(r.id, r); }
+
+/** @param {string} id @param {Proposta} r @param {boolean} [editando] */
+function redesenharCartao(id, r, editando = false) {
+  propostas.set(id, r);
+  const no = cartaoNaTela(id);
+  if (no) no.outerHTML = cartaoRoteiro(r, editando);
+}
+
 Object.assign(ACOES, {
+  /** @param {HTMLButtonElement} b */
+  "rot-editar": (b) => { const r = propostas.get(b.dataset.id || ""); if (r) redesenharCartao(r.id, r, true); },
+  /** @param {HTMLButtonElement} b */
+  "rot-cancelar": (b) => { const r = propostas.get(b.dataset.id || ""); if (r) redesenharCartao(r.id, r); },
+  /** @param {HTMLButtonElement} b */
+  "rot-salvar": async (b) => {
+    const id = b.dataset.id || "", no = cartaoNaTela(id);
+    /** @type {Record<string, string>} */
+    const corpo = { id };
+    no?.querySelectorAll("input[data-campo]").forEach((c) => { corpo[/** @type {HTMLInputElement} */ (c).dataset.campo || ""] = /** @type {HTMLInputElement} */ (c).value; });
+    try {
+      const r = await api("navegador/roteiro/salvar", corpo);
+      if (r.roteiro) redesenharCartao(id, r.roteiro);
+      toast(r.aviso || "Roteiro salvo.");
+    } catch (erro) { toast(String(/** @type {Error} */ (erro).message || erro)); }
+  },
+  /** @param {HTMLButtonElement} b */
+  "rot-descartar": async (b) => {
+    const id = b.dataset.id || "";
+    try {
+      const r = await api("navegador/roteiro/descartar", { id });
+      if (r.roteiro) redesenharCartao(id, r.roteiro);
+      toast(r.aviso || "Roteiro descartado.");
+    } catch (erro) { toast(String(/** @type {Error} */ (erro).message || erro)); }
+  },
+});
+
+Object.assign(ACOES, {
+  "nav-gravar": async () => { await pedir("navegador/gravar"); document.getElementById("navegador-ze")?.focus(); },
+  "nav-concluir": () => pedir("navegador/concluir"),
+  "nav-cancelar": () => pedir("navegador/cancelar"),
   "nav-pausar": () => pedir("navegador/pausar"),
   "nav-continuar": () => pedir("navegador/continuar"),
   "nav-assumir": async () => { await pedir("navegador/assumir"); document.getElementById("navegador-ze")?.focus(); },
@@ -279,6 +397,7 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .tela-nav { position: relative; width: 100%; aspect-ratio: 1280 / 800; border-radius: var(--raio-nav); overflow: hidden; background: #fff; border: 1px solid var(--borda-forte); }
 .tela-nav img { display: block; width: 100%; height: 100%; object-fit: contain; background: var(--fundo); user-select: none; }
 .com-voce .tela-nav { border: 2px solid var(--alerta); box-shadow: 0 0 0 4px rgb(239 190 124 / .12); cursor: pointer; }
+.com-gravacao .tela-nav { border: 2px solid var(--erro); box-shadow: 0 0 0 4px rgb(240 135 126 / .12); cursor: pointer; }
 .cabeca-nav { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .onde-nav { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
 .onde-nav .i { width: 18px; height: 18px; color: var(--suave); flex: none; }
@@ -295,6 +414,11 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .botao-nav.principal { color: var(--sobre-acento); background: var(--acento); border-color: var(--acento); font-weight: 600; }
 .botao-nav.leve { background: none; border-color: transparent; color: var(--suave); }
 .botao-nav.leve:hover { color: var(--texto); background: var(--realce); }
+.botao-nav.gravar .i { color: var(--erro); }
+.botao-nav.sem-icone .i { display: none; }
+.onde-nav > div:has(.endereco-nav) { flex: 1; }
+.endereco-nav { box-sizing: border-box; height: 26px; margin-top: 2px; padding: 0 8px; width: 100%; max-width: 440px; border-radius: 7px; border: 1px solid var(--borda-forte); background: var(--fundo); color: var(--texto); font: 12px var(--mono); }
+.endereco-nav:focus { outline: none; border-color: var(--acento); }
 .separa { width: 1px; height: 20px; background: var(--borda-forte); margin: 0 2px; }
 .passo-nav { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .texto-passo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -304,8 +428,10 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .selo-nav.voce, .selo-nav.pausado { color: var(--alerta); background: rgb(239 190 124 / .12); }
 .selo-nav.parado { color: var(--erro); background: rgb(240 135 126 / .12); }
 .selo-nav.pronto { color: var(--bom); background: rgb(95 214 160 / .12); }
+.selo-nav.gravando { color: var(--erro); background: rgb(240 135 126 / .13); }
+.selo-nav.gravando::before { box-shadow: 0 0 0 3px rgb(240 135 126 / .2); animation: pulso-nav 1.6s infinite; }
 @keyframes pulso-nav { 50% { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .selo-nav.ze::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .selo-nav.ze::before, .selo-nav.gravando::before { animation: none; } }
 .passos-nav { color: var(--suave); }
 .passos-nav summary { cursor: pointer; }
 .passos-nav ol { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
@@ -347,6 +473,25 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .cartao-nav ol { margin: 4px 0; padding-left: 18px; color: var(--suave); display: grid; gap: 2px; }
 .cartao-nav li.mais { list-style: none; margin-left: -18px; }
 .cartao-nav .acao, .cartao-nav .acao.discreta { justify-self: start; padding: 2px 0; color: var(--acento); font-weight: 500; }
+/* No chat: o roteiro proposto de uma gravação (ADR 0145). */
+.cartao-roteiro { box-sizing: border-box; width: 100%; max-width: 470px; min-width: 0; display: grid; gap: 12px; padding: 14px 16px; margin-top: 8px; border-radius: 12px; border: 1px solid var(--borda-forte); background: var(--vidro); font-size: 13px; }
+.cartao-roteiro .topo-rot .i, .cartao-roteiro.curto > .i { width: 16px; height: 16px; color: var(--acento); flex: none; }
+.cartao-roteiro .topo-rot { display: flex; align-items: center; gap: 8px; }
+.cartao-roteiro .topo-rot strong { font-size: 14px; }
+.cartao-roteiro .topo-rot small { color: var(--suave); margin-left: auto; }
+.cartao-roteiro dl { margin: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 9px 12px; }
+.cartao-roteiro dt { color: var(--suave); }
+.cartao-roteiro dd { margin: 0; min-width: 0; }
+.cartao-roteiro dd input { box-sizing: border-box; width: 100%; height: 30px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--borda-forte); background: var(--fundo); color: var(--texto); font: 13px var(--sans); }
+.cartao-roteiro ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.cartao-roteiro .suave { color: var(--apagado); }
+.cartao-roteiro .acoes-rot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.discreta-rot { color: var(--suave); background: none; border: none; font: 500 13px var(--sans); padding: 0 6px; cursor: pointer; }
+.discreta-rot:hover { color: var(--texto); }
+.cartao-roteiro.curto { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+.cartao-roteiro.curto > div { display: grid; min-width: 0; flex: 1; }
+.cartao-roteiro.curto small { color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cartao-roteiro.curto .acao { color: var(--acento); font-weight: 500; }
 /* Celular: a barra acima do campo; aberta, ocupa a tela como uma folha. */
 .navegador-ze.barra-celular { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 8px; margin-bottom: 4px; border-radius: 14px; background: var(--vidro-forte); border: 1px solid var(--borda-forte); box-shadow: var(--sombra); }
 .navegador-ze.barra-celular .tela-nav { width: 104px; flex: none; border-radius: 8px; }
