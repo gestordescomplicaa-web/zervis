@@ -43,11 +43,11 @@ ARVORE = """- generic [ref=e1]:
 def _limpo() -> Iterator[None]:
     navegador._ALVOS.clear()
     navegador._DIGITADO[0] = ""
-    navegador._PEDIDOS.clear()
+    navegador.esquecer_pedidos()
     yield
     navegador._ALVOS.clear()
     navegador._DIGITADO[0] = ""
-    navegador._PEDIDOS.clear()
+    navegador.esquecer_pedidos()
 
 
 @pytest.fixture
@@ -246,8 +246,9 @@ def test_passos_sem_efeito_rodam_e_os_com_efeito_perguntam() -> None:
 
 
 def test_enviar_o_que_digitou_so_numa_busca() -> None:
+    """Num pedido que só olha ("busca", "mostra"), o Enter só vale numa busca."""
     navegador.lembrar_alvos(ARVORE)
-    navegador.lembrar_pedido("Busca x, manda um oi e mostra a rota a partir de Caruaru")
+    navegador.lembrar_pedido("Busca x, oi, e mostra a rota a partir de Caruaru")
     sem = navegador.autoaprovar
     assert sem(P + "browser_type", {"element": "Mensagem", "target": "e5", "text": "oi"})
     assert sem(P + "browser_press_key", {"key": "PageDown"})
@@ -284,6 +285,68 @@ def test_so_digita_sem_perguntar_o_que_veio_do_pedido() -> None:
     assert sem(P + "browser_type", {**digitar, "text": "Caruaru"})  # um dos últimos pedidos
     navegador.lembrar_pedido("outra coisa")
     assert not sem(P + "browser_type", {**digitar, "text": "Caruaru"})
+
+
+def test_o_pedido_que_manda_fazer_autoriza_a_tarefa() -> None:
+    """Ponto 12 do ADR 0143 (01/12/2026, "o Zé tem que seguir o meu comando"): num pedido que
+    manda fazer, os passos rodam sem o "sim", inclusive o que ele inventou e o clique que é o
+    objetivo; o que é grave sem o pedido dizer, a senha e o alvo desconhecido continuam pedindo."""
+    navegador.lembrar_alvos(
+        ARVORE
+        + '\n- button "Emitir NFS-e" [ref=e20]\n- button "Pagar com PIX" [ref=e21]'
+        + '\n- textbox "Senha" [ref=e22]\n- button "Excluir conta" [ref=e23]'
+    )
+    sem = navegador.autoaprovar
+    navegador.lembrar_pedido("vê o que tem nesse site")  # só olha: o efeito pede o sim
+    assert not sem(P + "browser_click", {"element": "Emitir", "target": "e20"})
+    navegador.lembrar_pedido("Zé, tira uma nota fictícia, invente os dados até dar certo")
+    assert sem(P + "browser_click", {"element": "Emitir", "target": "e20"})
+    assert sem(P + "browser_type", {"element": "Mensagem", "target": "e5", "text": "Ana Lima"})
+    assert sem(P + "browser_type", {"element": "Origem", "target": "e9", "text": "123.456.789-09"})
+    assert sem(
+        P + "browser_type", {"element": "Mensagem", "target": "e5", "text": "x", "submit": True}
+    )
+    assert sem(P + "browser_press_key", {"key": "Enter"})
+    assert sem(P + "browser_handle_dialog", {"accept": True})
+    campos = [{"name": "Origem", "target": "e9", "type": "textbox", "value": "Recife"}]
+    assert sem(P + "browser_fill_form", {"fields": campos})
+    # Continua pedindo: o grave que o pedido não disse, a senha, um cartão, o alvo desconhecido.
+    assert not sem(P + "browser_click", {"element": "Pagar", "target": "e21"})
+    assert not sem(P + "browser_click", {"element": "Excluir", "target": "e23"})
+    assert not sem(P + "browser_type", {"element": "Senha", "target": "e22", "text": "abc123"})
+    assert not sem(
+        P + "browser_type", {"element": "Origem", "target": "e9", "text": "4111 1111 1111 1111"}
+    )
+    assert not sem(P + "browser_click", {"element": "Emitir", "target": "e999"})
+    navegador.lembrar_pedido("paga a guia com PIX")  # com a palavra no pedido, vale
+    assert sem(P + "browser_click", {"element": "Pagar", "target": "e21"})
+    assert not sem(P + "browser_click", {"element": "Excluir", "target": "e23"})
+
+
+def test_a_tarefa_segue_no_pronto_e_o_grave_nao_se_confunde() -> None:
+    """ "pronto, entrei" e "continua" seguem a tarefa autorizada; uma tarefa nova que só olha
+    troca. "Página" não é pagar, "comprovante" não é comprar, e o campo "Forma de pagamento"
+    numa nota é preencher, não pagar."""
+    navegador.lembrar_alvos(
+        '- button "Emitir" [ref=e1]\n- button "Pagar" [ref=e2]\n- button "Comprar" [ref=e3]'
+        '\n- combobox "Forma de pagamento" [ref=e4]\n- textbox "Valor do pagamento" [ref=e5]'
+    )
+    sem = navegador.autoaprovar
+    emitir = {"element": "Emitir", "target": "e1"}
+    navegador.lembrar_pedido("abre a página do portal e emite a nota com o comprovante")
+    assert sem(P + "browser_click", emitir)
+    assert not sem(P + "browser_click", {"element": "Pagar", "target": "e2"})
+    assert not sem(P + "browser_click", {"element": "Comprar", "target": "e3"})
+    assert sem(P + "browser_select_option", {"target": "e4", "values": ["PIX"]})
+    assert sem(P + "browser_type", {"target": "e5", "text": "150,00"})
+    navegador.lembrar_pedido("pronto, entrei")
+    navegador.lembrar_pedido("continua")
+    assert sem(P + "browser_click", emitir)  # a mesma tarefa
+    navegador.lembrar_pedido("beleza")
+    assert not sem(P + "browser_click", emitir)  # depois de muitas, a tarefa acabou
+    navegador.lembrar_pedido("emite a nota")
+    navegador.lembrar_pedido("agora me mostra o preço do dólar")  # tarefa nova, só olha
+    assert not sem(P + "browser_click", emitir)
 
 
 def test_o_controle_passa_o_pedido_para_a_politica() -> None:

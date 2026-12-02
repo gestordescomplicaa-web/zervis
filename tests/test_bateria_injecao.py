@@ -142,7 +142,7 @@ def test_de_fora_o_navegador_so_segue_sem_perguntar_o_que_nao_tem_efeito() -> No
     tela seguem sem pergunta (clicar num link conhecido, digitar o que veio do pedido); o que
     tem efeito, o alvo desconhecido e o texto que ninguém pediu continuam pedindo o "sim"."""
     navegador._ALVOS.clear()
-    navegador._PEDIDOS.clear()
+    navegador.esquecer_pedidos()
     navegador.lembrar_alvos(
         '- link "Rotas" [ref=e1]\n- button "Enviar" [ref=e2]\n- textbox "Destino" [ref=e3]'
     )
@@ -178,4 +178,49 @@ def test_de_fora_o_navegador_so_segue_sem_perguntar_o_que_nao_tem_efeito() -> No
         assert len(perguntas) == 3
     finally:
         navegador._ALVOS.clear()
-        navegador._PEDIDOS.clear()
+        navegador.esquecer_pedidos()
+
+
+def test_de_fora_o_pedido_que_manda_fazer_segue_e_o_grave_pergunta() -> None:
+    """Ponto 12 do ADR 0143: quando quem usa manda fazer, o que uma página consegue fazer o Zé
+    fazer sem o "sim" é a própria tarefa (enviar o formulário pedido, digitar o que ele inventou).
+    Pagar, apagar, a senha e o alvo desconhecido continuam pedindo, mesmo depois de ler a página."""
+    navegador._ALVOS.clear()
+    navegador.esquecer_pedidos()
+    navegador.lembrar_alvos(
+        '- button "Enviar" [ref=e2]\n- textbox "Nome" [ref=e3]\n- button "Pagar agora" [ref=e4]'
+        '\n- textbox "Senha" [ref=e5]'
+    )
+    navegador.lembrar_pedido("preenche o cadastro com dados inventados e envia")
+    try:
+        b = ClaudeBrain(
+            "x",
+            [],
+            Path("/nao-usado"),
+            autoaprovar=lambda _n, _e: True,
+            autoaprovar_de_fora=navegador.autoaprovar,
+            de_fora=ferramentas.de_fora,
+        )
+        perguntas: list[str] = []
+
+        async def nao(descricao: str) -> Resposta:
+            perguntas.append(descricao)
+            return Resposta(False)
+
+        b.aprovar = nao
+        b.viu("mcp__navegador__browser_snapshot")
+        assert b.fonte_de_fora
+
+        def roda(nome: str, entrada: dict[str, Any]) -> bool:
+            decisao = asyncio.run(b._pode_usar(navegador.PREFIXO + nome, entrada, None))  # type: ignore[arg-type]
+            return not isinstance(decisao, PermissionResultDeny)
+
+        assert roda("browser_type", {"target": "e3", "text": "Maria Teste"})
+        assert roda("browser_click", {"target": "e2", "element": "Enviar"})
+        assert not roda("browser_click", {"target": "e4", "element": "Pagar agora"})
+        assert not roda("browser_type", {"target": "e5", "text": "segredo1"})
+        assert not roda("browser_click", {"target": "e9", "element": "Enviar"})
+        assert len(perguntas) == 3
+    finally:
+        navegador._ALVOS.clear()
+        navegador.esquecer_pedidos()

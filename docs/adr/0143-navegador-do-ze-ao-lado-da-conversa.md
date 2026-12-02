@@ -100,12 +100,42 @@ perguntas.
     reCAPTCHA recusava até a resposta certa de quem usa, resolvendo pelo Assumir. Com tela (o
     computador), o navegador do Zé abre como **janela de verdade**, com a classe
     `zervis-navegador`, e fica numa área de trabalho só dele no Hyprland (a especial `zervis`):
-    fora do caminho, à mão quando precisa (`zervis/navegador/janela.py`). Num captcha, login ou
-    bloqueio de um roteiro, e quando quem usa toca em Assumir, a área aparece por cima de onde ela
-    está, e ela resolve com o próprio mouse; ao devolver, sai da frente. Nos dois casos ele não se
+    sempre fora do caminho (`zervis/navegador/janela.py`). Quem usa vê e resolve pelo player,
+    dentro do Zérvis, também num captcha, num login e no Assumir: a janela nunca vem por cima
+    (ver o adendo abaixo). Nos dois casos ele não se
     anuncia como automatizado (sem `--enable-automation`, com
     `--disable-blink-features=AutomationControlled`): é o navegador de quem usa, com a conta dela,
     e quem resolve um captcha é ela. O clique pelo player chega com o caminho do mouse e o tempo
     de apertar, não num salto. Sem tela (a VPS), continua sem janela. Fora do Hyprland, a janela
     abre como qualquer outra. O Zé continua nunca resolvendo captcha sozinho, e o ritmo e o limite
     por site do ADR 0145 continuam valendo.
+
+## Adendo (02/12/2026): o pedido autoriza a tarefa, e o navegador fica dentro do Zérvis
+
+O primeiro teste da janela de verdade mostrou dois atritos. Num captcha, a janela do navegador
+vinha por cima do Zérvis, quando quem usa queria resolver ali mesmo, no player. E, pedindo
+"tira uma nota fictícia, invente os dados até dar certo", o Zé pedia o "sim" a cada passo:
+para digitar o que inventou, para enviar o formulário, para cada correção. Nas palavras de quem
+usa: o Zé tem que seguir o comando e se virar até conseguir, e só parar quando não consegue ou
+quando algo exige quem usa.
+
+12. **O pedido autoriza a tarefa.** Quando o pedido manda fazer (um verbo de ação: tirar,
+    emitir, preencher, enviar, cadastrar, salvar, agendar, responder...), os passos da tarefa
+    rodam sem perguntar (`autorizado_pelo_pedido` em `zervis/cerebro/navegador.py`): digitar,
+    inclusive o que o Zé inventou quando o pedido manda inventar, o Enter, os avisos da página,
+    e o clique que é o objetivo (Emitir, Enviar, Salvar). Um roteiro inteiro também. O pedido
+    que só olha ("vê", "mostra", "procura") segue os pontos 4 e 5. Continua pedindo o "sim",
+    mesmo num pedido que manda fazer:
+    - o que não volta e não é o objetivo comum de uma tarefa (pagar, comprar, transferir, doar,
+      contratar, assinar, apagar, cancelar, sair, instalar), quando o pedido não tem a palavra;
+    - a senha, uma chave ou um cartão: nunca sem quem usa;
+    - o alvo que a última leitura não conhece (falhar fechado).
+    Vale também no turno "de fora" (ponto 6): o que uma página consegue fazer o Zé fazer sem o
+    "sim" é a tarefa que quem usa mandou fazer, e o grave continua pedindo. A persona diz o resto:
+    deu erro, ler de novo, corrigir e tentar outro caminho; parar e avisar só no login, no
+    captcha, numa decisão ou dado real que só quem usa tem, ou depois de três caminhos sem avanço.
+13. **A janela nunca vem por cima.** O captcha, o login e o Assumir acontecem no player. Medido
+    no Hyprland 0.56: com a janela na área escondida, a página continua desenhando (uns 50
+    quadros por segundo na tela ao vivo) e o clique do player chega como de uma pessoa
+    (`isTrusted`), sem o selo de automação. Um teste vigia que nada no Zé traga a área para a
+    frente.

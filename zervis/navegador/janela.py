@@ -3,8 +3,10 @@
 Sem janela (headless), o Chromium se apresenta como `HeadlessChrome` e com o selo de automação,
 e o reCAPTCHA recusa até a resposta certa de quem usa (01/12/2026). Com tela, o navegador do Zé
 abre como uma janela de verdade, com a classe `zervis-navegador`, e fica numa área de trabalho só
-dele no Hyprland (a especial `zervis`): fora do caminho, à mão quando precisa. Num captcha ou
-login, e quando quem usa toca em Assumir, a área aparece; ao devolver, sai da frente.
+dele no Hyprland (a especial `zervis`), sempre fora do caminho: quem usa vê e mexe nela pelo player,
+dentro do Zérvis, também num captcha, num login e no Assumir (01/12/2026: "abre por cima do
+sistema, ao invés de uma aba"). Escondida, a janela continua desenhando a página e aceitando o
+clique do player como de uma pessoa.
 
 Fora do Hyprland (outra área de trabalho, ou a VPS sem tela), nada aqui faz efeito: o navegador
 abre como janela comum (com tela) ou sem janela (sem tela). O Hyprland 0.56 tem os comandos em
@@ -68,19 +70,6 @@ def _janelas() -> list[dict[str, Any]]:
     return [c for c in clientes if isinstance(c, dict) and c.get("class") == CLASSE]
 
 
-def _area_visivel() -> bool:
-    _codigo, saida = _hyprctl("monitors", "-j")
-    try:
-        monitores = json.loads(saida or "[]")
-    except ValueError:
-        return False
-    return any(
-        str((m.get("specialWorkspace") or {}).get("name", "")) == f"special:{AREA}"
-        for m in monitores
-        if isinstance(m, dict)
-    )
-
-
 def guardar() -> int:
     """Tira da frente as janelas do navegador do Zé que ainda não estão na área dele."""
     movidas = 0
@@ -114,15 +103,3 @@ def guardar_em_breve() -> None:
             _arrumando.release()
 
     threading.Thread(target=procurar, name="navegador-janela", daemon=True).start()
-
-
-def mostrar() -> None:
-    """Captcha, login ou Assumir: a área do navegador aparece por cima de onde quem usa está."""
-    if _janelas() and not _area_visivel():
-        _despachar(f'hl.dsp.workspace.toggle_special("{AREA}")', "togglespecialworkspace", AREA)
-
-
-def esconder() -> None:
-    """Devolver: a área sai da frente (a janela continua lá)."""
-    if _area_visivel():
-        _despachar(f'hl.dsp.workspace.toggle_special("{AREA}")', "togglespecialworkspace", AREA)

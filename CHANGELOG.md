@@ -2,6 +2,13 @@
 
 ## Não lançado
 
+- **O Zé segue o seu comando no navegador:** quando você manda fazer algo ("tira a nota",
+  "cadastra", "preenche e envia", "invente os dados até dar certo"), ele faz a tarefa inteira
+  sozinho, corrige o que der erro e tenta de novo, sem pedir o seu sim a cada passo. Ele para e
+  avisa só no login, no captcha, quando precisa de algo que só você tem, ou quando não consegue.
+  Pagar, comprar, apagar ou cancelar continuam pedindo o sim, a menos que o pedido diga isso;
+  senha, nunca. O captcha e o Assumir acontecem no player, dentro do Zérvis: a janela do
+  navegador não aparece mais por cima (ADR 0143).
 - **Captcha que aceita a sua resposta:** no computador, o navegador do Zé passa a ser uma janela de
   verdade, numa área de trabalho só dele no Omarchy, e não se anuncia mais como automatizado. O
   reCAPTCHA recusava até a resposta certa, porque o navegador se apresentava como robô. Num

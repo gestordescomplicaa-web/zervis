@@ -11,9 +11,15 @@ Regras desta camada, por cima da aprovação falada de todo MCP externo:
   `autoaprovar`): clicar num link, aba ou botão comum, digitar sem enviar, preencher, escolher
   uma opção, rolar, enviar uma busca. Vale também no turno "de fora": o que uma página consegue
   fazer o Zé fazer sem o "sim" é o mesmo que ele faria navegando;
-- pergunta falada: o que tem efeito (o nome do botão ou do campo diz: enviar, comprar, pagar,
-  publicar, emitir, salvar, apagar...), o Enter fora de uma busca, um alvo que a última leitura
-  não conhece (falhar fechado), responder avisos da página, arrastar;
+- **o pedido autoriza a tarefa** (ADR 0143, ponto 12): quando quem usa manda fazer algo ("tira
+  a nota", "cadastra", "preenche e envia", "invente os dados até dar certo"), os passos da tarefa
+  rodam sem perguntar, inclusive digitar o que o Zé inventou, o Enter, os avisos da página e o
+  clique que é o objetivo (Emitir, Enviar, Salvar). Continua pedindo o "sim": pagar, comprar,
+  transferir, assinar, apagar, cancelar e sair quando o pedido não diz isso; a senha (nunca é
+  digitada); um alvo que a última leitura não conhece (falhar fechado);
+- pergunta falada, num pedido que só olha ("vê", "mostra", "procura"): o que tem efeito (o nome
+  do botão ou do campo diz: enviar, comprar, pagar, publicar, emitir, salvar, apagar...), o
+  Enter fora de uma busca, digitar o que não veio do pedido, responder avisos, arrastar;
 - recusado antes de perguntar: rodar código na página, enviar ou soltar arquivos.
 A decisão é pelo que o elemento é na página (o papel e o nome na última leitura, `lembrar_alvos`),
 não pela descrição que o modelo escreveu. O perfil é separado do Chromium do usuário.
@@ -120,6 +126,66 @@ _DIGITADO = [""]  # o papel do último campo em que o Zé digitou (decide o Ente
 # própria página sugeriu) pede o "sim" antes.
 _PEDIDOS: deque[set[str]] = deque(maxlen=3)
 _PALAVRA = re.compile(r"\w+")
+# O pedido que vale para a tarefa, sem acento (ponto 12), e quantas mensagens de continuação
+# vieram depois dele ("pronto, entrei", "continua"): elas herdam a tarefa, até MAXIMO_HERDA.
+_TAREFA: list[Any] = ["", 0]
+MAXIMO_HERDA = 2
+# Um pedido que manda fazer (não só olhar): os verbos de ação no imperativo e no infinitivo, sem
+# acento; o substantivo ("cadastro", "agenda pública", "comprovante") não conta.
+ACAO = re.compile(
+    r"\b(?:"
+    r"tir[ae]|tirar|emit[ae]|emitir|ger[ae]|gerar|fa[cz]a|faz|fazer|preench[ae]|preencher|"
+    r"envi[ae]|enviar|mand[ae]|mandar|cadastr[ae]|cadastrar|cri[ae]|criar|salv[ae]|salvar|"
+    r"registr[ae]|registrar|lanc[ae]|lancar|publiqu?e|publicar|post[ae]|postar|agend[ae]|"
+    r"agendar|marque|marcar|reserv[ae]|reservar|respond[ae]|responder|solicit[ae]|solicitar|"
+    r"finaliz[ae]|finalizar|conclu[ai]|concluir|confirm[ae]|confirmar|aprov[ae]|aprovar|"
+    r"atualiz[ae]|atualizar|alter[ae]|alterar|mud[ae]|mudar|troqu?e|trocar|ativ[ae]|ativar|"
+    r"desativ[ae]|desativar|configur[ae]|configurar|inscrev[ae]|inscrever|complet[ae]|"
+    r"completar|resolv[ae]|resolver|submet[ae]|submeter|invent[ae]|inventar|inventando|"
+    r"baix[ae]|baixar|compr[ae]|comprar|pag[ua]e?|pagar|transfir[ae]|transferir|assin[ae]|"
+    r"assinar|exclu[ai]|excluir|apagu?[ae]|apagar|delet[ae]|deletar|remov[ae]|remover|"
+    r"cancel[ae]|cancelar|instal[ae]|instalar"
+    r")\b"
+)
+# Um pedido que só olha: troca a tarefa por uma sem autorização.
+OLHAR = re.compile(
+    r"\b(?:v[eê]|veja|ver|mostr[ae]|mostrar|procur[ae]|procurar|pesquis[ae]|pesquisar|"
+    r"busc[ae]|buscar|consult[ae]|consultar|confir[ae]|conferir|olh[ae]|olhar|l[eê]|leia|ler|"
+    r"qual|quais|quanto|quantos|quantas|compar[ae]|comparar|abr[ae]|abrir)\b"
+)
+# O que não volta e não é o objetivo comum de uma tarefa: só com a palavra no pedido. Cada par:
+# o que o botão diz, e o que o pedido precisa dizer. Vale para o clique (o botão), não para o
+# campo: preencher "Forma de pagamento" numa nota não é pagar.
+_PEDIDO_APAGAR = (
+    r"\bexclu(?:a|i|ir|sao)\b|\bapagu?(?:e|a|ar)\b|\bdelet(?:a|e|ar)\b|\bremov(?:a|e|er)\b"
+)
+GRAVES = [
+    (
+        re.compile(r"(?i)\bpag(?:ar|ue|amento)|\bpix\b|boleto|\bpay\b|checkout"),
+        re.compile(r"\bpag(?:a|ue|ar|amento|amentos)\b|\bpix\b|boleto"),
+    ),
+    (
+        re.compile(r"(?i)\bcompr(?:ar|e|a)\b|\bbuy\b|purchase|\border\b"),
+        re.compile(r"\bcompr(?:a|e|ar|ando)\b"),
+    ),
+    (re.compile(r"(?i)transfer"), re.compile(r"\btransf(?:ira|ere|erir|erencia)\b")),
+    (re.compile(r"(?i)\bdoar|donate"), re.compile(r"\bdo(?:a|e|ar)\b|\bdoacao\b")),
+    (
+        re.compile(r"(?i)\bcontrat(?:ar|e|a)\b|subscribe"),
+        re.compile(r"\bcontrat(?:a|e|ar)\b|\bassin(?:a|e|ar)\b"),
+    ),
+    (re.compile(r"(?i)\bassin(?:ar|e)\b|\bsign\b"), re.compile(r"\bassin\w*")),
+    (re.compile(r"(?i)exclu|apag|delet|remov|\bdelete\b|\bremove\b"), re.compile(_PEDIDO_APAGAR)),
+    (re.compile(r"(?i)cancel"), re.compile(r"\bcancel\w*")),
+    (
+        re.compile(r"(?i)\bsair\b|desconect|logout|log out"),
+        re.compile(r"\bsai(?:a|r)?\b|\bdesconect\w*"),
+    ),
+    (re.compile(r"(?i)instal"), re.compile(r"\binstal\w*")),
+]
+SENHA = re.compile(
+    r"(?i)senha|password|passcode|c[oó]digo de (?:verifica|seguran)|\bpin\b|\btoken\b"
+)
 
 
 def _palavras(texto: str) -> set[str]:
@@ -128,9 +194,37 @@ def _palavras(texto: str) -> set[str]:
 
 
 def lembrar_pedido(texto: str) -> None:
-    """Um pedido novo de quem usa: as palavras dele podem ir para os campos sem pergunta."""
+    """Um pedido novo de quem usa: as palavras dele podem ir para os campos sem pergunta, e um
+    pedido que manda fazer autoriza a tarefa (ponto 12)."""
     if texto.strip():
         _PEDIDOS.append(_palavras(texto))
+        sem_acento = unicodedata.normalize("NFKD", texto.casefold())
+        limpo = "".join(c for c in sem_acento if not unicodedata.combining(c))
+        if ACAO.search(limpo) or OLHAR.search(limpo):
+            _TAREFA[:] = [limpo, 0]  # uma tarefa nova (que manda fazer, ou só olha)
+        elif _TAREFA[1] < MAXIMO_HERDA:
+            _TAREFA[1] += 1  # "pronto, entrei", "continua": segue a mesma tarefa
+        else:
+            _TAREFA[:] = ["", 0]
+
+
+def esquecer_pedidos() -> None:
+    """Sem pedido nenhum (os testes, e um Zé que acabou de subir)."""
+    _PEDIDOS.clear()
+    _TAREFA[:] = ["", 0]
+
+
+def pedido_manda_fazer() -> bool:
+    """O pedido da tarefa manda fazer algo (não só olhar): a tarefa está autorizada."""
+    return bool(ACAO.search(_TAREFA[0]))
+
+
+def grave_sem_pedido(nome_alvo: str) -> bool:
+    """O botão faz algo que não volta (pagar, apagar, cancelar...) e o pedido não disse isso."""
+    return any(
+        no_botao.search(nome_alvo) and not no_pedido.search(_TAREFA[0])
+        for no_botao, no_pedido in GRAVES
+    )
 
 
 def do_pedido(texto: Any) -> bool:
@@ -253,9 +347,16 @@ def roteiro_livre(entrada: dict[str, Any]) -> bool:
     valores = entrada.get("valores") or {}
     if roteiro is None or not isinstance(valores, dict):
         return False
-    return roteiro_sem_efeito(list(roteiro.get("passos") or [])) and all(
-        do_pedido(v) for v in valores.values()
-    )
+    passos = list(roteiro.get("passos") or [])
+    if pedido_manda_fazer():  # o pedido autoriza a tarefa, menos o que é grave sem ele dizer
+
+        def nome(passo: dict[str, Any]) -> str:
+            return str((passo.get("alvo") or {}).get("nome", ""))
+
+        cliques = " ".join(nome(p) for p in passos if p.get("acao") == "clicar")
+        digitados = [nome(p) for p in passos if p.get("acao") == "digitar"]
+        return not grave_sem_pedido(cliques) and not any(SENHA.search(n) for n in digitados)
+    return roteiro_sem_efeito(passos) and all(do_pedido(v) for v in valores.values())
 
 
 def descrever_roteiro(entrada: dict[str, Any]) -> str:
@@ -280,12 +381,46 @@ def descrever_roteiro(entrada: dict[str, Any]) -> str:
     return frase + "."
 
 
+def autorizado_pelo_pedido(nome: str, entrada: dict[str, Any]) -> bool:
+    """Ponto 12 do ADR 0143: num pedido que manda fazer, os passos da tarefa rodam sem perguntar,
+    menos o que é grave sem o pedido dizer, a senha e o alvo que a leitura não conhece."""
+    if not pedido_manda_fazer():
+        return False
+    ferramenta = nome.removeprefix(PREFIXO)
+    if ferramenta in ("browser_handle_dialog", "browser_drag", "browser_press_key"):
+        return True
+    alvos: list[tuple[Any, Any]]
+    if ferramenta == "browser_fill_form":
+        campos = [c for c in entrada.get("fields") or [] if isinstance(c, dict)]
+        alvos = [(c.get("target"), c.get("value")) for c in campos]
+    elif ferramenta in ("browser_click", "browser_type", "browser_select_option", "browser_hover"):
+        alvos = [(entrada.get("target"), entrada.get("text"))]
+    else:
+        return False
+    if not alvos:
+        return False
+    for ref, texto in alvos:
+        achado = _ALVOS.get(str(ref or ""))
+        if achado is None:
+            return False  # o alvo que a leitura não conhece: falhar fechado
+        _papel, nome_alvo = achado
+        clique = ferramenta == "browser_click"
+        if clique and grave_sem_pedido(f"{nome_alvo} {entrada.get('element', '')}"):
+            return False
+        if texto is not None and (SENHA.search(nome_alvo) or mascarar(str(texto)) != str(texto)):
+            return False  # senha, chave ou cartão: nunca sem quem usa
+    return True
+
+
 def autoaprovar(nome: str, entrada: dict[str, Any]) -> bool:
-    """Os passos sem efeito fora da tela rodam sem pergunta (`sem_efeito`); um roteiro inteiro,
-    quando nenhum passo dele tem efeito e os valores vieram do pedido (`roteiro_livre`)."""
+    """Os passos sem efeito fora da tela rodam sem pergunta (`sem_efeito`); num pedido que manda
+    fazer, os passos da tarefa também (`autorizado_pelo_pedido`); um roteiro inteiro, quando não
+    tem efeito e os valores vieram do pedido, ou o pedido manda fazer (`roteiro_livre`)."""
     if nome == ROTEIRO_USAR:
         return roteiro_livre(entrada)
-    return nome.startswith(PREFIXO) and sem_efeito(nome, entrada)
+    if not nome.startswith(PREFIXO):
+        return False
+    return sem_efeito(nome, entrada) or autorizado_pelo_pedido(nome, entrada)
 
 
 def descrever(nome: str, entrada: dict[str, Any]) -> str | None:

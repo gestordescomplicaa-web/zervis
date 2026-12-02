@@ -4,6 +4,8 @@ vê HeadlessChrome e o selo de automação, e o reCAPTCHA recusa a resposta cert
 import itertools
 import json
 import math
+import re
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -32,12 +34,11 @@ def test_sem_tela_continua_sem_janela(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class _Hyprland:
-    """O hyprctl de mentira: as janelas, a área visível e os comandos recebidos."""
+    """O hyprctl de mentira: as janelas e os comandos recebidos."""
 
     def __init__(self, lua: bool = True) -> None:
         self.lua = lua
         self.comandos: list[tuple[str, ...]] = []
-        self.area_visivel = False
         self.janelas = [
             {"class": "zervis-navegador", "address": "0xa", "workspace": {"name": "1"}},
             {
@@ -51,9 +52,6 @@ class _Hyprland:
     def __call__(self, *args: str) -> tuple[int, str]:
         if args[:1] == ("clients",):
             return 0, json.dumps(self.janelas)
-        if args[:1] == ("monitors",):
-            especial = {"name": "special:zervis" if self.area_visivel else ""}
-            return 0, json.dumps([{"name": "eDP-1", "specialWorkspace": especial}])
         self.comandos.append(args)
         if args[1].startswith("hl.") and not self.lua:
             return 0, "error: unknown dispatcher"  # o Hyprland de antes do Lua
@@ -81,24 +79,22 @@ def test_a_janela_vai_para_a_area_do_ze(monkeypatch: pytest.MonkeyPatch) -> None
     )
 
 
-def test_assumir_mostra_e_devolver_esconde(monkeypatch: pytest.MonkeyPatch) -> None:
-    falso = _Hyprland()
-    monkeypatch.setattr(janela, "_hyprctl", falso)
-    janela.esconder()  # já fora da frente: nada
-    assert falso.comandos == []
-    janela.mostrar()
-    assert falso.comandos == [("dispatch", 'hl.dsp.workspace.toggle_special("zervis")')]
-    falso.area_visivel = True
-    janela.mostrar()  # já na frente: não fecha sem querer
-    janela.esconder()
-    assert len(falso.comandos) == 2
+def test_captcha_e_assumir_ficam_no_player_sem_janela_por_cima() -> None:
+    """01/12/2026: a janela vinha por cima do Zérvis num captcha. Nada no Zé traz a janela para a
+    frente: quem usa resolve pelo player (a página continua desenhando escondida)."""
+    raiz = Path(__file__).resolve().parents[1] / "zervis"
+    chamadas = [
+        str(p.relative_to(raiz))
+        for p in raiz.rglob("*.py")
+        if re.search(r"togglespecialworkspace|toggle_special|janela\.mostrar", p.read_text())
+    ]
+    assert chamadas == []
 
 
 def test_fora_do_hyprland_nada_acontece(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("HYPRLAND_INSTANCE_SIGNATURE", raising=False)
     assert janela._hyprctl("clients", "-j") == (1, "")
     janela.guardar_em_breve()
-    janela.mostrar()
     assert janela.guardar() == 0
 
 
