@@ -11,6 +11,7 @@ from zervis.habilidades.skills import SkillErro
 from zervis.habilidades.skills import dos_agentes as skills_dos_agentes
 from zervis.memoria.curta import MemoriaErro
 from zervis.navegador import arquivos as navegador_arquivos
+from zervis.navegador import lote
 from zervis.oficina import arquivos
 from zervis.oficina.sessoes import SessaoErro
 from zervis.portal.acoes.abertura import AcoesAbertura
@@ -353,6 +354,7 @@ class Acoes:
             "camera/ao-vivo": self.ao_vivo_camera,
             "navegador/tela": self.tela_do_navegador,  # a tela ao vivo do navegador (ADR 0143)
             "navegador/arquivo": navegador_arquivos.fluxo,  # o que um site gerou, para baixar
+            "navegador/lote": lote.arquivos_do_lote,  # o que as linhas de um lote geraram, num zip
             "marketing/video": self.arquivo_video,
             "visual": visuais.PADRAO.fluxo,  # os visuais do chat (ADR 0138)
         }

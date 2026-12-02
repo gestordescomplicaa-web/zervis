@@ -16,8 +16,8 @@ import { compartilhado } from "./estado.js";
 /** @typedef {{ titulo: string, total: number, frases: string[] }} RoteiroRodando */
 /** @typedef {{ titulo: string, linha: number, total: number, feitas: number, itens: string, inicio: number, espera: boolean }} LoteRodando */
 /** @typedef {{ disponivel: boolean, falta: string, aberto: boolean, endereco: string, titulo: string, modo: string, parado: boolean, passo: Passo | null, passos: Passo[], gravacao?: Gravacao | null, gravado?: Gravado | null, propondo?: boolean, roteiro?: RoteiroRodando | null, lote?: LoteRodando | null }} EstadoNavegador */
-/** @typedef {{ n: number, valores: Record<string, string>, estado: string, detalhe: string }} LinhaLote */
-/** @typedef {{ id: string, estado: string, titulo: string, colunas: { chave: string, rotulo: string }[], botao: string, itens: string, total: number, feitas: number, erros: number, aviso: string, minutos: number, linhas: LinhaLote[] }} CartaoLote */
+/** @typedef {{ n: number, valores: Record<string, string>, estado: string, detalhe: string, arquivos?: number }} LinhaLote */
+/** @typedef {{ id: string, estado: string, titulo: string, colunas: { chave: string, rotulo: string }[], botao: string, itens: string, total: number, feitas: number, erros: number, aviso: string, minutos: number, linhas: LinhaLote[], arquivos?: number }} CartaoLote */
 /** @typedef {{ id: string, estado: string, nome: string, titulo: string, quando: string, valores: { chave: string, rotulo: string, exemplo: string }[], passos: string[], pronto: string }} Proposta */
 
 const TAMANHO = "ze-navegador-tamanho";
@@ -393,6 +393,15 @@ function linhasVisiveis(l) {
   return { lista, resto: l.total - inicio - lista.length };
 }
 
+/** "Baixar as notas", "Baixar os boletos": o que as linhas geraram, num zip só. O artigo vem do
+ * fim da palavra (as notas, as certidões, os clientes); sem o que cada linha é, "os arquivos".
+ * @param {CartaoLote} l */
+function baixarItens(l) {
+  const itens = (l.itens || "").trim();
+  if (!itens) return "Baixar os arquivos";
+  return `Baixar ${/(as|ões|ães)$/i.test(itens) ? "as" : "os"} ${itens}`;
+}
+
 /** A lista no chat (ADR 0145): proposta, rodando, esperando, parada ou concluída. @param {CartaoLote | undefined} l */
 export function cartaoLote(l) {
   if (!l?.id) return "";
@@ -421,7 +430,8 @@ export function cartaoLote(l) {
     ? botao("hand", "Assumir", "nav-assumir", "principal") + botao("square", "Parar", "nav-parar", "parar")
     : l.estado === "parado"
     ? botao("play", "Continuar", "lote-rodar", "principal", dados) + todas
-    : (l.erros ? botao("repeat", l.erros === 1 ? "Refazer a com erro" : `Refazer as ${l.erros} com erro`, "lote-refazer", "principal", dados) : "") + todas;
+    : (l.arquivos ? botao("download", baixarItens(l), "lote-baixar", "principal", dados) : "")
+      + (l.erros ? botao("repeat", l.erros === 1 ? "Refazer a com erro" : `Refazer as ${l.erros} com erro`, "lote-refazer", l.arquivos ? "" : "principal", dados) : "") + todas;
   const resumo = l.estado === "concluido" ? `<div class="resumo-lote"><span>Feitas <strong>${l.feitas}</strong></span><span>Com erro <strong>${l.erros}</strong></span></div>` : "";
   return `<div class="cartao-lote" data-lote="${esc(l.id)}"><div class="topo-rot">${icone("route")}<strong>${titulo}</strong><small>${conta}</small></div>
     <div class="barra-lote"><span style="width:${pct}%"></span></div><ul class="linhas-lote">${itens}</ul>${aviso}${resumo}<div class="acoes-rot">${acoes}</div></div>`;
@@ -454,6 +464,15 @@ Object.assign(ACOES, {
   "lote-rodar": (b) => pedirLote("navegador/lote/rodar", { id: b.dataset.id || "" }),
   /** @param {HTMLButtonElement} b */
   "lote-cancelar": (b) => pedirLote("navegador/lote/cancelar", { id: b.dataset.id || "" }),
+  /** O zip do que as linhas geraram: um link de download, com o cookie da sessão. @param {HTMLButtonElement} b */
+  "lote-baixar": (b) => {
+    const link = document.createElement("a");
+    link.href = `/fluxo/navegador/lote?id=${encodeURIComponent(b.dataset.id || "")}`;
+    link.download = "lote.zip";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  },
   /** @param {HTMLButtonElement} b */
   "lote-refazer": (b) => {
     const l = lotes.get(b.dataset.id || "");

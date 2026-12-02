@@ -89,25 +89,45 @@ def preparar_envio(
 
 def recolher(texto: str, saida: Path | None = None, pasta: Path | None = None) -> list[str]:
     """Os arquivos que a resposta do navegador diz que baixou, já na pasta dos baixados: os nomes
-    guardados, para a resposta do Zé levar ao chat."""
-    saida, pasta = saida or SAIDA, pasta or BAIXADOS
+    guardados, para a resposta do Zé levar ao chat. O que um roteiro já levou (`guardar_do_roteiro`)
+    não está mais lá e fica de fora."""
+    saida = saida or SAIDA
     guardados = []
     for achado in BAIXOU.finditer(texto):
-        arquivo = saida / Path(achado[2]).name
-        if not arquivo.is_file() or arquivo.parent.resolve() != saida.resolve():
-            continue
-        if arquivo.stat().st_size > MAX_BYTES:
-            log.warning("navegador: %s maior que %d bytes, fica de fora", arquivo.name, MAX_BYTES)
-            arquivo.unlink(missing_ok=True)
-            continue
-        pasta.mkdir(parents=True, exist_ok=True, mode=0o700)
-        _limpar(pasta, DIAS_GUARDADOS * 86400)
-        guardado = f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}-{_limpo(achado[1])}"
-        destino = pasta / guardado
-        shutil.move(arquivo, destino)
-        destino.chmod(0o600)
-        guardados.append(guardado)
+        if guardado := _mover(saida / Path(achado[2]).name, achado[1], saida, pasta):
+            guardados.append(guardado)
     return guardados
+
+
+def guardar_do_roteiro(
+    caminho: str, saida: Path | None = None, pasta: Path | None = None
+) -> str | None:
+    """O que o site baixou durante um roteiro (o executor diz o arquivo que o MCP salvou): o nome
+    guardado, ou None se o caminho não é da pasta do navegador ou o arquivo não está lá."""
+    saida = saida or SAIDA
+    arquivo = Path(caminho or "")
+    if not caminho or not arquivo.is_absolute():
+        return None
+    return _mover(arquivo, arquivo.name, saida, pasta)
+
+
+def _mover(arquivo: Path, nome: str, saida: Path, pasta: Path | None) -> str | None:
+    """Da pasta do navegador para a dos baixados, com um nome único; só o que está mesmo na pasta
+    do navegador (nada de fora dela) e até MAX_BYTES."""
+    pasta = pasta or BAIXADOS
+    if not arquivo.is_file() or arquivo.parent.resolve() != saida.resolve():
+        return None
+    if arquivo.stat().st_size > MAX_BYTES:
+        log.warning("navegador: %s maior que %d bytes, fica de fora", arquivo.name, MAX_BYTES)
+        arquivo.unlink(missing_ok=True)
+        return None
+    pasta.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _limpar(pasta, DIAS_GUARDADOS * 86400)
+    guardado = f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}-{_limpo(nome)}"
+    destino = pasta / guardado
+    shutil.move(arquivo, destino)
+    destino.chmod(0o600)
+    return guardado
 
 
 def guardar(nome: str, dados: bytes, pasta: Path | None = None) -> str:

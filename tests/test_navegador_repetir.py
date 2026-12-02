@@ -439,3 +439,93 @@ def test_o_executor_de_verdade(
     # Um captcha na tela: para antes do passo, sem tentar.
     captcha = executor.repetir(roteiro([calcular], CAPTCHA), {}, c, ritmo=ritmo)
     assert (captcha.motivo, captcha.n) == ("captcha", 2), captcha
+
+
+# O Playwright MCP de mentira: ligado ao mesmo Chromium como o MCP (sem `noDefaults`, dono dos
+# downloads), salva o que o site baixa na pasta dele com o nome que o MCP daria; "clicar" baixa
+# de novo pela página dele, depois que o roteiro acabou.
+MCP_FALSO = """
+const { createRequire } = require("node:module");
+const path = require("node:path");
+const readline = require("node:readline");
+const [pw, cdp, saida] = process.argv.slice(2);
+const { chromium } = createRequire(pw + "/package.json")("playwright-core");
+const SUJO = /[\\x00-\\x2C\\x2E-\\x2F\\x3A-\\x40\\x5B-\\x60\\x7B-\\x7F]+/g;
+const nome = (s) => {
+  const l = (x) => x.replace(SUJO, "-"), p = s.lastIndexOf(".");
+  return p === -1 ? l(s) : l(s.slice(0, p)) + "." + l(s.slice(p + 1));
+};
+(async () => {
+  const navegador = await chromium.connectOverCDP(cdp);
+  const contexto = navegador.contexts()[0];
+  const ouvir = (p) => p.on("download", async (d) => {
+    await d.saveAs(path.join(saida, nome(d.suggestedFilename())))
+      .then(() => console.log("salvou " + d.suggestedFilename()))
+      .catch((e) => console.log("falhou " + e.message.split("\\n")[0]));
+  });
+  contexto.pages().forEach(ouvir); contexto.on("page", ouvir);
+  console.log("pronto");
+  readline.createInterface({ input: process.stdin }).on("line", async () => {
+    await contexto.pages().at(-1).getByRole("link", { name: "Baixar XML" }).click();
+  });
+})();
+"""
+BAIXAR = (
+    "<!doctype html><title>Nota emitida</title><body>"
+    '<a download="nota 1231.pdf" href="data:application/pdf;base64,JVBERi0xLjQKJSVFT0YK">'
+    "Baixar PDF</a> "
+    '<a download="nota-1231.xml" href="data:text/xml;base64,PG5mZS8+">Baixar XML</a></body>'
+)
+
+
+@pytest.mark.skipif(CHROMIUM is None, reason="sem Chromium na máquina")
+def test_o_roteiro_leva_o_que_baixou_sem_tirar_os_downloads_do_mcp(
+    chromium: None, playwright_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """02/12/2026: ligado como dono, o Playwright do executor trocava a pasta de downloads do
+    navegador pela dele, e o MCP não salvava mais nada até o Zé reiniciar. Com `noDefaults`, o
+    MCP salva, o executor leva o arquivo para o chat e, depois do roteiro, o MCP segue salvando."""
+    from zervis.navegador import arquivos
+
+    saida, baixados = tmp_path / "saida", tmp_path / "baixados"
+    saida.mkdir()
+    for modulo in (instalacao, arquivos):
+        monkeypatch.setattr(modulo, "SAIDA", saida)
+    monkeypatch.setattr(arquivos, "BAIXADOS", baixados)
+    monkeypatch.setattr(instalacao, "PASTA", playwright_core)
+    monkeypatch.setattr(executor, "TEMPO_PASSO_MS", 4_000)
+    monkeypatch.setattr(executor, "RITMO_S", (0.0, 0.05))
+    script = tmp_path / "mcp-falso.cjs"
+    script.write_text(MCP_FALSO)
+    mcp = subprocess.Popen(  # noqa: S603 (o node da máquina e um script do teste)
+        [str(shutil.which("node")), str(script), str(playwright_core / "node_modules" /
+         "playwright-core"), f"http://127.0.0.1:{tela.porta()}", str(saida)],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+    )  # fmt: skip
+    try:
+        assert mcp.stdout is not None and mcp.stdin is not None
+        assert mcp.stdout.readline().strip() == "pronto"
+        r = executor.repetir(
+            {
+                "titulo": "Baixar a nota",
+                "passos": [
+                    {"acao": "abrir", "url": _pagina(BAIXAR)},
+                    {"acao": "clicar", "alvo": {"papel": "link", "nome": "Baixar PDF"}},
+                ],
+            },
+            {},
+            controle.Controle(),
+            ritmo=executor.Ritmo(tmp_path / "ritmo.json"),
+        )
+        assert r.ok, r
+        assert mcp.stdout.readline().strip() == "salvou nota 1231.pdf"
+        assert len(r.arquivos) == 1 and r.arquivos[0].endswith("-nota-1231.pdf"), r.arquivos
+        assert (baixados / r.arquivos[0]).read_bytes().startswith(b"%PDF")
+        # O roteiro acabou: o MCP continua dono dos downloads.
+        mcp.stdin.write("clicar\n")
+        mcp.stdin.flush()
+        assert mcp.stdout.readline().strip() == "salvou nota-1231.xml"
+        assert (saida / "nota-1231.xml").read_bytes() == b"<nfe/>"
+    finally:
+        mcp.kill()
+        mcp.wait(timeout=10)

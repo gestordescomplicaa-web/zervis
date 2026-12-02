@@ -139,7 +139,16 @@ página foge do gravado, conferir o fim).
    - **Só o pedido de quem usa conta.** A política lê o pedido como quem usa escreveu, sem a
      memória, os avisos e o foco que o núcleo junta antes do cérebro: um "envie" na memória não
      autoriza nada.
-   - Ainda fora: o arquivo que cada linha de um lote gera (o lote roda sem o Playwright MCP).
+   - **O que um roteiro baixa** (02/12/2026). Quem salva continua sendo o Playwright MCP, dono do
+     navegador. O executor se liga ao Chromium com `noDefaults`: sem isso, o Playwright dele trocava
+     a pasta de downloads do navegador pela sua, e desde o primeiro roteiro o MCP não salvava mais
+     nada até o Zé reiniciar (medido com um Chromium de teste; um teste de verdade vigia). O
+     executor sabe do download pelo CDP da página (`Page.downloadWillBegin` e
+     `Page.downloadProgress`), espera o MCP pôr o arquivo na pasta dele e o diz ao Zé, que o leva
+     para os baixados: num roteiro avulso, à resposta ("Do site"); num lote, à linha que o gerou.
+     Antes do fim de cada linha, espera os downloads em andamento, para o arquivo não cair na
+     linha seguinte. O lote concluído com arquivos ganha "Baixar as notas" (o que cada linha é, no
+     plural): um zip só, com o número da linha na frente de cada nome.
 
 ## Consequências
 

@@ -14,7 +14,17 @@
 // Motivos de parar: "nao_achou" (o site mudou: o modelo resolve), "captcha", "bloqueio" (acesso
 // negado, excesso de pedidos), "login" (o site pede para entrar), "parado" (quem usa parou) e
 // "erro". O executor nunca tenta passar por captcha nem por login.
+//
+// Downloads (ADR 0145, ponto 9): quem salva o que o site baixa é o Playwright MCP, dono do
+// navegador, na pasta dele (`saida`). Ligado com `noDefaults`, o executor não toma os downloads
+// para si: sem isso, o Playwright do executor trocava a pasta de downloads do navegador pela dele
+// e, desde o primeiro roteiro, o MCP não conseguia mais salvar nada (medido em 02/12/2026). O
+// executor só fica sabendo pelo CDP da página (`Page.downloadWillBegin` e `downloadProgress`),
+// espera o MCP pôr o arquivo na pasta e diz {"tipo": "baixou", "arquivo"}; antes do "fim", espera
+// os downloads em andamento terminarem.
 import { createRequire } from "node:module";
+import fs from "node:fs";
+import path from "node:path";
 import readline from "node:readline";
 
 const CAPTCHA = 'iframe[src*="hcaptcha"], iframe[src*="recaptcha"], iframe[src*="challenges.cloudflare.com"], iframe[title*="captcha" i]';
@@ -29,6 +39,26 @@ linhas.on("line", (linha) => { if (esperando) { const r = esperando; esperando =
 linhas.on("close", () => { if (esperando) esperando("parar"); fila.push("parar"); });
 const ler = () => fila.length ? Promise.resolve(fila.shift()) : new Promise((r) => { esperando = r; });
 const dizer = (dado) => process.stdout.write(JSON.stringify(dado) + "\n");
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** O nome que o Playwright MCP dá ao arquivo baixado (o `sanitizeForFilePath` dele). */
+function nomeNaSaida(sugerido) {
+  const limpar = (s) => s.replace(/[\x00-\x2C\x2E-\x2F\x3A-\x40\x5B-\x60\x7B-\x7F]+/g, "-");
+  const ponto = sugerido.lastIndexOf(".");
+  return ponto === -1 ? limpar(sugerido) : limpar(sugerido.slice(0, ponto)) + "." + limpar(sugerido.slice(ponto + 1));
+}
+
+/** Espera o MCP pôr o arquivo na pasta dele, com o tamanho parado (a cópia acabou). */
+async function naSaida(arquivo, ate) {
+  let antes = -1;
+  while (Date.now() < ate) {
+    const tamanho = fs.statSync(arquivo, { throwIfNoEntry: false })?.size ?? -1;
+    if (tamanho >= 0 && tamanho === antes) return true;
+    antes = tamanho;
+    await esperar(300);
+  }
+  return false;
+}
 
 /** O elemento do passo: o papel e o nome exatos; sem achar, o nome contido. */
 async function achar(pagina, alvo, tempo) {
@@ -57,13 +87,34 @@ async function principal() {
   const roteiro = JSON.parse(await ler());
   const require = createRequire(roteiro.playwright + "/package.json");
   const { chromium } = require("playwright-core");
-  const navegador = await chromium.connectOverCDP(roteiro.cdp);
+  const navegador = await chromium.connectOverCDP(roteiro.cdp, { noDefaults: true });
   const contexto = navegador.contexts()[0];
   let pagina = contexto.pages().find((p) => p.url() === roteiro.url) || contexto.pages().at(-1) || await contexto.newPage();
   await pagina.bringToFront();
   const tempo = Number(roteiro.tempo_ms) || 15000;
   let resposta = null; // o status da última navegação (403, 429: bloqueio)
-  contexto.on("page", (nova) => { pagina = nova; });
+  // Os downloads em andamento (guid -> nome na pasta do MCP) e os que já foram ditos.
+  const baixando = new Map();
+  const vigiar = async (aba) => {
+    if (!roteiro.saida) return;
+    const sessao = await contexto.newCDPSession(aba).catch(() => null);
+    if (!sessao) return;
+    sessao.on("Page.downloadWillBegin", (e) => baixando.set(e.guid, nomeNaSaida(String(e.suggestedFilename || "arquivo"))));
+    sessao.on("Page.downloadProgress", async (e) => {
+      if (e.state === "canceled") baixando.delete(e.guid);
+      if (e.state !== "completed" || !baixando.has(e.guid)) return;
+      const arquivo = path.join(roteiro.saida, baixando.get(e.guid));
+      if (await naSaida(arquivo, Date.now() + tempo)) dizer({ tipo: "baixou", arquivo });
+      baixando.delete(e.guid);
+    });
+    await sessao.send("Page.enable").catch(() => {});
+  };
+  const terminarDownloads = async () => {
+    const ate = Date.now() + tempo * 2;
+    while (baixando.size && Date.now() < ate) await esperar(300);
+  };
+  await Promise.all(contexto.pages().map(vigiar));
+  contexto.on("page", (nova) => { pagina = nova; vigiar(nova); });
   dizer({ tipo: "pronto" });
   for (const [i, passo] of roteiro.passos.entries()) {
     const n = i + 1;
@@ -123,6 +174,7 @@ async function principal() {
       return;
     }
   }
+  await terminarDownloads(); // o arquivo do último passo é desta vez, não da próxima linha
   const motivo = await bloqueado(pagina);
   if (motivo) { dizer({ tipo: "parou", n: roteiro.passos.length, motivo, detalhe: pagina.url() }); return; }
   // Um aviso de erro na página no fim (o site recusou o dado): o lote marca a linha.

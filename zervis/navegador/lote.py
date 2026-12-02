@@ -25,14 +25,15 @@ import re
 import secrets
 import threading
 import time
-from collections.abc import Callable
+import zipfile
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 from zervis import lugares
 from zervis.cerebro import navegador as politica
+from zervis.navegador import arquivos, executor
 from zervis.navegador import controle as controle_mod
-from zervis.navegador import executor
 from zervis.navegador.gravacao import endereco_curto
 
 log = logging.getLogger(__name__)
@@ -181,6 +182,7 @@ def cartao(id_: str) -> dict[str, Any] | None:
     feitas = sum(1 for linha in linhas if linha["estado"] == "feita")
     erros = sum(1 for linha in linhas if linha["estado"] == "erro")
     return {
+        "arquivos": sum(len(linha.get("arquivos") or []) for linha in linhas),
         "id": lote["id"],
         "estado": lote["estado"],
         "titulo": lote["titulo"],
@@ -198,10 +200,30 @@ def cartao(id_: str) -> dict[str, Any] | None:
                 "valores": linha["valores"],
                 "estado": linha["estado"],
                 "detalhe": linha["detalhe"],
+                "arquivos": len(linha.get("arquivos") or []),
             }
             for linha in linhas
         ],
     }
+
+
+def arquivos_do_lote(consulta: dict[str, str]) -> tuple[str, Iterator[bytes], str]:
+    """O que as linhas geraram, num zip para baixar de uma vez ("Baixar as notas", pelo painel em
+    /fluxo/navegador/lote?id=...): cada arquivo com o número da linha na frente do nome."""
+    lote = ler(str(consulta.get("id", "")))
+    memoria, postos = io.BytesIO(), 0
+    with zipfile.ZipFile(memoria, "w", zipfile.ZIP_DEFLATED) as zip_:
+        for linha in lote["linhas"]:
+            for guardado in linha.get("arquivos") or []:
+                alvo = arquivos.caminho(str(guardado))
+                if alvo is not None:
+                    nome = arquivos.info(str(guardado))["nome"]
+                    zip_.write(alvo, f"linha-{int(linha['n']):03d}-{nome}")
+                    postos += 1
+    if not postos:
+        raise LoteErro("Este lote não gerou arquivos.")
+    dados = memoria.getvalue()
+    return "application/zip", iter([dados]), "default-src 'none'; sandbox"
 
 
 def _mudar(id_: str, mudar: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
@@ -319,6 +341,10 @@ class Rodada:
                     roteiro, linha["valores"], self.controle, int(linha.get("retomar") or 1),
                     ritmo=self.ritmo,
                 )  # fmt: skip
+                if resultado.arquivos:  # o que esta linha gerou (a nota, o XML), junto dela
+                    guardados = [*(linha.get("arquivos") or []), *resultado.arquivos]
+                    self._marcar(id_, indice, arquivos=guardados)
+                    linha = ler(id_)["linhas"][indice]
                 if resultado.ok:
                     if RECUSA.search(resultado.alerta):
                         self._marcar(id_, indice, estado="erro", detalhe=resultado.alerta[:120])

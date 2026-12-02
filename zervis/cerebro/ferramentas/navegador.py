@@ -229,6 +229,7 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
             )
         except executor.ExecutorErro as erro:
             return _erro(erro)
+        navegador_ze.CONTROLE.baixados.extend(resultado.arquivos)  # vai ao chat, "Do site"
         return _texto(executor.para_o_modelo(resultado, roteiro))
 
     @tool(

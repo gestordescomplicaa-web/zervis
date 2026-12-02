@@ -23,13 +23,13 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from zervis import lugares
+from zervis.navegador import arquivos, instalacao, tela
 from zervis.navegador import controle as controle_mod
-from zervis.navegador import instalacao, tela
 from zervis.navegador.gravacao import endereco_curto, frase
 
 log = logging.getLogger(__name__)
@@ -65,6 +65,9 @@ class Resultado:
     # Um aviso na página depois do último passo (o site recusou o dado): só para o lote e o
     # cartão, nunca para o modelo.
     alerta: str = ""
+    # O que o site baixou durante os passos, já na pasta dos baixados (vai ao chat, ou à linha
+    # do lote): os nomes guardados (`arquivos.guardar_do_roteiro`).
+    arquivos: list[str] = field(default_factory=list)
 
 
 def preencher(passos: list[dict[str, Any]], valores: dict[str, Any]) -> list[dict[str, Any]]:
@@ -186,6 +189,7 @@ def repetir(
     resultado = Resultado(False, total, motivo="erro", detalhe="o executor não respondeu")
     inicio = time.monotonic()
     deslocamento = a_partir_de - 1
+    baixados: list[str] = []
     try:
         entrada = {
             "cdp": f"http://127.0.0.1:{porta}",
@@ -193,6 +197,7 @@ def repetir(
             "url": str(aba.get("url", "")),
             "passos": passos,
             "tempo_ms": TEMPO_PASSO_MS,
+            "saida": str(instalacao.SAIDA),  # onde o Playwright MCP põe o que o site baixa
         }
         processo.stdin.write(json.dumps(entrada, ensure_ascii=False) + "\n")
         processo.stdin.flush()
@@ -215,6 +220,9 @@ def repetir(
                 processo.stdin.flush()
             elif tipo == "ok":
                 resultado.feitos = n
+            elif tipo == "baixou":
+                if guardado := arquivos.guardar_do_roteiro(str(msg.get("arquivo") or "")):
+                    baixados.append(guardado)
             elif tipo == "parou":
                 motivo = str(msg.get("motivo") or "erro")
                 detalhe = str(msg.get("detalhe") or "")[:200]
@@ -245,6 +253,7 @@ def repetir(
         if processo.poll() is None:
             processo.kill()
         processo.wait(timeout=5)
+    resultado.arquivos = baixados
     return resultado
 
 
