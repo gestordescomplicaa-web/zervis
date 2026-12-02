@@ -151,4 +151,6 @@ Os ADRs ficam como foram escritos, com a data. Os mais antigos chamam o Zé de J
 | [0141](0141-automacoes-mandam-no-que-roda-sozinho.md) | As Automações mandam no que roda sozinho, e cada uma se edita | Aceito |
 | [0142](0142-dispensar-no-sino-e-links-fora.md) | Dispensar no sino, e o link para fora abre no navegador de quem usa | Aceito |
 | [0143](0143-navegador-do-ze-ao-lado-da-conversa.md) | O navegador do Zé ao lado da conversa | Aceito |
+| [0144](0144-orquestracao-por-tarefas.md) | A orquestração por tarefas: o Zé coordena, não só dispara | Aceito |
 | [0145](0145-roteiros-do-navegador.md) | Roteiros do navegador: aprender fazendo e repetir com outros valores | Aceito |
+| [0146](0146-ciclo-agentic.md) | O ciclo agentic: delegar, conferir, corrigir e aprender | Aceito |

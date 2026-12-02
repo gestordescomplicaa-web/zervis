@@ -26,9 +26,19 @@ Fora do congelamento, a pedido de quem usa (01/12/2026): o **navegador do Zé** 
 conversa, como o Manus ([plano](plano-navegador.md), ADR 0143): ele lê, tira print e executa, quem
 usa assiste e pode assumir; depois, aprender as tarefas que repete para gastar menos tokens, e a
 porta para automações no estilo RPA. Etapa 1 feita e provada por quem usa (01/12/2026): a base,
-o player no Início e o cursor do Zé. Etapa 2 em andamento (ADR 0145): gravar, propor e repetir
-sem o modelo (com ritmo de gente, limite por site e parada em captcha) feitos; faltam a correção
-proposta, a lista (uma NF-e por linha) e guardar uma tarefa feita pelo Zé.
+o player no Início e o cursor do Zé. Etapa 2 quase feita (ADR 0145): gravar, propor, repetir
+sem o modelo (com ritmo de gente, limite por site e parada em captcha), a lista e guardar uma
+tarefa feita pelo Zé feitos; faltam o cartão "Corrigir roteiro" e baixar o que cada linha gera
+(PDF, XML e a planilha em Excel). As etapas 3 (as sessões veem o front) e 4 (RPA na agenda e o
+cofre de logins) vêm depois.
+
+A pedido de quem usa (01/12/2026, estendido em 02/12/2026): a **orquestração por tarefas**
+([plano](plano-orquestracao.md), ADR 0144 e 0146). O Zé passa a coordenar as sessões, e não só
+disparar: delega, encerra a vez e é acordado com o resultado; o "pronto" é a evidência que o motor
+confere (testes, CI), e o que falhou volta para a sessão corrigir; especialistas são papéis com
+playbook próprio, e o erro vira regra do papel. Nove etapas em quatro prioridades, com as travas
+contra laço e os orçamentos antes de qualquer autonomia. A etapa 1 fecha o "tarefa retomada
+depois de reiniciar, sem repetir efeitos" do MVP.
 
 ## Onde estamos (passagem de 16/10/2026)
 
