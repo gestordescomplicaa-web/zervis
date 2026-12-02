@@ -175,6 +175,14 @@ class ServicoMemoria:
         if lote_id := navegador_ze.CONTROLE.lote_do_pedido:
             gasto = {**(gasto or {}), "lote": lote_id}  # o cartão do lote (ADR 0145)
             navegador_ze.CONTROLE.lote_do_pedido = ""
+        if correcao := navegador_ze.CONTROLE.correcao_do_pedido():
+            # O roteiro parou num passo e o modelo terminou a tarefa: o caminho dele vira a
+            # correção, no cartão "Corrigir roteiro" junto da resposta (ADR 0145, ponto 6c).
+            try:
+                if proposta := roteiros.propor_correcao(self.n.skills, **correcao):
+                    gasto = {**(gasto or {}), "roteiro": proposta}
+            except (OSError, ValueError) as erro:
+                log.warning("roteiro: correção não proposta: %s", erro)
         if roteiro := navegador_ze.CONTROLE.roteiro_do_pedido:
             # O gasto do pedido que repetiu um roteiro: Skills mostra a média por uso (ADR 0145).
             navegador_ze.CONTROLE.roteiro_do_pedido = ""

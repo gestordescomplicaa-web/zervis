@@ -78,7 +78,7 @@ página foge do gravado, conferir o fim).
    - Pausar e Assumir seguram o próximo passo; Parar encerra.
    O modelo só tira os valores do pedido e confere o fim (o "pronto quando"). Um passo que não
    bate (o botão mudou de nome) devolve a vez ao modelo, que continua com as ferramentas do
-   navegador e conta o que mudou; a correção proposta no cartão "Corrigir roteiro" vem depois.
+   navegador e conta o que mudou; a correção vai ao cartão "Corrigir roteiro" (ponto 6c).
    **Aprovação:** a regra do ponto 4 do ADR 0143 vale para o roteiro inteiro. Roda sem perguntar
    quando nenhum passo tem efeito (nenhum elemento com nome de enviar, emitir, pagar e afins; o
    Enter só depois de uma busca) e cada valor veio do pedido; senão, pede o "sim" uma vez, com a
@@ -95,6 +95,17 @@ página foge do gravado, conferir o fim).
    roteiro"; pela voz, `navegador_guardar_roteiro`. Os passos vão à mesma proposta da gravação
    (ponto 3) e ao mesmo cartão. Com cinco passos ou mais, o Zé oferece guardar uma vez, no fim da
    resposta.
+6c. **Corrigir o roteiro** (imagem aprovada em 01/12/2026; feito em 02/12/2026). Quando um passo
+   não bate, o Zé guarda de onde o modelo continuou (`controle.roteiro_parou`), e o caminho que
+   ele faz dali com as ferramentas do navegador entra no lugar dos passos que faltavam. No fim do
+   pedido, sem consulta ao modelo, a proposta sai junto da resposta, no cartão "Corrigir roteiro":
+   só os passos que mudaram ("Passo 2", o de antes riscado e o de agora), "Salvar correção" e
+   "Manter como está". Os valores desta vez voltam a ser `{chave}` (no texto digitado e no
+   endereço, só os de três letras ou mais), para o roteiro servir aos próximos. Salvar reescreve o
+   `roteiro.json` e o SKILL.md, com a mesma validação e varredura de qualquer skill, e o SKILL.md
+   anterior fica no histórico das skills; a correção só vale sobre o roteiro que ela viu (se ele
+   mudou depois, salvar recusa). Não há correção quando um elemento do caminho não estava na
+   leitura, quando quem usa parou ou quando o modelo não fez nada no navegador.
 7. **Lista** (imagens aprovadas em 01/12/2026). Vale para qualquer roteiro e qualquer lista:
    nada é de um site. `roteiro_lote` lê uma planilha em CSV anexada (UTF-8 ou o Windows-1252 do
    Excel, com vírgula, ponto e vírgula ou tab) pelo mapa que o modelo monta lendo o cabeçalho, ou
