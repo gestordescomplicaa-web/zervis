@@ -113,6 +113,12 @@ página foge do gravado, conferir o fim).
    o relatório (as com erro primeiro) e "Refazer as com erro"; `roteiro_lote_refazer` troca um
    valor corrigido antes. O que vem da página fica no cartão e no registro, nunca na instrução ao
    modelo.
+   **A planilha do Excel** (`.xlsx`, 02/12/2026) também vale: o chat a aceita e o Zé lê a
+   primeira aba como CSV (`zervis/memoria/planilha.py`, só a biblioteca padrão, com teto de
+   tamanho em cada parte do zip): textos, números como o Excel os guarda (ponto decimal), datas
+   como DD/MM/AAAA pelo formato da célula e o último resultado de cada fórmula. O `.xls` antigo e
+   a planilha com senha ficam de fora. O CSV que o Excel em português salva (Windows-1252), que o
+   lote já lia, também passa a entrar pelo chat.
 8. **Login.** O passo de senha não se repete: se o site pedir login, o Zé para e pede para quem
    usa entrar (Assumir, entrar, Devolver); o login fica no perfil do Zé. Certificado digital A1
    pode entrar no perfil do Zé com a escolha automática para o endereço do site (política

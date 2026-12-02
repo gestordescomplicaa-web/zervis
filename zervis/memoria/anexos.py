@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from zervis import lugares
+from zervis.memoria import planilha
 
 MAX_BYTES = 20 * 1024 * 1024
 MAX_POR_PEDIDO = 5
@@ -41,7 +42,8 @@ TEXTOS = {
     ".csv": "text/csv",
     ".json": "application/json",
 }
-TIPOS = {**IMAGENS, ".pdf": "application/pdf", **TEXTOS}
+PLANILHA = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+TIPOS = {**IMAGENS, ".pdf": "application/pdf", **TEXTOS, ".xlsx": PLANILHA}
 # O começo de cada tipo binário: a extensão não basta.
 ASSINATURAS = {
     ".png": (b"\x89PNG\r\n\x1a\n",),
@@ -49,6 +51,7 @@ ASSINATURAS = {
     ".jpeg": (b"\xff\xd8\xff",),
     ".gif": (b"GIF87a", b"GIF89a"),
     ".pdf": (b"%PDF-",),
+    ".xlsx": (b"PK\x03\x04",),  # um zip, como todo arquivo do Office
 }
 GUARDADO = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}-[A-Za-z0-9._-]{1,80}$")
 MARCA = re.compile(r"\s*\[anexos: ([^\]]+)\]$")
@@ -87,7 +90,7 @@ class Anexos:
         limpo = _limpo(nome)
         ext = Path(limpo).suffix
         if ext not in TIPOS:
-            raise AnexoErro("Tipo não aceito. Envie imagem, PDF ou texto.")
+            raise AnexoErro("Tipo não aceito. Envie imagem, PDF, texto ou planilha.")
         if not dados:
             raise AnexoErro("Arquivo vazio.")
         if len(dados) > MAX_BYTES:
@@ -98,9 +101,14 @@ class Anexos:
             raise AnexoErro("O conteúdo não é do tipo do arquivo.")
         if ext in TEXTOS:
             try:
-                dados.decode("utf-8")
+                _decodificar(dados, ext)
             except UnicodeDecodeError:
                 raise AnexoErro("O texto não está em UTF-8.") from None
+        if ext == ".xlsx":
+            try:
+                planilha.linhas(dados)  # abre agora: um arquivo que não lê não fica guardado
+            except planilha.PlanilhaErro as erro:
+                raise AnexoErro(str(erro)) from None
         self.pasta.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._limpar_antigos()
         guardado = f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}-{limpo}"
@@ -140,7 +148,15 @@ class Anexos:
             return "imagem", _jpeg(dados, LADO_PARA_O_MODELO, 85) or dados
         if ext == ".pdf":
             return "texto", _texto_do_pdf(dados)
-        return "texto", _cortado(dados.decode("utf-8", errors="replace"))
+        if ext == ".xlsx":
+            try:
+                return "texto", _cortado(planilha.como_csv(dados))
+            except planilha.PlanilhaErro as erro:
+                raise AnexoErro(str(erro)) from None
+        try:
+            return "texto", _cortado(_decodificar(dados, ext))
+        except UnicodeDecodeError:
+            return "texto", _cortado(dados.decode("utf-8", errors="replace"))
 
     def _limpar_antigos(self) -> None:
         limite = time.time() - DIAS_GUARDADOS * 86400
@@ -180,6 +196,17 @@ def _texto_do_pdf(dados: bytes) -> str:
     if not texto:
         return "O PDF não tem texto selecionável (é uma imagem escaneada)."
     return _cortado(texto)
+
+
+def _decodificar(dados: bytes, ext: str) -> str:
+    """O texto de um anexo: UTF-8 (com ou sem BOM); um CSV também no Windows-1252, como o Excel em
+    português salva."""
+    try:
+        return dados.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        if ext != ".csv":
+            raise
+        return dados.decode("cp1252")
 
 
 def _cortado(texto: str) -> str:
