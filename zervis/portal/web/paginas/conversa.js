@@ -1,5 +1,5 @@
 import { $, api, esc, toast, valorCampo } from "../painel.js";
-import { anexosNaFala, botaoAnexar, caixaAnexos, devolverPendentes, ligarAnexos, subirAnexo, tirarPendentes } from "../modulos/anexos-chat.js";
+import { anexosNaFala, arquivosDoSite, botaoAnexar, caixaAnexos, devolverPendentes, ligarAnexos, subirAnexo, tirarPendentes } from "../modulos/anexos-chat.js";
 import { icone } from "../modulos/casca.js";
 import { visualNaFala } from "../modulos/visuais-chat.js";
 import { compartilhado, carregadas } from "../modulos/estado.js";
@@ -110,7 +110,7 @@ function montarFio() {
   const balao = (i) => i.tipo === "visual" ? `<div class="fala ze visual-fala">${ANEL}${visualNaFala(i.visual)}</div>`
     : i.tipo === "aviso"
     ? `<div class="fala aviso">${hora(i.quando, "Aviso · ")}<p>${esc(i.texto)}</p></div>`
-    : `<div class="fala ${i.tipo}${i.pendente ? " pendente" : ""}">${i.tipo === "ze" ? ANEL : ""}${anexosNaFala(i.anexos)}${i.texto ? `<p>${esc(i.texto)}</p>` : ""}${hora(i.quando, i.origem === "whatsapp" ? "WhatsApp · " : "")}${i.tipo === "ze" ? cartaoNavegador(i.navegador) + roteiroNaFala(i.roteiro) + loteNaFala(i.lote) : ""}${i.tipo === "ze" ? gastoDaResposta(i.gasto).replace("<details", `<details data-quando="${esc(i.quando)}"${abertos.has(i.quando) ? " open" : ""}`) : ""}</div>`;
+    : `<div class="fala ${i.tipo}${i.pendente ? " pendente" : ""}">${i.tipo === "ze" ? ANEL : ""}${anexosNaFala(i.anexos)}${i.texto ? `<p>${esc(i.texto)}</p>` : ""}${hora(i.quando, i.origem === "whatsapp" ? "WhatsApp · " : "")}${i.tipo === "ze" ? arquivosDoSite(i.arquivos) + cartaoNavegador(i.navegador) + roteiroNaFala(i.roteiro) + loteNaFala(i.lote) : ""}${i.tipo === "ze" ? gastoDaResposta(i.gasto).replace("<details", `<details data-quando="${esc(i.quando)}"${abertos.has(i.quando) ? " open" : ""}`) : ""}</div>`;
   const minhas = enviadas.map((m) => `<div class="fala voce${m.erro ? " erro" : m.entregue ? "" : " enviando"}">${anexosNaFala(m.anexos)}${m.texto ? `<p>${esc(m.texto)}</p>` : ""}${m.erro ? "<span>Não enviado</span>" : hora(m.quando)}</div>`);
   const vezes = new Map();
   const chave = (/** @type {string} */ k) => { vezes.set(k, (vezes.get(k) || 0) + 1); return `${k}#${vezes.get(k)}`; };

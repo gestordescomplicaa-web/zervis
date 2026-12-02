@@ -241,8 +241,15 @@ def test_o_painel_de_verdade_registra_a_transmissao(tmp_path: Path) -> None:
 
     acoes = Acoes(SimpleNamespace(camera=camera.Camera(tmp_path / "nada.json")), tmp_path, tmp_path)
     fluxos = acoes.fluxos()
-    # o vídeo da Marketing (ADR 0106), os visuais do chat (ADR 0138) e o navegador (ADR 0143)
-    assert set(fluxos) == {"camera/ao-vivo", "marketing/video", "visual", "navegador/tela"}
+    # o vídeo da Marketing (ADR 0106), os visuais do chat (ADR 0138), o navegador (ADR 0143) e
+    # o que um site gerou para quem usa (ADR 0145)
+    assert set(fluxos) == {
+        "camera/ao-vivo",
+        "marketing/video",
+        "visual",
+        "navegador/tela",
+        "navegador/arquivo",
+    }
     with pytest.raises(PedidoInvalido, match="Vídeo"):
         fluxos["marketing/video"]({"id": "../x"})
     with pytest.raises(PedidoInvalido, match="não configurada"):

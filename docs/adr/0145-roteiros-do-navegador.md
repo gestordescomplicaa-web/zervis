@@ -119,6 +119,28 @@ página foge do gravado, conferir o fim).
    `AutoSelectCertificateForUrls` do Chromium); A3 precisa do token no computador. Captcha e
    código de verificação ficam com quem usa.
 
+9. **Arquivos entre o chat e os sites** (`zervis/navegador/arquivos.py`, 02/12/2026). Vale para
+   qualquer site e qualquer arquivo:
+   - **Enviar.** Um anexo do chat vai a um site só quando o pedido manda ("anexa esse contrato no
+     cadastro", "sobe o meu RG no formulário"). O arquivo que quem usa manda para o Zé ler
+     continua só para ler. `navegador_anexar` aceita só anexos dos últimos pedidos, num pedido
+     que manda fazer, e copia o arquivo, com o nome original, para a pasta do navegador; o
+     `browser_file_upload` só envia essas cópias (a política recusa qualquer outro caminho, e o
+     próprio Playwright MCP só lê a pasta dele). Soltar arquivo (`browser_drop`) continua
+     bloqueado.
+   - **Receber.** O que um site baixa (PDF, XML, planilha, comprovante) sai da pasta do navegador
+     para `<dados>/navegador/baixados`, separada dos anexos de quem usa, e vai na resposta do Zé,
+     marcado "Do site", para baixar. O painel entrega sempre como download, nunca abre (um HTML
+     de um site não roda no painel). O modelo só fica sabendo que o arquivo está na conversa.
+   - **A prova de que concluiu.** O PDF que um site abre numa aba é baixado (a preferência
+     `plugins.always_open_pdf_externally` no perfil do Zé) e vai ao chat como os outros. Uma
+     tarefa que fez algo e não gerou arquivo termina com o print da página que confirma
+     (`navegador_comprovante`), no mesmo cartão "Do site". Tarefa que só olhou não tem prova.
+   - **Só o pedido de quem usa conta.** A política lê o pedido como quem usa escreveu, sem a
+     memória, os avisos e o foco que o núcleo junta antes do cérebro: um "envie" na memória não
+     autoriza nada.
+   - Ainda fora: o arquivo que cada linha de um lote gera (o lote roda sem o Playwright MCP).
+
 ## Consequências
 
 - Gravar não gasta modelo; propor gasta uma consulta (os tokens ficam no roteiro, "tokens ao

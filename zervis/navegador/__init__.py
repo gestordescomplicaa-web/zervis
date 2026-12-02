@@ -3,7 +3,8 @@
 - `instalacao`: o Playwright MCP com versão e integridade fixas, ligado sozinho na conversa;
 - `tela`: a tela ao vivo e os cliques de quem assume, pelo CDP do Chromium do Zé;
 - `controle`: quem manda agora (o Zé, pausado ou quem usa) e o passo em que ele está;
-- `gravacao` e `roteiros`: quem usa faz a tarefa, o Zé grava e propõe o roteiro (ADR 0145).
+- `gravacao` e `roteiros`: quem usa faz a tarefa, o Zé grava e propõe o roteiro (ADR 0145);
+- `arquivos`: o anexo que vai para um site e o arquivo que um site gera para quem usa.
 
 A leitura enxuta das páginas, as máscaras de segredo e a política de aprovação continuam em
 `zervis/cerebro/navegador.py`, que vale também para quem liga o navegador pelo `mcp.toml`.
@@ -14,7 +15,8 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
-from zervis.navegador import instalacao, roteiros, tela
+from zervis.cerebro import navegador as politica
+from zervis.navegador import arquivos, instalacao, roteiros, tela
 from zervis.navegador.controle import Controle
 
 log = logging.getLogger(__name__)
@@ -37,6 +39,26 @@ def ligar(conversas: Any, skills: Any) -> None:
 
     REGISTRAR = registrar
     RODADA = lote.Rodada(lambda nome: roteiros.ler(skills, nome), CONTROLE, registrar)
+
+
+def depois(nome: str, resposta: Any) -> Any | None:
+    """Gancho PostToolUse do cérebro: o que o site baixou vai para o chat (os arquivos da
+    resposta de agora), e a resposta, enxuta, vai ao modelo (`cerebro/navegador.ajustar`)."""
+    if nome.startswith(politica.PREFIXO):
+        blocos = resposta.get("content") if isinstance(resposta, dict) else resposta
+        textos = (
+            [resposta]
+            if isinstance(resposta, str)
+            else [str(b.get("text", "")) for b in blocos or [] if isinstance(b, dict)]
+            if isinstance(blocos, list)
+            else []
+        )
+        for texto in textos:
+            try:
+                CONTROLE.baixados.extend(arquivos.recolher(texto))
+            except OSError as erro:
+                log.warning("navegador: arquivo baixado não recolhido: %s", erro)
+    return politica.ajustar(nome, resposta)
 
 
 def gravar(pedido: str = "") -> str | None:

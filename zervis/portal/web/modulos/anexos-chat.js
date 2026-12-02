@@ -19,6 +19,12 @@ const anexoNaFala = (a) => a.miniatura
   : `<span class="arquivo-fala">${icone("file-text")}<span><b>${esc(a.nome)}</b><small>${especie(a.nome, a.tipo)} · ${tamanho(a.tamanho)}</small></span></span>`;
 export const anexosNaFala = (/** @type {Anexo[] | undefined} */ lista) => lista?.length ? `<div class="anexos-fala">${lista.map(anexoNaFala).join("")}</div>` : "";
 
+/** @typedef {{ id: string, nome: string, especie: string, tamanho: number }} ArquivoDoSite */
+/** O que um site gerou para quem usa (ADR 0145), na resposta do Zé: separado dos anexos, só para
+ * baixar (nunca abre no painel). @param {ArquivoDoSite} a */
+const arquivoDoSite = (a) => `<a class="arquivo-fala arquivo-site" href="/fluxo/navegador/arquivo?id=${encodeURIComponent(a.id)}" download="${esc(a.nome)}" title="Baixar ${esc(a.nome)}">${icone("file-text")}<span><b>${esc(a.nome)}</b><small>${esc(a.especie)} · ${tamanho(a.tamanho)} · Do site</small></span><span class="baixar-arquivo" aria-hidden="true">${icone("download")}</span></a>`;
+export const arquivosDoSite = (/** @type {ArquivoDoSite[] | undefined} */ lista) => lista?.length ? `<div class="arquivos-site">${lista.map(arquivoDoSite).join("")}</div>` : "";
+
 /** Os anexos no campo, com o botão de tirar. */
 function desenharPendentes() {
   const caixa = $("anexos-escrever");
@@ -113,5 +119,11 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .arquivo-fala { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; max-width: 280px; border-radius: 12px; background: var(--vidro-forte); border: 1px solid var(--borda-forte); }
 .arquivo-fala > svg { width: 34px; height: 34px; padding: 8px; flex: none; border-radius: 9px; background: var(--acento-suave); color: var(--acento); }
 .arquivo-fala > span { display: grid; min-width: 0; }
+.arquivos-site { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.arquivo-site { max-width: 320px; padding-right: 8px; color: var(--texto); text-decoration: none; }
+.arquivo-site:hover { border-color: var(--acento); }
+.baixar-arquivo { display: grid; place-items: center; width: 30px; height: 30px; margin-left: 2px; flex: none; border-radius: 8px; color: var(--suave); }
+.arquivo-site:hover .baixar-arquivo { color: var(--acento); background: var(--acento-suave); }
+.baixar-arquivo svg { width: 16px; height: 16px; }
 .coluna-chat.soltando { outline: 2px dashed var(--acento); outline-offset: -10px; border-radius: 16px; }
 ` }));

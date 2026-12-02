@@ -164,6 +164,10 @@ class Controle:
         self.ultima_tarefa = ""  # a última tarefa guardável, para "guarda isso como roteiro"
         self.lote: dict[str, Any] | None = None  # uma lista rodando: qual linha de quantas
         self.lote_do_pedido = ""  # o lote montado no pedido de agora (o cartão vai na resposta)
+        self.baixados: list[str] = []  # o que um site baixou no pedido de agora (vai ao chat)
+        # O pedido como quem usa escreveu, sem a memória, os avisos e o foco que o núcleo junta
+        # antes do cérebro: a política lê só o que veio dela (`novo_pedido`).
+        self.pedido_cru = ""
 
     def _mudar(self, modo: str) -> None:
         with self._trava:
@@ -207,8 +211,11 @@ class Controle:
         podem ir para os campos sem pergunta (`cerebro/navegador.do_pedido`)."""
         with self._trava:
             self.parado, self._novo, self.roteiro_do_pedido = False, True, ""
-            self.lote_do_pedido = ""
-        navegador.lembrar_pedido(texto)
+            self.lote_do_pedido, self.baixados = "", []
+            cru, self.pedido_cru = self.pedido_cru, ""
+        # O cérebro recebe o pedido com o contexto junto (a memória que mudou, um aviso dado):
+        # as palavras e os verbos desse contexto não são de quem usa.
+        navegador.lembrar_pedido(cru if cru and cru in texto else texto)
 
     def comecar_roteiro(
         self, titulo: str, total: int, desde: int = 1, frases: list[str] | None = None

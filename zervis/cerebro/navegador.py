@@ -45,6 +45,7 @@ from pathlib import Path
 from typing import Any
 
 from zervis import lugares
+from zervis.memoria import anexos
 
 log = logging.getLogger(__name__)
 SERVIDOR = "navegador"
@@ -52,7 +53,6 @@ PREFIXO = f"mcp__{SERVIDOR}__"
 PROIBIDAS = {
     "browser_run_code_unsafe": "rodar código na página",
     "browser_evaluate": "rodar código na página",
-    "browser_file_upload": "enviar arquivos do computador",
     "browser_drop": "soltar arquivos na página",
 }
 ROLAGEM = {"PageDown", "PageUp", "Home", "End", "ArrowDown", "ArrowUp"}
@@ -60,6 +60,9 @@ LIMITE = 15_000  # o mesmo teto do Hermes (browser.snapshot_threshold): uns 4 mi
 ESBOCO = 4_000  # o esboço que acompanha a página aberta
 SAIDA = lugares.ESTADO / "navegador"  # --output-dir do mcp.toml
 LEITURAS = SAIDA / "leituras"
+# As cópias dos anexos que quem usa mandou para um site (`navegador/arquivos.py`): o único lugar
+# de onde o navegador envia um arquivo.
+ENVIOS = SAIDA / "envios"
 CONTINUAR = "navegador_continuar"
 
 # Papéis da árvore em que se clica ou escreve: só estes guardam o [ref=…] (é o que as
@@ -126,6 +129,7 @@ _DIGITADO = [""]  # o papel do último campo em que o Zé digitou (decide o Ente
 # própria página sugeriu) pede o "sim" antes.
 _PEDIDOS: deque[set[str]] = deque(maxlen=3)
 _PALAVRA = re.compile(r"\w+")
+_ANEXOS: deque[set[str]] = deque(maxlen=3)  # os anexos dos últimos pedidos (os nomes guardados)
 # O pedido que vale para a tarefa, sem acento (ponto 12), e quantas mensagens de continuação
 # vieram depois dele ("pronto, entrei", "continua"): elas herdam a tarefa, até MAXIMO_HERDA.
 _TAREFA: list[Any] = ["", 0]
@@ -144,7 +148,8 @@ ACAO = re.compile(
     r"completar|resolv[ae]|resolver|submet[ae]|submeter|invent[ae]|inventar|inventando|"
     r"baix[ae]|baixar|compr[ae]|comprar|pag[ua]e?|pagar|transfir[ae]|transferir|assin[ae]|"
     r"assinar|exclu[ai]|excluir|apagu?[ae]|apagar|delet[ae]|deletar|remov[ae]|remover|"
-    r"cancel[ae]|cancelar|instal[ae]|instalar"
+    r"cancel[ae]|cancelar|instal[ae]|instalar|anex[ae]|anexar|sobe|suba|subir|carreg[ue]e?|"
+    r"carregar|upload"
     r")\b"
 )
 # Um pedido que só olha: troca a tarefa por uma sem autorização.
@@ -198,6 +203,7 @@ def lembrar_pedido(texto: str) -> None:
     pedido que manda fazer autoriza a tarefa (ponto 12)."""
     if texto.strip():
         _PEDIDOS.append(_palavras(texto))
+        _ANEXOS.append(set(anexos.separar(texto)[1]))
         sem_acento = unicodedata.normalize("NFKD", texto.casefold())
         limpo = "".join(c for c in sem_acento if not unicodedata.combining(c))
         if ACAO.search(limpo) or OLHAR.search(limpo):
@@ -211,7 +217,23 @@ def lembrar_pedido(texto: str) -> None:
 def esquecer_pedidos() -> None:
     """Sem pedido nenhum (os testes, e um Zé que acabou de subir)."""
     _PEDIDOS.clear()
+    _ANEXOS.clear()
     _TAREFA[:] = ["", 0]
+
+
+def anexos_do_pedido() -> set[str]:
+    """Os anexos que quem usa mandou nos últimos pedidos: os únicos que podem ir para um site."""
+    return set().union(*_ANEXOS)
+
+
+def do_envio(caminho: Any, pasta: Path | None = None) -> bool:
+    """O caminho é uma cópia preparada por `navegador_anexar` (dentro de ENVIOS)."""
+    raiz = (pasta or ENVIOS).resolve()
+    try:
+        alvo = Path(str(caminho or "")).resolve()
+    except (OSError, ValueError):
+        return False
+    return Path(str(caminho or "")).is_absolute() and alvo.is_relative_to(raiz) and alvo.is_file()
 
 
 def pedido_manda_fazer() -> bool:
@@ -244,6 +266,12 @@ def prechecar(nome: str, entrada: dict[str, Any]) -> str | None:
     motivo = PROIBIDAS.get(nome.removeprefix(PREFIXO))
     if motivo:
         return f"Recusado: o navegador do Zé não pode {motivo}. Faça de outro jeito ou diga."
+    caminhos = entrada.get("paths") or []
+    if nome == PREFIXO + "browser_file_upload" and not all(do_envio(c) for c in caminhos):
+        return (
+            "Recusado: o navegador do Zé só envia a um site um anexo que quem usa mandou no "
+            "chat para isso, preparado antes por navegador_anexar."
+        )
     return None
 
 
@@ -286,6 +314,8 @@ def sem_efeito(nome: str, entrada: dict[str, Any]) -> bool:
         )
     if ferramenta == "browser_select_option":
         return True
+    if ferramenta == "browser_file_upload":
+        return not entrada.get("paths")  # só fecha a janela de escolher arquivo
     if ferramenta == "browser_press_key":
         tecla = str(entrada.get("key"))
         if tecla == "Enter":
@@ -389,6 +419,8 @@ def autorizado_pelo_pedido(nome: str, entrada: dict[str, Any]) -> bool:
     ferramenta = nome.removeprefix(PREFIXO)
     if ferramenta in ("browser_handle_dialog", "browser_drag", "browser_press_key"):
         return True
+    if ferramenta == "browser_file_upload":
+        return all(do_envio(c) for c in entrada.get("paths") or [])
     alvos: list[tuple[Any, Any]]
     if ferramenta == "browser_fill_form":
         campos = [c for c in entrada.get("fields") or [] if isinstance(c, dict)]
@@ -459,6 +491,9 @@ def descrever(nome: str, entrada: dict[str, Any]) -> str | None:
             if entrada.get("accept")
             else "Vou recusar o aviso da página."
         )
+    if ferramenta == "browser_file_upload":
+        nomes = ", ".join(Path(str(c)).name for c in entrada.get("paths") or [])
+        return f"Vou enviar ao site o arquivo {nomes}." if nomes else None
     if ferramenta == "browser_drag":
         return (
             f"Vou arrastar {entrada.get('startElement', 'um elemento')} "
@@ -628,8 +663,14 @@ def _snapshot_gravado(texto: str, saida: Path) -> str | None:
     return arvore
 
 
+# O que um site baixou, como o Playwright MCP conta (`navegador/arquivos.recolher` lê o mesmo).
+# Às vezes a seção seguinte vem colada no fim da linha ("...pdf"### Result).
+BAIXOU = re.compile(r'^- Downloaded file (.+?) to "([^"\n]+)"', re.MULTILINE)
+
+
 def ajustar_texto(nome: str, texto: str, saida: Path = SAIDA) -> str:
     cru = len(texto)
+    texto = BAIXOU.sub(r"- Arquivo baixado: \1 (já está na conversa, para quem usa baixar)", texto)
     lembrar_alvos(texto)
     texto = mascarar(enxugar(texto))
     # Toda ação grava a leitura nova num arquivo (cru, sem máscara) e manda só o link, que o

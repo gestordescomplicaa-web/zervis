@@ -169,6 +169,9 @@ class ServicoMemoria:
                 except OSError as erro:
                     log.warning("roteiro: tarefa não guardada: %s", erro)
             gasto = {**(gasto or {}), "navegador": passos}
+        if baixados := navegador_ze.CONTROLE.baixados:
+            gasto = {**(gasto or {}), "arquivos": list(baixados)}  # o que um site gerou
+            navegador_ze.CONTROLE.baixados = []
         if lote_id := navegador_ze.CONTROLE.lote_do_pedido:
             gasto = {**(gasto or {}), "lote": lote_id}  # o cartão do lote (ADR 0145)
             navegador_ze.CONTROLE.lote_do_pedido = ""
