@@ -16,7 +16,7 @@ from collections.abc import Callable
 from typing import Any
 
 from zervis.cerebro import navegador as politica
-from zervis.navegador import arquivos, instalacao, roteiros, tela
+from zervis.navegador import arquivos, instalacao, janela, roteiros, tela
 from zervis.navegador.controle import Controle
 
 log = logging.getLogger(__name__)
@@ -39,6 +39,7 @@ def ligar(conversas: Any, skills: Any) -> None:
 
     REGISTRAR = registrar
     RODADA = lote.Rodada(lambda nome: roteiros.ler(skills, nome), CONTROLE, registrar)
+    janela.regras()  # a janela do navegador nasce na área do Zé, nunca por cima (ADR 0143, 14)
 
 
 def depois(nome: str, resposta: Any) -> Any | None:

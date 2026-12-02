@@ -139,3 +139,17 @@ quando algo exige quem usa.
     quadros por segundo na tela ao vivo) e o clique do player chega como de uma pessoa
     (`isTrusted`), sem o selo de automação. Um teste vigia que nada no Zé traga a área para a
     frente.
+14. **A janela nasce escondida e não atende pedido de foco** (02/12/2026). Uma tarefa no
+    Convertio trouxe a área do Zé por cima do Zérvis depois do clique em "Descarregar", e ela só
+    saiu quando quem usa pediu para fechar o navegador. Duas causas: o Chromium pede foco ao
+    baixar um arquivo ou abrir uma aba, e o Hyprland de quem usa atende (`misc:focus_on_activate`,
+    ligado no Omarchy), mostrando a área especial inteira; e a procura que movia a janela parava
+    na primeira olhada, então um popup aberto um instante depois ficava na área de quem usa.
+    Agora o Zé põe uma regra de janela no Hyprland, só para a classe dele, na subida e antes de
+    cada ferramenta (um `hyprctl reload` a apaga): nasce na área do Zé, sem foco, sem atender
+    pedido de foco. Medido com um Chromium de teste no Hyprland 0.56.2: sem a regra, download e
+    aba nova mostravam a área e o popup abria fora dela; com ela, download, aba, popup e
+    `window.focus()` ficaram escondidos, e o foco com quem usa. De reserva, a procura vai até o
+    fim do prazo e fecha a área se ela estiver à mostra. Se ainda assim aparecer, "volta pro
+    Zérvis" (`navegador_esconder`) tira da frente sem fechar a página. Um botão no Zérvis não
+    serve: com a área por cima, ele fica coberto.
