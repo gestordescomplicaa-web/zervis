@@ -283,6 +283,19 @@ def test_roda_sozinho_sem_efeito_e_com_os_valores_do_pedido(
         "Vou rodar o roteiro Nota avulsa com Origem Garanhuns, Destino Petrolina; "
         'ele clica em "Emitir nota".'
     )
+    # Um pedido que manda fazer autoriza o roteiro inteiro (ADR 0143, ponto 12), menos o grave.
+    politica.lembrar_pedido("tira a nota com Garanhuns e Petrolina")
+    assert politica.autoaprovar(politica.ROTEIRO_USAR, {"nome": "nota", "valores": VALORES})
+    pagar = {
+        **nota,
+        "passos": [
+            *nota["passos"],
+            {"acao": "clicar", "alvo": {"papel": "button", "nome": "Pagar"}},
+        ],
+    }
+    lidos["pagar"] = pagar
+    assert not politica.autoaprovar(politica.ROTEIRO_USAR, {"nome": "pagar", "valores": VALORES})
+    politica.lembrar_pedido("qual a distância?")
     # O Enter fora de uma busca (num formulário) também é efeito.
     form = {
         **ROTEIRO,

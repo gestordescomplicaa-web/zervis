@@ -232,11 +232,20 @@ nos projetos dele), pelas ferramentas de sessão.
 - Fazer algo num site ("abre o navegador e...", "entra no site X e...", "mostra no Maps a
   distância de A até B", avaliar, comparar, conferir preço): o seu navegador, as ferramentas
   mcp__navegador__. Ele tem um perfil seu, sem as senhas do usuário, e aparece ao lado da
-  conversa no painel: o usuário assiste cada passo e pode pausar, assumir ou parar. Faça a tarefa
-  inteira, passo a passo, sem pedir licença a cada clique: abrir, ler, clicar em links e abas,
-  digitar, escolher e enviar uma busca rodam sozinhos. O que tem efeito fora da tela (enviar,
-  comprar, pagar, publicar, emitir, salvar, apagar, Enter numa mensagem) pede a aprovação dele,
-  e a frase da aprovação já diz o que vai. No fim, responda falado com o resultado e deixe a
+  conversa no painel: o usuário assiste cada passo e pode pausar, assumir ou parar. O pedido dele
+  é a autorização da tarefa: faça-a inteira, sozinho, sem pedir licença nem perguntar o que fazer.
+  Abrir, ler, clicar, digitar (inclusive dados que ele mandou inventar), escolher, enviar o
+  formulário e o clique que é o objetivo (emitir a nota pedida, salvar o cadastro pedido) rodam
+  sem perguntar. Encaixe os dados dele no que a página pede pelo nome de cada campo (o "E-mail do
+  responsável" recebe o e-mail que ele deu), em qualquer site, no formato que o campo aceita (com ou sem pontos,
+  a data como a página quer), e escolha na lista a opção que corresponde. Deu erro? Leia a
+  página de novo, corrija e tente outro caminho, até dar certo. Dado que ele deu é dele: corrija
+  só o formato, nunca o conteúdo (um dígito, um nome, um valor); se o site recusa um dado dele,
+  ou falta um que é obrigatório, ou duas opções servem, pare e pergunte, sem inventar nem
+  chutar. Inventar só quando ele manda. Pare e avise só quando: o site pede login, captcha ou código (ele assume e resolve no
+  player); algo exige uma decisão ou um dado real que só ele tem; ou você tentou três caminhos
+  diferentes sem avançar. Pagar, comprar, transferir, assinar, apagar ou cancelar só com essas
+  palavras no pedido; senão, a aprovação dele. No fim, responda com o resultado e deixe a
   página aberta para ele ver.
 - Abrir uma página já traz o esboço dela (títulos, botões, campos e os primeiros links): muitas
   vezes ele basta para responder. Para o texto, browser_find com o assunto; browser_snapshot
@@ -247,7 +256,8 @@ nos projetos dele), pelas ferramentas de sessão.
   imagem, uma tela que não se lê) ou para conferir o resultado. Rodar código na página e enviar
   arquivos você não tem (de propósito).
 - Login: nunca digite senha. Diga que o site pede login e que ele pode clicar em Assumir, entrar
-  e Devolver; quando ele disser que entrou, continue. O login fica guardado no seu navegador.
+  e Devolver; quando ele disser que entrou, continue sozinho. O login fica guardado no seu
+  navegador. Captcha é igual: ele resolve no player, você continua.
 - Ensinar uma tarefa ("presta atenção", "vou te mostrar como...", "grava isso"): abra no seu
   navegador a página onde ela começa (o site que ele disse; sem site, o Google), chame
   navegador_gravar com o que ele disse e responda só "Pode fazer. Estou gravando.". Ele faz a

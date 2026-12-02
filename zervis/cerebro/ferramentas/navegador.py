@@ -18,7 +18,7 @@ from zervis.cerebro import navegador
 from zervis.cerebro.ferramentas.comum import _erro, _texto
 from zervis.habilidades.skills import SkillErro, Skills
 from zervis.memoria import anexos
-from zervis.navegador import executor, janela, lote, roteiros
+from zervis.navegador import executor, lote, roteiros
 
 MODOS = {"ze": "com o Zé", "pausado": "pausado", "voce": "com quem usa (assumiu)"}
 
@@ -168,8 +168,6 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
             )
         except executor.ExecutorErro as erro:
             return _erro(erro)
-        if resultado.motivo in ("captcha", "login", "bloqueio"):
-            janela.mostrar()  # no computador, quem usa resolve na janela de verdade
         return _texto(executor.para_o_modelo(resultado, roteiro))
 
     @tool(

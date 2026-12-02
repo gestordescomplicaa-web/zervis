@@ -6,7 +6,7 @@ from typing import Any
 
 from zervis import camera_ao_vivo
 from zervis import navegador as navegador_ze
-from zervis.navegador import controle, instalacao, janela, lote, roteiros, tela
+from zervis.navegador import controle, instalacao, lote, roteiros, tela
 from zervis.portal.acoes.pagina import Pagina
 from zervis.portal.servidor import PedidoInvalido
 
@@ -31,13 +31,11 @@ class AcoesNavegador(Pagina):
     def assumir_navegador(self, _dados: dict[str, Any]) -> dict[str, Any]:
         navegador_ze.CONTROLE.assumir()
         tela.quem("voce")  # o cursor na página passa a dizer "Você"
-        janela.mostrar()  # no computador, a janela do navegador vem para a frente
         return self._com_aviso("Navegador com você.")
 
     def devolver_navegador(self, _dados: dict[str, Any]) -> dict[str, Any]:
         navegador_ze.CONTROLE.continuar()
         tela.quem("ze")
-        janela.esconder()
         return self._com_aviso("Navegador com o Zé.")
 
     def fechar_navegador(self, _dados: dict[str, Any]) -> dict[str, Any]:
