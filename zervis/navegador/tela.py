@@ -201,6 +201,19 @@ def _por_cursor(cdp: _Cdp) -> None:
         log.debug("cursor do Zé: %s", erro)  # a tela segue sem ele
 
 
+def print_da_pagina() -> bytes:
+    """A aba em uso como PNG: o comprovante de uma tarefa que não gerou arquivo."""
+    alvo = pagina()
+    if alvo is None:
+        raise TelaErro("O navegador está fechado.")
+    with _abrir(alvo) as ws:
+        foto = _Cdp(ws).pedir("Page.captureScreenshot", {"format": "png"})
+    dados = base64.b64decode(foto.get("data", ""))
+    if not dados:
+        raise TelaErro("Sem imagem da página.")
+    return dados
+
+
 def quem(nome: str) -> None:
     """O nome no cursor: "ze" enquanto o Zé faz, "voce" quando quem usa assume."""
     alvo = pagina()

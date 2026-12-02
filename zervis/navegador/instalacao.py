@@ -40,8 +40,9 @@ NAVEGADORES = ("chromium", "chromium-browser", "google-chrome-stable", "google-c
 TEMPO_INSTALAR_S = 300.0
 
 # As ferramentas que só leem ou navegam: sem pergunta (as outras passam pela política de
-# `cerebro/navegador.autoaprovar`). As bloqueadas nem chegam ao cérebro: rodar código, mandar
-# arquivos e as de depuração, que só custariam tokens.
+# `cerebro/navegador.autoaprovar`). As bloqueadas nem chegam ao cérebro: rodar código, soltar
+# arquivos e as de depuração, que só custariam tokens. Enviar arquivo a um site passa, só com a
+# cópia de um anexo que quem usa mandou para isso (`navegador/arquivos.py`).
 LIVRES = (
     "browser_navigate",
     "browser_navigate_back",
@@ -56,7 +57,6 @@ LIVRES = (
 BLOQUEADAS = (
     "browser_evaluate",
     "browser_run_code_unsafe",
-    "browser_file_upload",
     "browser_drop",
     "browser_network_requests",
     "browser_network_request",
@@ -192,6 +192,22 @@ def _gravar(caminho: Path, conteudo: str) -> None:
     temporario.replace(caminho)
 
 
+def pdf_baixa(perfil: Path | None = None) -> None:
+    """O PDF que um site abre numa aba (a nota, o boleto) é baixado e vai ao chat
+    (`navegador/arquivos.py`): no leitor de PDF do Chromium, ele ficaria só na tela. Vale na
+    próxima vez que o Chromium do Zé abrir; o resto das preferências fica como está."""
+    arquivo = (perfil or PERFIL) / "Default" / "Preferences"
+    try:
+        preferencias = json.loads(arquivo.read_text()) if arquivo.exists() else {}
+    except (OSError, ValueError):
+        return  # um arquivo que não deu para ler não se reescreve
+    plugins = preferencias.get("plugins", {}) if isinstance(preferencias, dict) else None
+    if not isinstance(plugins, dict) or plugins.get("always_open_pdf_externally") is True:
+        return
+    preferencias["plugins"] = {**plugins, "always_open_pdf_externally": True}
+    _gravar(arquivo, json.dumps(preferencias))
+
+
 def servidor() -> dict[str, Any] | None:
     """O bloco MCP do navegador do Zé para o cérebro, ou None se a máquina não tem o que ele
     precisa (o painel diz o quê, por `falta`)."""
@@ -200,6 +216,7 @@ def servidor() -> dict[str, Any] | None:
         return None
     PERFIL.mkdir(parents=True, exist_ok=True, mode=0o700)
     _gravar(CONFIG, json.dumps(configuracao(executavel), indent=2))
+    pdf_baixa()
     return {
         "type": "stdio",
         "command": node,

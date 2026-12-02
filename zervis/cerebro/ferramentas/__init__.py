@@ -89,6 +89,8 @@ LEITURA = [
     "navegador_gravar",  # passa o navegador a quem usa e grava o que ela faz; nada sai dele
     "navegador_gravacao_concluir",  # só propõe o roteiro no chat; salvar é de quem usa
     "navegador_guardar_roteiro",  # o mesmo, de uma tarefa que o Zé fez
+    "navegador_anexar",  # só copia, para a pasta do navegador, um anexo que quem usa mandou
+    "navegador_comprovante",  # só o print da página de agora, para o chat
     "roteiro_lote",  # só monta a lista e mostra o cartão; rodar pede o sim
     "conectores_listar",
     "conector_testar",  # sobe só o que a pessoa aprovou ao cadastrar

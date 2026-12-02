@@ -2,6 +2,12 @@
 
 ## Não lançado
 
+- **Arquivos nos sites:** mande um arquivo no chat e diga para anexar ("anexa esse contrato no
+  cadastro"): o Zé envia ao site. O que o site gera (PDF, XML, planilha, comprovante) aparece na
+  resposta dele, marcado "Do site", para baixar; o PDF que o site abriria numa aba também. Uma
+  tarefa que termina sem arquivo vem com o print da tela que confirma, como comprovante. Arquivo
+  mandado só para ele ler não vai a site nenhum, e o navegador só abre quando o pedido manda
+  fazer algo num site (ADR 0145).
 - **O Zé segue o seu comando no navegador:** quando você manda fazer algo ("tira a nota",
   "cadastra", "preenche e envia", "invente os dados até dar certo"), ele faz a tarefa inteira
   sozinho, corrige o que der erro e tenta de novo, sem pedir o seu sim a cada passo. Ele para e

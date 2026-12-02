@@ -18,7 +18,7 @@ from zervis.cerebro import navegador
 from zervis.cerebro.ferramentas.comum import _erro, _texto
 from zervis.habilidades.skills import SkillErro, Skills
 from zervis.memoria import anexos
-from zervis.navegador import executor, lote, roteiros
+from zervis.navegador import arquivos, executor, lote, roteiros, tela
 
 MODOS = {"ze": "com o Zé", "pausado": "pausado", "voce": "com quem usa (assumiu)"}
 
@@ -75,6 +75,50 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
     )
     async def navegador_estado(_args: dict[str, Any]) -> dict[str, Any]:
         return _texto(resumo(navegador_ze.estado()))
+
+    @tool(
+        "navegador_anexar",
+        "Prepara, para enviar a um site, anexos que quem usa mandou no chat (os nomes do "
+        "[anexos: ...] do pedido). Só quando o pedido manda anexar ou enviar o arquivo no site: "
+        "um anexo mandado para você ler não vai a site nenhum. Devolve os caminhos: clique no "
+        "campo de arquivo da página e chame browser_file_upload com eles.",
+        {"anexos": list[str]},
+    )
+    async def navegador_anexar(args: dict[str, Any]) -> dict[str, Any]:
+        nomes = [str(n) for n in args.get("anexos") or []]
+        if not nomes:
+            return _erro(ValueError("Diga quais anexos (os nomes do [anexos: ...])."))
+        if not navegador.pedido_manda_fazer():
+            return _erro(ValueError("O pedido de agora não manda fazer nada num site."))
+        if fora := [n for n in nomes if n not in navegador.anexos_do_pedido()]:
+            return _erro(
+                ValueError(
+                    f"Só vão a um site os anexos dos últimos pedidos; não: {', '.join(fora)}."
+                )
+            )
+        try:
+            copias = arquivos.preparar_envio(nomes)
+        except (arquivos.ArquivoErro, OSError) as erro:
+            return _erro(ValueError(str(erro)))
+        caminhos = ", ".join(f'"{c}"' for c in copias)
+        return _texto(f"Prontos. browser_file_upload com paths: [{caminhos}].")
+
+    @tool(
+        "navegador_comprovante",
+        "O print da página de agora vai para a conversa, como comprovante. No fim de uma "
+        "tarefa que fez algo (enviou, emitiu, cadastrou, agendou) e não gerou arquivo: na "
+        'página que confirma (protocolo, número, "realizado com sucesso"). Se o site gerou '
+        "o arquivo (a nota, o recibo), ele já é a prova. titulo = o que foi feito, curto.",
+        {"titulo": str},
+    )
+    async def navegador_comprovante(args: dict[str, Any]) -> dict[str, Any]:
+        try:
+            png = await asyncio.to_thread(tela.print_da_pagina)
+            guardado = arquivos.comprovante(png, str(args.get("titulo") or ""))
+        except (tela.TelaErro, OSError) as erro:
+            return _erro(ValueError(str(erro) or "Sem o print da página."))
+        navegador_ze.CONTROLE.baixados.append(guardado)
+        return _texto("Comprovante na conversa. Diga isso junto com o resultado.")
 
     @tool(
         "navegador_gravar",
@@ -266,6 +310,8 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
     return [
         navegador_continuar,
         navegador_estado,
+        navegador_anexar,
+        navegador_comprovante,
         navegador_gravar,
         navegador_gravacao_concluir,
         navegador_guardar_roteiro,

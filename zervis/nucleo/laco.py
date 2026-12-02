@@ -527,7 +527,7 @@ class Nucleo(
                 self.sistema.autoaprovar(nome, entrada) or navegador.autoaprovar(nome, entrada)
             ),
             frase_exata=self.sistema.frase_exata,
-            depois=navegador.ajustar,
+            depois=navegador_ze.depois,  # e o que um site baixou vai ao chat
             de_fora=ferramentas.de_fora,
             com_efeito=ferramentas.COM_EFEITO,
             autoaprovar_de_fora=navegador.autoaprovar,  # o que não muda nada fora da tela

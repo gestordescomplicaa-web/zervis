@@ -89,6 +89,8 @@ def _executar(n: "Nucleo", efeito: e.Efeito) -> None:
             n.turnos.append({"pessoa": texto, "jarvis": ""})
             n._gastos_extras = []  # o que as ferramentas desta mensagem gastarem
             n._pedido_quando = datetime.now(FUSO)
+            if (vigia := getattr(n.cerebro, "vigia", None)) is not None:
+                vigia.pedido_cru = texto  # a política do navegador lê só o que veio de quem usa
             pedido = n._com_o_whatsapp(n._com_nucleo(texto))  # o que foi dito pelo WhatsApp
             pedido = n._com_memoria(n._com_foco(n._com_avisos(pedido)))
             n._turno_cerebro = (n.marca, n._turno_atual)

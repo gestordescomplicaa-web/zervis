@@ -8,8 +8,11 @@ P = navegador.PREFIXO
 
 
 def test_codigo_e_arquivos_sao_recusados_antes_de_perguntar() -> None:
-    for nome in ("browser_run_code_unsafe", "browser_evaluate", "browser_file_upload"):
+    for nome in ("browser_run_code_unsafe", "browser_evaluate", "browser_drop"):
         assert "Recusado" in str(navegador.prechecar(P + nome, {}))
+    # Enviar arquivo, só a cópia de um anexo (test_navegador_arquivos): o resto é recusado.
+    upload = {"paths": ["/etc/passwd"]}
+    assert "Recusado" in str(navegador.prechecar(P + "browser_file_upload", upload))
     assert navegador.prechecar(P + "browser_click", {"element": "Buscar"}) is None
     assert navegador.prechecar("mcp__jarvis__tela_agir", {}) is None
 
