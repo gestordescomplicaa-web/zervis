@@ -2,7 +2,8 @@
 
 As outras ferramentas do navegador são do Playwright MCP. `navegador_continuar` é do Zé porque a
 leitura inteira, já mascarada, fica gravada aqui, e o cérebro não lê arquivos;
-`navegador_estado` conta o que quem usa vê ao lado da conversa (ADR 0143); `navegador_gravar` e
+`navegador_estado` conta o que quem usa vê ao lado da conversa (ADR 0143), e
+`navegador_esconder` tira a janela da frente se ela escapar (ponto 14); `navegador_gravar` e
 `navegador_gravacao_concluir` gravam uma tarefa que quem usa faz, para virar roteiro, e
 `roteiro_usar` repete um roteiro salvo sem o modelo a cada clique (ADR 0145).
 """
@@ -18,7 +19,7 @@ from zervis.cerebro import navegador
 from zervis.cerebro.ferramentas.comum import _erro, _texto
 from zervis.habilidades.skills import SkillErro, Skills
 from zervis.memoria import anexos
-from zervis.navegador import arquivos, executor, lote, roteiros, tela
+from zervis.navegador import arquivos, executor, janela, lote, roteiros, tela
 
 MODOS = {"ze": "com o Zé", "pausado": "pausado", "voce": "com quem usa (assumiu)"}
 
@@ -75,6 +76,22 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
     )
     async def navegador_estado(_args: dict[str, Any]) -> dict[str, Any]:
         return _texto(resumo(navegador_ze.estado()))
+
+    @tool(
+        "navegador_esconder",
+        "Tira a janela do navegador do Zé da frente e volta ao Zérvis, sem fechar a página nem "
+        "parar a tarefa. Use quando pedirem para tirar o navegador da frente ou voltar ao "
+        "Zérvis; browser_close só quando pedirem para fechar a página.",
+        {},
+    )
+    async def navegador_esconder(_args: dict[str, Any]) -> dict[str, Any]:
+        movidas = await asyncio.to_thread(janela.guardar)
+        escondida = await asyncio.to_thread(janela.esconder)
+        if movidas or escondida:
+            return _texto(
+                "Pronto: o navegador saiu da frente e continua aberto ao lado da conversa."
+            )
+        return _texto("O navegador já estava fora da frente, ao lado da conversa.")
 
     @tool(
         "navegador_anexar",
@@ -310,6 +327,7 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
     return [
         navegador_continuar,
         navegador_estado,
+        navegador_esconder,
         navegador_anexar,
         navegador_comprovante,
         navegador_gravar,
