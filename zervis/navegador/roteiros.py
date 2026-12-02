@@ -16,9 +16,16 @@ skill com o `roteiro.json` ao lado do `SKILL.md`.
   descartada); o chat mostra o cartão dela até quem usa decidir.
 - **Salvar:** a skill `<nome>/SKILL.md` (com `roteiro: sim`, lida como qualquer skill) e o
   `roteiro.json` com os passos pelo papel e pelo nome de cada elemento.
+- **Corrigir** (ponto 6c): um passo que não bate devolve a vez ao modelo, que termina a tarefa com
+  as ferramentas do navegador. No fim do pedido, o caminho dele no lugar dos passos que faltavam
+  vira uma proposta de correção, sem consulta ao modelo: o cartão "Corrigir roteiro" mostra só os
+  passos que mudaram, e salvar reescreve o roteiro (a versão anterior do SKILL.md fica no
+  histórico das skills).
 """
 
 import asyncio
+import difflib
+import hashlib
 import json
 import logging
 import re
@@ -28,6 +35,7 @@ import time
 import unicodedata
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote, quote_plus
 
 from zervis import lugares
 from zervis.habilidades.skills import NOME, SkillErro, Skills
@@ -38,6 +46,8 @@ log = logging.getLogger(__name__)
 PROPOSTAS = lugares.DADOS / "navegador" / "propostas"
 TAREFAS = lugares.DADOS / "navegador" / "tarefas"  # as feitas pelo Zé, para "Guardar como roteiro"
 MAX_TAREFAS = 50
+CORRECAO = "correcao"  # o tipo da proposta que corrige um roteiro salvo
+MAX_TROCAS = 6  # passos que mudaram, no cartão; o resto vira "e mais N"
 ARQUIVO = "roteiro.json"
 MODELO = "claude-sonnet-5-5"  # uma consulta por gravação: generalizar bem vale mais que poupar
 CHAVE = re.compile(r"[a-z][a-z0-9_]{0,31}")
@@ -325,6 +335,16 @@ def cartao(id_: str) -> dict[str, Any] | None:
         p = ver(id_)
     except RoteiroErro:
         return None
+    if p.get("tipo") == CORRECAO:
+        return {
+            "id": p["id"],
+            "tipo": CORRECAO,
+            "estado": p.get("estado", "aberta"),
+            "nome": p.get("nome", ""),
+            "titulo": p.get("titulo", ""),
+            "trocas": p.get("trocas", [])[:MAX_TROCAS],
+            "mais": max(0, len(p.get("trocas", [])) - MAX_TROCAS),
+        }
     return {
         "id": p["id"],
         "estado": p.get("estado", "aberta"),
@@ -415,6 +435,8 @@ def salvar(skills: Skills, id_: str, mudancas: dict[str, Any] | None = None) -> 
         proposta = ver(id_)
         if proposta.get("estado") != "aberta":
             raise RoteiroErro("Esta proposta já foi decidida.")
+        if proposta.get("tipo") == CORRECAO:
+            return _salvar_correcao(skills, proposta)
         for campo, limite in (("titulo", 60), ("quando", 200), ("pronto", 200)):
             if mudancas and campo in mudancas:
                 proposta[campo] = _texto(mudancas[campo], limite) or proposta.get(campo, "")
@@ -444,6 +466,131 @@ def salvar(skills: Skills, id_: str, mudancas: dict[str, Any] | None = None) -> 
         proposta.update(estado="salva", nome=nome)
         _guardar(proposta)
         return nome
+
+
+# --- Corrigir um roteiro salvo (ponto 6c) ---------------------------------------------------
+
+
+def _base(passos: list[dict[str, Any]]) -> str:
+    """A impressão dos passos do roteiro: a correção só vale sobre o roteiro que ela viu."""
+    texto = json.dumps(passos, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(texto.encode()).hexdigest()[:16]
+
+
+def _com_valores(passos: list[dict[str, Any]], valores: dict[str, Any]) -> list[dict[str, Any]]:
+    """Os passos do roteiro com os valores do pedido no lugar (como rodaram), sem exigir todos."""
+
+    def trocar(valor: Any) -> Any:
+        if isinstance(valor, str):
+            return MARCA.sub(lambda m: str(valores.get(m[1], m[0])).strip(), valor)
+        if isinstance(valor, dict):
+            return {k: trocar(v) for k, v in valor.items()}
+        return valor
+
+    return [trocar(p) for p in passos]
+
+
+def _com_marcas(passos: list[dict[str, Any]], valores: dict[str, Any]) -> list[dict[str, Any]]:
+    """O caminho que o modelo fez, com cada valor do pedido de volta à sua {chave}: o roteiro
+    corrigido serve para os próximos valores, não só para os desta vez. Os valores mais longos
+    primeiro, e só os de três letras ou mais (um "1" trocaria qualquer número)."""
+    trocas = sorted(
+        ((str(v).strip(), k) for k, v in valores.items() if len(str(v).strip()) >= 3),
+        key=lambda par: -len(par[0]),
+    )
+
+    def marcar(texto: str, no_endereco: bool) -> str:
+        for valor, chave in trocas:
+            formas = [valor, quote(valor), quote_plus(valor)] if no_endereco else [valor]
+            for forma in dict.fromkeys(formas):
+                texto = texto.replace(forma, "{" + chave + "}")
+        return texto
+
+    marcados = []
+    for passo in passos:
+        novo = dict(passo)
+        if isinstance(novo.get("texto"), str):
+            novo["texto"] = marcar(novo["texto"], False)
+        if isinstance(novo.get("url"), str):
+            novo["url"] = marcar(novo["url"], True)
+        marcados.append(novo)
+    return marcados
+
+
+def _trocas(antes: list[str], depois: list[str], desde: int) -> list[dict[str, Any]]:
+    """Os passos que mudaram, como o cartão mostra: o número no roteiro corrigido (ou no antigo,
+    para o que saiu), a frase de antes e a de agora."""
+    trocas: list[dict[str, Any]] = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, antes, depois).get_opcodes():
+        if op == "equal":
+            continue
+        for k in range(max(i2 - i1, j2 - j1)):
+            velho = antes[i1 + k] if i1 + k < i2 else ""
+            novo = depois[j1 + k] if j1 + k < j2 else ""
+            n = desde + (j1 + k if novo else i1 + k)
+            trocas.append({"n": n, "antes": velho, "depois": novo})
+    return trocas
+
+
+def propor_correcao(
+    skills: Skills,
+    nome: str,
+    n: int,
+    valores: dict[str, Any],
+    passos: list[dict[str, Any]],
+) -> str | None:
+    """A correção de um roteiro que parou no passo `n`: os passos antes dele ficam, e o caminho
+    que o modelo fez dali entra no lugar dos que faltavam. Devolve o id da proposta, ou None se
+    nada mudou (ou o roteiro não existe mais)."""
+    roteiro = ler(skills, nome)
+    if roteiro is None or n < 1:
+        return None
+    antigos = list(roteiro["passos"])
+    novos = _com_marcas(passos, valores)
+    corrigidos = antigos[: n - 1] + novos
+    if corrigidos == antigos:
+        return None
+    antes = [frase(p) for p in _com_valores(antigos[n - 1 :], valores)]
+    depois = [frase(p) for p in passos]
+    trocas = _trocas(antes, depois, n)
+    if not trocas:
+        return None
+    with _trava:
+        proposta = {
+            "id": secrets.token_hex(6),
+            "tipo": CORRECAO,
+            "estado": "aberta",
+            "nome": nome,
+            "titulo": roteiro.get("titulo") or nome,
+            "quando": time.time(),
+            "base": _base(antigos),
+            "passos": corrigidos,
+            "trocas": trocas,
+        }
+        _guardar(proposta)
+    return str(proposta["id"])
+
+
+def _salvar_correcao(skills: Skills, proposta: dict[str, Any]) -> str:
+    """Grava a correção no roteiro que já existe (chamada com a trava): o `roteiro.json` e o
+    SKILL.md, que passa pela mesma validação e varredura de qualquer skill; o anterior fica no
+    histórico das skills."""
+    nome = str(proposta.get("nome", ""))
+    roteiro = ler(skills, nome)
+    atual = skills.atual(nome)
+    if roteiro is None or not atual:
+        raise RoteiroErro("Este roteiro não existe mais.")
+    if _base(list(roteiro["passos"])) != proposta.get("base"):
+        raise RoteiroErro("O roteiro mudou depois desta correção.")
+    corrigido = {**roteiro, "passos": proposta["passos"], "corrigido": time.time()}
+    try:
+        skills.gravar(nome, skills.novo_conteudo(nome, antigo=atual, novo=skill_md(corrigido)))
+    except SkillErro as erro:
+        raise RoteiroErro(str(erro)) from None
+    (skills.pasta / nome / ARQUIVO).write_text(json.dumps(corrigido, ensure_ascii=False, indent=2))
+    proposta["estado"] = "salva"
+    _guardar(proposta)
+    return nome
 
 
 def ler(skills: Skills, nome: str) -> dict[str, Any] | None:
