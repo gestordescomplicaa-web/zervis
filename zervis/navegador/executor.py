@@ -310,5 +310,6 @@ def para_o_modelo(r: Resultado, roteiro: dict[str, Any]) -> str:
     return (
         f"O roteiro parou {onde}: o elemento desse passo não apareceu. O site pode ter mudado. "
         "Continue a tarefa daqui com as ferramentas do navegador (leia a página antes) e, no fim, "
-        "conte em uma frase o que estava diferente."
+        "conte em uma frase o que estava diferente. A correção do roteiro vai sozinha para quem "
+        "usa aprovar no chat: diga isso em meia frase."
     )

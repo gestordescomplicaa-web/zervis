@@ -65,8 +65,10 @@ dados que mudam a cada vez e para listas: no fundo, RPA, com a IA só onde preci
   por dia), parada em captcha, bloqueio e login (quem usa assume e o roteiro continua do mesmo
   passo). Pede o "sim" uma vez só se tiver passo com efeito. Skills mostra o gasto ao gravar e a
   média por uso.
-- [ ] **Corrigir roteiro:** um passo que não bate volta ao modelo, que resolve; falta propor a
-  correção no cartão "Corrigir roteiro" (imagem já aprovada) e o download na repetição.
+- [x] **Corrigir roteiro** (ADR 0145, ponto 6c): um passo que não bate volta ao modelo, que
+  resolve; o caminho dele vira a correção no cartão "Corrigir roteiro", que mostra só os passos
+  que mudaram, com "Salvar correção" e "Manter como está".
+- [ ] **O download na repetição:** o que um roteiro baixa sem o Playwright MCP também vai ao chat.
 - [x] **Lista** (imagens aprovadas em 01/12/2026): uma planilha em CSV anexada ou linhas coladas
   rodam o roteiro uma vez por linha, para qualquer tarefa. Um "sim" só para o lote, o progresso
   no chat e no player, a pausa entre as linhas e o limite por site, a parada em captcha e login

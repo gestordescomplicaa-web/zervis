@@ -229,6 +229,10 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
             )
         except executor.ExecutorErro as erro:
             return _erro(erro)
+        if resultado.motivo == "nao_achou":  # o caminho que o modelo fizer dali vira a correção
+            navegador_ze.CONTROLE.roteiro_parou(
+                nome, resultado.n, {str(k): v for k, v in valores.items()}
+            )
         return _texto(executor.para_o_modelo(resultado, roteiro))
 
     @tool(

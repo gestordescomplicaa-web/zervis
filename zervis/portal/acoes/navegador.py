@@ -93,7 +93,9 @@ class AcoesNavegador(Pagina):
             nome = roteiros.salvar(self.n.skills, id_, mudancas)
         except roteiros.RoteiroErro as erro:
             raise PedidoInvalido(str(erro)) from None
-        return {"nome": nome, "roteiro": roteiros.cartao(id_), "aviso": "Roteiro salvo."}
+        cartao = roteiros.cartao(id_)
+        aviso = "Correção salva." if (cartao or {}).get("tipo") == "correcao" else "Roteiro salvo."
+        return {"nome": nome, "roteiro": cartao, "aviso": aviso}
 
     def guardar_tarefa(self, dados: dict[str, Any]) -> dict[str, Any]:
         """ "Guardar como roteiro" no cartão do navegador: a tarefa que o Zé fez vira proposta."""
@@ -142,7 +144,12 @@ class AcoesNavegador(Pagina):
             roteiros.descartar(id_)
         except roteiros.RoteiroErro as erro:
             raise PedidoInvalido(str(erro)) from None
-        return {"roteiro": roteiros.cartao(id_), "aviso": "Roteiro descartado."}
+        cartao = roteiros.cartao(id_)
+        mantido = (cartao or {}).get("tipo") == "correcao"
+        return {
+            "roteiro": cartao,
+            "aviso": "Roteiro mantido." if mantido else "Roteiro descartado.",
+        }
 
     def tela_do_navegador(self, _consulta: dict[str, str]) -> tuple[str, Iterator[bytes]]:
         """A tela ao vivo, num `<img>`: um JPEG a cada mudança da página."""

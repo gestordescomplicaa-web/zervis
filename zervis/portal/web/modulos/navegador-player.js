@@ -18,7 +18,7 @@ import { compartilhado } from "./estado.js";
 /** @typedef {{ disponivel: boolean, falta: string, aberto: boolean, endereco: string, titulo: string, modo: string, parado: boolean, passo: Passo | null, passos: Passo[], gravacao?: Gravacao | null, gravado?: Gravado | null, propondo?: boolean, roteiro?: RoteiroRodando | null, lote?: LoteRodando | null }} EstadoNavegador */
 /** @typedef {{ n: number, valores: Record<string, string>, estado: string, detalhe: string }} LinhaLote */
 /** @typedef {{ id: string, estado: string, titulo: string, colunas: { chave: string, rotulo: string }[], botao: string, itens: string, total: number, feitas: number, erros: number, aviso: string, minutos: number, linhas: LinhaLote[] }} CartaoLote */
-/** @typedef {{ id: string, estado: string, nome: string, titulo: string, quando: string, valores: { chave: string, rotulo: string, exemplo: string }[], passos: string[], pronto: string }} Proposta */
+/** @typedef {{ id: string, estado: string, nome: string, titulo: string, quando: string, valores: { chave: string, rotulo: string, exemplo: string }[], passos: string[], pronto: string, tipo?: string, trocas?: { n: number, antes: string, depois: string }[], mais?: number }} Proposta */
 
 const TAMANHO = "ze-navegador-tamanho";
 const PERIODO_MS = 1500;
@@ -343,9 +343,22 @@ function comValores(texto, valores) {
   });
 }
 
+/** A correção de um roteiro que parou num passo (ADR 0145, ponto 6c): só os passos que mudaram,
+ * o de antes riscado. Salvar reescreve o roteiro; "Manter como está" descarta a proposta.
+ * @param {Proposta} r */
+function cartaoCorrecao(r) {
+  if (r.estado === "salva") return `<div class="cartao-roteiro curto" data-roteiro="${esc(r.id)}">${icone("route")}<div><strong>Roteiro corrigido</strong><small>${esc(r.titulo)}</small></div><a class="acao discreta" href="#skills">Ver em Skills</a></div>`;
+  if (r.estado === "descartada") return `<div class="cartao-roteiro curto" data-roteiro="${esc(r.id)}">${icone("route")}<div><strong>Roteiro mantido</strong><small>${esc(r.titulo)}</small></div></div>`;
+  const trocas = (r.trocas || []).map((x) => `<div class="troca-rot"><small>Passo ${x.n}</small>${x.antes ? `<span class="antes-rot">${esc(x.antes)}</span>` : ""}${x.depois ? `<span class="depois-rot">${esc(x.depois)}</span>` : ""}</div>`).join("");
+  const mais = r.mais ? `<span class="suave">e mais ${r.mais} ${r.mais === 1 ? "passo" : "passos"}</span>` : "";
+  const acoes = `${botao("check", "Salvar correção", "rot-salvar", "principal", `data-id="${esc(r.id)}"`)}<button type="button" class="discreta-rot" data-acao="rot-descartar" data-id="${esc(r.id)}">Manter como está</button>`;
+  return `<div class="cartao-roteiro" data-roteiro="${esc(r.id)}"><div class="topo-rot">${icone("route")}<strong>Corrigir roteiro</strong><small>${esc(r.titulo)}</small></div>${trocas}${mais}<div class="acoes-rot">${acoes}</div></div>`;
+}
+
 /** O roteiro proposto de uma gravação, no chat (ADR 0145). @param {Proposta | undefined} r @param {boolean} [editando] */
 export function cartaoRoteiro(r, editando = false) {
   if (!r?.id) return "";
+  if (r.tipo === "correcao") return cartaoCorrecao(r);
   if (r.estado === "salva") return `<div class="cartao-roteiro curto" data-roteiro="${esc(r.id)}">${icone("route")}<div><strong>Roteiro salvo</strong><small>${esc(r.titulo)}</small></div><a class="acao discreta" href="#skills">Ver em Skills</a></div>`;
   if (r.estado === "descartada") return `<div class="cartao-roteiro curto" data-roteiro="${esc(r.id)}">${icone("route")}<div><strong>Roteiro descartado</strong><small>${esc(r.titulo)}</small></div></div>`;
   const valores = r.valores.length ? r.valores.map((v) => `<span class="valor-rot"><b>${esc(v.rotulo)}</b><span>${esc(v.exemplo)}</span></span>`).join("") : "<span class=\"suave\">Nenhum</span>";
@@ -644,6 +657,10 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .cartao-roteiro ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .cartao-roteiro .suave { color: var(--apagado); }
 .cartao-roteiro .acoes-rot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cartao-roteiro .troca-rot { display: grid; gap: 4px; padding: 8px 10px; border-radius: 8px; background: var(--fundo); border: 1px solid var(--borda); }
+.cartao-roteiro .troca-rot small { color: var(--suave); }
+.cartao-roteiro .troca-rot .antes-rot { color: var(--apagado); text-decoration: line-through; overflow-wrap: anywhere; }
+.cartao-roteiro .troca-rot .depois-rot { color: var(--texto); overflow-wrap: anywhere; }
 .cartao-lote { box-sizing: border-box; width: 100%; max-width: 520px; min-width: 0; display: grid; gap: 12px; padding: 14px 16px; margin-top: 8px; border-radius: 12px; border: 1px solid var(--borda-forte); background: var(--vidro); font-size: 13px; }
 .cartao-lote .topo-rot .i, .cartao-lote.curto > .i { width: 16px; height: 16px; color: var(--acento); flex: none; }
 .cartao-lote .topo-rot { display: flex; align-items: center; gap: 8px; }

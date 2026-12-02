@@ -165,6 +165,9 @@ class Controle:
         self.lote: dict[str, Any] | None = None  # uma lista rodando: qual linha de quantas
         self.lote_do_pedido = ""  # o lote montado no pedido de agora (o cartão vai na resposta)
         self.baixados: list[str] = []  # o que um site baixou no pedido de agora (vai ao chat)
+        # O roteiro que parou num passo que não bateu (o site mudou): de onde o modelo continuou,
+        # para propor a correção no fim do pedido (ADR 0145, ponto 6c).
+        self.correcao: dict[str, Any] | None = None
         # O pedido como quem usa escreveu, sem a memória, os avisos e o foco que o núcleo junta
         # antes do cérebro: a política lê só o que veio dela (`novo_pedido`).
         self.pedido_cru = ""
@@ -211,7 +214,7 @@ class Controle:
         podem ir para os campos sem pergunta (`cerebro/navegador.do_pedido`)."""
         with self._trava:
             self.parado, self._novo, self.roteiro_do_pedido = False, True, ""
-            self.lote_do_pedido, self.baixados = "", []
+            self.lote_do_pedido, self.baixados, self.correcao = "", [], None
             cru, self.pedido_cru = self.pedido_cru, ""
         # O cérebro recebe o pedido com o contexto junto (a memória que mudou, um aviso dado):
         # as palavras e os verbos desse contexto não são de quem usa.
@@ -293,6 +296,30 @@ class Controle:
                 self.feitos.extend(passos)
         janela.guardar_em_breve()  # a janela que a ferramenta abrir vai para a área do Zé
         return None
+
+    def roteiro_parou(self, nome: str, n: int, valores: dict[str, Any]) -> None:
+        """Um passo do roteiro não bateu: o modelo continua com as ferramentas do navegador, e o
+        caminho que ele fizer dali é a correção proposta no fim do pedido."""
+        with self._trava:
+            desde = len(self.feitos) if self.feitos is not None else -1
+            self.correcao = {"nome": nome, "n": n, "valores": dict(valores), "desde": desde}
+
+    def correcao_do_pedido(self) -> dict[str, Any] | None:
+        """O roteiro que parou e os passos que o modelo fez dali; None se não houve, se algum
+        elemento não estava na leitura (o caminho não se repetiria) ou se quem usa parou."""
+        with self._trava:
+            correcao, feitos, self.correcao = self.correcao, self.feitos, None
+            if correcao is None or feitos is None or correcao["desde"] < 0 or self.parado:
+                return None
+            passos = list(feitos[correcao["desde"] :])
+        if not any(p.get("acao") != "abrir" for p in passos):
+            return None
+        return {
+            "nome": correcao["nome"],
+            "n": correcao["n"],
+            "valores": correcao["valores"],
+            "passos": passos,
+        }
 
     def tarefa_guardavel(self) -> list[dict[str, Any]] | None:
         """Os passos da tarefa de agora, se ela pode virar roteiro: feita pelo Zé (não por um
