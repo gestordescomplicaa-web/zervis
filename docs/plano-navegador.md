@@ -75,7 +75,7 @@ dados que mudam a cada vez e para listas: no fundo, RPA, com a IA só onde preci
   que continua do mesmo passo, o erro de uma linha que não para as outras e o relatório no fim.
 - [x] **Baixar o que cada linha gera** (PDF, XML): o que um roteiro baixa vai ao chat ou à linha
   do lote, e "Baixar as notas" junta tudo num zip (ADR 0145, ponto 9).
-- [ ] **A planilha em Excel** (`.xlsx`) como lista, além do CSV.
+- [x] **A planilha em Excel** (`.xlsx`) como lista, além do CSV, e anexada ao chat.
 - [x] **Guardar como roteiro** uma tarefa que o Zé fez sozinho: ele navega por conta própria e,
   quando dá certo, o caminho vira roteiro pelo cartão "Navegador" ou pela voz. Com cinco passos
   ou mais, ele oferece guardar. É o jeito principal: gravar fica para o que ele não acha sozinho.

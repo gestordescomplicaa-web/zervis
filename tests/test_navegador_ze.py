@@ -323,6 +323,51 @@ def test_o_pedido_que_manda_fazer_autoriza_a_tarefa() -> None:
     assert not sem(P + "browser_click", {"element": "Excluir", "target": "e23"})
 
 
+def test_o_clique_pelo_texto_segue_a_mesma_regra() -> None:
+    """03/12/2026, no Convertio: "faça tudo e já me entregue o arquivo pronto", e o "Selecionar
+    arquivos" é um texto sem referência na leitura. O Zé clicou por `text=`, que a regra não
+    conhecia, e pediu o "sim" duas vezes (a primeira falhou: eram dois iguais). O seletor que diz
+    o texto ou o papel e o nome vale como a referência; o que não diz continua perguntando."""
+    sem = navegador.autoaprovar
+    clicar = P + "browser_click"
+    navegador.lembrar_pedido(
+        "acesse o https://convertio.co/ e transforme esse PDF em PNG, faça tudo e já me entregue"
+    )
+    for alvo in (
+        "text=Selecionar arquivos",
+        "text=Selecionar arquivos >> nth=0",
+        'text="Selecionar arquivos"',
+        'internal:text="Selecionar arquivos"i >> nth=1',
+        'role=button[name="Converter"]',
+        "role=link[name='Descarregar' i]",
+    ):
+        assert sem(clicar, {"element": "Selecionar arquivos", "target": alvo}), alvo
+    # O grave que o pedido não disse continua perguntando, pelo texto também.
+    assert not sem(clicar, {"element": "Pagar", "target": "text=Pagar com PIX"})
+    assert not sem(clicar, {"element": "Excluir", "target": 'role=button[name="Excluir conta"]'})
+    # O seletor que não diz em que clica: falhar fechado.
+    for alvo in (
+        "#upload",
+        "div.botao >> nth=0",
+        "text=/selecionar/i",
+        "text=Selecionar >> css=button",
+        'text="Pa\\gar"',
+        "text=",
+        "xpath=//button",
+    ):
+        assert not sem(clicar, {"element": "Selecionar", "target": alvo}), alvo
+    # Digitar segue só pela referência: o seletor não diz se o campo é de senha.
+    assert not sem(P + "browser_type", {"target": "text=Nome", "text": "Ana"})
+    # Num pedido que só olha, o clique pelo texto num botão comum roda, e o de efeito pergunta.
+    navegador.lembrar_pedido("vê o que tem nesse site")
+    assert sem(clicar, {"element": "Mais opções", "target": "text=Mais opções"})
+    assert not sem(clicar, {"element": "Converter", "target": "text=Enviar arquivo"})
+    assert navegador.pelo_seletor("text=Selecionar arquivos >> nth=0") == (
+        "text",
+        "Selecionar arquivos",
+    )
+
+
 def test_a_tarefa_segue_no_pronto_e_o_grave_nao_se_confunde() -> None:
     """ "pronto, entrei" e "continua" seguem a tarefa autorizada; uma tarefa nova que só olha
     troca. "Página" não é pagar, "comprovante" não é comprar, e o campo "Forma de pagamento"

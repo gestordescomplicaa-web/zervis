@@ -122,6 +122,18 @@ NAVEGAR = {"Tab", "Escape", "ArrowLeft", "ArrowRight"}
 _ALVO = re.compile(r'^\s*- ([a-zA-Z]+)(?: "((?:[^"\\]|\\.)*)")?[^\n]*\[ref=([^\]]+)\]')
 MAXIMO_ALVOS = 5000
 _ALVOS: dict[str, tuple[str, str]] = {}  # ref -> (papel, nome), das leituras da página
+# O clique também chega por seletor do Playwright, no lugar da referência: o texto que a página
+# mostra sem referência (o "Selecionar arquivos" do Convertio é um <span>) só se alcança assim.
+# Pelo texto ou pelo papel e nome, o seletor diz em que clica, e vale a mesma regra; com
+# `>> nth=N` no fim (o primeiro de dois iguais) também. CSS, XPath, regex, uma cadeia e o texto
+# com barra invertida (um escape esconderia a palavra) não dizem: o clique pergunta.
+_NTH = re.compile(r"\s*>>\s*nth=-?\d+\s*$")
+_SELETOR_TEXTO = re.compile(
+    r"""(?:internal:)?text=(?:"([^"\\]+)"[is]?|'([^'\\]+)'[is]?|([^"'/>\\][^>\\]*))"""
+)
+_SELETOR_PAPEL = re.compile(
+    r"""(?:internal:)?role=([a-z]+)\s*\[\s*name\s*=\s*(?:"([^"\\]+)"|'([^'\\]+)')\s*[is]?\s*\]"""
+)
 _DIGITADO = [""]  # o papel do último campo em que o Zé digitou (decide o Enter depois dele)
 # Os últimos pedidos de quem usa (o de agora e os dois antes, para "pronto, continua"). Digitar
 # sem perguntar só vale para o que veio deles: uma página consegue ler um campo enquanto ele é
@@ -290,10 +302,32 @@ def alvo(ref: Any) -> tuple[str, str] | None:
     return _ALVOS.get(str(ref or ""))
 
 
+def pelo_seletor(seletor: Any) -> tuple[str, str] | None:
+    """O papel e o nome que um seletor de clique diz: `text=Selecionar arquivos` (papel "text"),
+    `role=button[name="Converter"]`, com ou sem `>> nth=0`. Outro seletor: None."""
+    sem_nth = _NTH.sub("", str(seletor or "").strip())
+    if m := _SELETOR_TEXTO.fullmatch(sem_nth):
+        nome = next(g for g in m.groups() if g is not None).strip()
+        return ("text", nome) if nome else None
+    if m := _SELETOR_PAPEL.fullmatch(sem_nth):
+        nome = (m[2] if m[2] is not None else m[3]).strip()
+        return (m[1], nome) if nome else None
+    return None
+
+
+def _alvo_do_passo(ferramenta: str, ref: Any) -> tuple[str, str] | None:
+    """O elemento de um passo: a referência da leitura e, só no clique, o seletor que diz o nome.
+    Digitar segue só pela referência: o seletor não diz se o campo é de senha."""
+    achado = _ALVOS.get(str(ref or ""))
+    if achado is None and ferramenta == "browser_click":
+        return pelo_seletor(ref)
+    return achado
+
+
 def sem_efeito(nome: str, entrada: dict[str, Any]) -> bool:
     """O passo não muda nada fora da tela: roda sem perguntar (ADR 0143)."""
     ferramenta = nome.removeprefix(PREFIXO)
-    alvo = _ALVOS.get(str(entrada.get("target", "")))
+    alvo = _alvo_do_passo(ferramenta, entrada.get("target"))
     papel, nome_alvo = alvo or ("", "")
     if EFEITO.search(f"{nome_alvo} {entrada.get('element', '')}"):
         return False
@@ -432,7 +466,7 @@ def autorizado_pelo_pedido(nome: str, entrada: dict[str, Any]) -> bool:
     if not alvos:
         return False
     for ref, texto in alvos:
-        achado = _ALVOS.get(str(ref or ""))
+        achado = _alvo_do_passo(ferramenta, ref)
         if achado is None:
             return False  # o alvo que a leitura não conhece: falhar fechado
         _papel, nome_alvo = achado
