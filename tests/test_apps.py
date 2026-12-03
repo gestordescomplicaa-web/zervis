@@ -27,6 +27,7 @@ class ComposioFalso:
         self.ferramentas: dict[str, list[dict[str, Any]]] = {}
         self.catalogo: list[dict[str, Any]] = []
         self.sessoes = 0
+        self.usuarios: dict[str, str] = {}  # sessão -> usuário
         self.sessao_perdida = False
         self.chave_valida = "ak_certa"
         self.resultado: dict[str, Any] = {"data": {"ok": True}, "error": None, "log_id": "l1"}
@@ -41,19 +42,25 @@ class ComposioFalso:
             return 401, {"error": {"message": "invalid api key"}}
         if caminho.endswith("/tool_router/session") and metodo == "POST":
             self.sessoes += 1
+            self.usuarios[f"trs_{self.sessoes}"] = corpo["user_id"]
             return 201, {"session_id": f"trs_{self.sessoes}", "mcp": {"type": "http", "url": "x"}}
         if "/tool_router/session/" in caminho and self.sessao_perdida:
             self.sessao_perdida = False
             return 404, {"error": {"message": "session not found"}}
         if caminho.endswith("/link"):
             conta = {"id": f"ca_{len(self.contas) + 1}", "toolkit": {"slug": corpo["toolkit"]}}
-            self.contas.append({**conta, "alias": corpo["alias"], "status": "INITIATED"})
+            usuario = self.usuarios.get(caminho.split("/")[-2], "")
+            self.contas.append(
+                {**conta, "alias": corpo["alias"], "status": "INITIATED", "user_id": usuario}
+            )
             return 201, {
                 "redirect_url": "https://connect.composio.dev/x",
                 "connected_account_id": conta["id"],
             }
         if caminho.endswith("/connected_accounts"):
-            return 200, {"items": self.contas, "next_cursor": None}
+            dono = consulta.get("user_ids")
+            itens = [c for c in self.contas if not c.get("user_id") or c["user_id"] == dono]
+            return 200, {"items": itens, "next_cursor": None}
         if "/connected_accounts/" in caminho and metodo == "DELETE":
             apagada = caminho.rsplit("/", 1)[1]
             self.contas = [c for c in self.contas if c["id"] != apagada]

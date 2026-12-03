@@ -59,7 +59,7 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .ap-mosaico { display: grid; grid-template-columns: repeat(4, 52px); gap: 12px; }
 .ap-mosaico .ap-logo:nth-child(odd) { translate: 0 8px; }
 .ap-veu { position: fixed; inset: 0; background: rgb(3 6 8 / .62); z-index: 40; animation: ap-aparecer .2s var(--saida); }
-.ap-folha { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100%); z-index: 41; display: flex; flex-direction: column;
+.ap-folha { position: fixed; top: 0; right: 0; bottom: 0; width: min(480px, 100%); z-index: 41; display: flex; flex-direction: column;
   background: var(--fundo-2); border-left: 1px solid var(--borda-forte); box-shadow: -24px 0 60px rgb(0 0 0 / .45); animation: ap-entrar .28s var(--saida); }
 @keyframes ap-aparecer { from { opacity: 0; } }
 @keyframes ap-entrar { from { transform: translateX(32px); opacity: 0; } }
@@ -85,9 +85,9 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .ap-regra { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
 .ap-regra + .ap-regra { border-top: 1px solid var(--borda); }
 .ap-regra .ap-texto strong { font-size: 13.5px; }
-.ap-regra .ap-texto small { color: var(--apagado); font-size: 12px; }
+.ap-regra .ap-texto small { color: var(--apagado); font-size: 12px; white-space: nowrap; }
 .ap-segmento { display: inline-flex; padding: 3px; gap: 2px; border-radius: 9px; background: var(--fundo); border: 1px solid var(--borda); flex: none; }
-.ap-segmento button { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--suave); font: 500 12.5px var(--sans); cursor: pointer; white-space: nowrap; }
+.ap-segmento button { height: 26px; padding: 0 9px; border: 0; border-radius: 6px; background: none; color: var(--suave); font: 500 12.5px var(--sans); cursor: pointer; white-space: nowrap; }
 .ap-segmento button:hover { color: var(--texto); }
 .ap-segmento button[aria-pressed="true"] { background: var(--vidro-forte); color: var(--texto); box-shadow: 0 1px 2px rgb(0 0 0 / .4), inset 0 0 0 1px var(--borda-forte); }
 .ap-segmento button[aria-pressed="true"][data-valor="livre"] { color: var(--bom); }
@@ -114,6 +114,21 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .ap-passos li.ap-feito svg.i { color: var(--bom); }
 .ap-passos li.ap-agora { color: var(--texto); }
 .ap-passos li.ap-agora svg.i { color: var(--acento); }
+.ap-escopo { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 2px; }
+.ap-escopo .escolha-botao { gap: 9px; max-width: 300px; padding: 8px 14px 8px 12px; border: 1px solid var(--borda-forte); background: var(--vidro); font: 500 13.5px var(--sans); color: var(--texto); border-radius: 10px; }
+.ap-escopo .escolha-botao svg.i { width: 16px; height: 16px; color: var(--acento); }
+.ap-escopo .escolha-menu { min-width: 300px; }
+.ap-escopo p { margin: 0; color: var(--suave); font-size: 13px; }
+.ap-escopo p .mono { color: var(--apagado); font-size: 12px; margin-left: 6px; }
+.ap-vazio { display: flex; align-items: center; gap: 16px; padding: 20px 22px; border: 1px dashed var(--borda-forte); border-radius: var(--raio); }
+.ap-icone-vazio { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 11px; background: var(--acento-suave); color: var(--acento); }
+.ap-icone-vazio svg.i { width: 20px; height: 20px; }
+.ap-vazio strong { display: block; font-weight: 500; }
+.ap-vazio small { color: var(--suave); }
+.ap-folha header small svg.i { width: 13px; height: 13px; vertical-align: -2px; margin-right: 3px; }
+.ap-sessao-apps .ap-linha { padding: 10px 14px; }
+.ap-sessao-apps .ap-logo.p { width: 30px; height: 30px; }
+.ap-sessao-apps .sub { margin: 8px 0 0; }
 .ap-chave { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .ap-nova-chave { flex: 1; }
 .ap-chave .mono { padding: 8px 12px; border-radius: 9px; background: var(--fundo-2); border: 1px solid var(--borda); color: var(--suave); }

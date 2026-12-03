@@ -168,7 +168,9 @@ PAGINAS: dict[str, Pagina] = {
         "WhatsApp e mais de 2 mil), conectadas pelo Composio com a chave de projeto de quem usa: "
         "o que está conectado, várias contas por app com nome (pessoal, trabalho), as expiradas "
         "para reconectar e as permissões de cada app (Ler e Agir: livre, pede aprovação ou "
-        "bloqueada, também por ferramenta); conectar é pelo login do serviço, na página (ADR 0148)",
+        "bloqueada, também por ferramenta); conectar é pelo login do serviço, na página "
+        "(ADR 0148); um seletor escolhe de quem são as contas: Pessoal (na conversa com o Zé) "
+        "ou um projeto (as contas do cliente, só nas sessões de código dele, ADR 0149)",
         ("apps_listar", "app_ferramentas", "app_executar"),
         ("app", "apps", "composio", "gmail", "notion"),
     ),

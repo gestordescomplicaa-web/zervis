@@ -97,20 +97,20 @@
   "Documentos": [],
   "E-mail": [],
   "Gerenciar": [
-   "apps/ferramentas(app)"
+   "apps/ferramentas(app,projeto)"
   ],
   "Gerenciar (2)": [
-   "apps/ferramentas(app)"
+   "apps/ferramentas(app,projeto)"
   ],
   "Gerenciar (3)": [
-   "apps/ferramentas(app)"
+   "apps/ferramentas(app,projeto)"
   ],
   "GitHub": [],
   "Gmail": [
-   "apps/ferramentas(app)"
+   "apps/ferramentas(app,projeto)"
   ],
   "Google Calendar": [
-   "apps/ferramentas(app)"
+   "apps/ferramentas(app,projeto)"
   ],
   "Google Drive": [],
   "Google Sheets": [],
@@ -118,15 +118,16 @@
   "Instagram": [],
   "Marketing": [],
   "Notion": [
-   "apps/ferramentas(app)"
+   "apps/ferramentas(app,projeto)"
   ],
   "Outlook": [],
   "Pagamentos": [],
+  "Pessoal ▾": [],
   "Pipedrive": [],
   "Planilhas": [],
   "Projetos": [],
   "Reconectar": [
-   "apps/conectar(agir,app,ler,nome)",
+   "apps/conectar(agir,app,ler,nome,projeto)",
    "link/abrir(url)"
   ],
   "Redes sociais": [],

@@ -9,6 +9,7 @@ onde a pessoa faz o login no site do serviço.
 """
 
 import asyncio
+from pathlib import Path
 from typing import Any
 
 from claude_agent_sdk import SdkMcpTool, tool
@@ -39,6 +40,12 @@ def _resumo() -> dict[str, Any]:
             }
             for app, contas in por_app.items()
         ],
+        # Os projetos com apps (ADR 0149): valem nas sessões de código deles, não aqui.
+        "projetos_com_apps": [
+            {"projeto": Path(pasta).name, "contas": n}
+            for pasta, n in apps.PADRAO.contagens().items()
+            if pasta and n
+        ],
         **({"erro": estado["erro"]} if estado.get("erro") else {}),
     }
 
@@ -46,10 +53,12 @@ def _resumo() -> dict[str, Any]:
 def ferramentas() -> list[SdkMcpTool[Any]]:
     @tool(
         "apps_listar",
-        "Os apps de quem usa conectados pelo Composio (página Apps): cada app (gmail, notion, "
-        "googlecalendar...), as contas com nome (pessoal, trabalho) e se estão conectadas ou "
-        "expiradas, e as permissões (ler e agir: livre, pergunta ou bloqueada). Use antes de "
-        "usar um app. Conectar ou reconectar é na página Apps, pelo login do serviço. Só lê.",
+        "Os apps pessoais de quem usa conectados pelo Composio (página Apps): cada app (gmail, "
+        "notion, googlecalendar...), as contas com nome (pessoal, trabalho) e se estão "
+        "conectadas ou expiradas, e as permissões (ler e agir: livre, pergunta ou bloqueada). "
+        "Traz também os projetos com apps do cliente, que valem só nas sessões de código "
+        "daqueles projetos. Use antes de usar um app. Conectar ou reconectar é na página Apps, "
+        "pelo login do serviço. Só lê.",
         {},
     )
     async def apps_listar(_: dict[str, Any]) -> dict[str, Any]:

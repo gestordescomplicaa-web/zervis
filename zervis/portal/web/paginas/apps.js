@@ -1,22 +1,28 @@
-import { ACOES, recarregar } from "../modulos/acoes.js";
+import { ACOES, ESCOLHAS, recarregar } from "../modulos/acoes.js";
 import "../modulos/apps-estilo.js";
-import { PAINEL_COMPOSIO, PERMISSOES, desde, externo, inicio, logo, quantas, segmento } from "../modulos/apps-pecas.js";
+import { PERMISSOES, ajustesHtml, desde, esperaHtml, inicio, logo, quantas, segmento, semApps } from "../modulos/apps-pecas.js";
 import { icone } from "../modulos/casca.js";
-import { NO_PC, PAGINAS, api, botao, cabeca, confirmar, esc, ocupado, sub, toast } from "../painel.js";
+import { NO_PC, PAGINAS, api, botao, cabeca, confirmar, esc, escolha, ocupado, sub, toast } from "../painel.js";
 
 // A página Apps (ADR 0148): as contas de outros serviços pelo Composio, com a chave de quem usa.
-// Conectar e gerenciar abrem uma folha ao lado, sem sair do catálogo.
+// Conectar e gerenciar abrem uma folha ao lado, sem sair do catálogo. O seletor escolhe de quem
+// são as contas (ADR 0149): as suas (Pessoal) ou as do cliente, num projeto.
 
 const ESPERA_MS = 2000;
 const LIMITE_MS = 10 * 60 * 1000;
 const POR_VEZ = 24;
-const LEMBRAR = "ze.apps-aba";
+const LEMBRAR = "ze.apps-aba", LEMBRAR_ESCOPO = "ze.apps-escopo";
 
 /** @type {any} */ let estado = null;
 /** @type {any} */ let catalogo = null;
 /** @type {any} */ let folha = null; // { modo, app, ... } da folha aberta
-let aba = "apps", busca = "", filtro = -1, quantos = POR_VEZ, espera = 0;
-try { aba = localStorage.getItem(LEMBRAR) || aba; } catch { /* sem armazenamento: começa em Apps */ }
+let aba = "apps", escopo = "", busca = "", filtro = -1, quantos = POR_VEZ, espera = 0;
+try { aba = localStorage.getItem(LEMBRAR) || aba; escopo = localStorage.getItem(LEMBRAR_ESCOPO) || ""; } catch { /* sem armazenamento: Apps, Pessoal */ }
+const lembrar = (chave, valor) => { try { localStorage.setItem(chave, valor); } catch { /* vale só agora */ } };
+/** O pedido com o escopo (vazio é o Pessoal), e o estado do escopo. */
+const doEscopo = (dados) => ({ ...dados, projeto: escopo });
+const lerEstado = () => (escopo ? api("apps/projeto", { projeto: escopo }) : api("apps"));
+const projeto = () => (estado?.projetos || []).find((x) => x.pasta === escopo);
 
 const nomeDe = (app) => estado?.nomes?.[app] || catalogo?.apps.find((a) => a[0] === app)?.[1] || app;
 const categoriaDe = (app) => catalogo?.categorias?.[app] || "Outros";
@@ -33,9 +39,20 @@ function linhaConta(c) {
     <span class="ap-estado ${vencida ? "expirado" : ""}">${vencida ? "Expirado" : "Conectado"}</span><div class="botoes">${acao}</div></div>`;
 }
 
+function seletor() {
+  const p = projeto();
+  const grupos = [{ titulo: "Você", itens: [{ valor: "pessoal", nome: "Pessoal", detalhe: quantas(estado.pessoais || 0, "conta", "contas") }] }];
+  if (estado.projetos?.length) grupos.push({ titulo: "Projetos", itens: estado.projetos.map((x) => ({ valor: x.pasta, nome: x.nome,
+    detalhe: `${x.contas ? quantas(x.contas, "conta", "contas") : "Nenhum app"}${x.empresa ? ` · Empresa ${x.empresa}` : ""}` })) });
+  const menu = escolha("apps-escopo", p ? p.nome : "Pessoal", grupos, p ? p.pasta : "pessoal", "De quem são as contas")
+    .replace('<span class="valor-escolha">', `${icone(p ? "folder" : "user")}<span class="valor-escolha">`);
+  const frase = p ? `Contas do projeto, usadas nas sessões dele.<span class="mono">${esc(p.mostrar)}</span>` : "Contas suas, usadas na conversa com o Zé.";
+  return `<div class="ap-escopo">${menu}<p>${frase}</p></div>`;
+}
+
 function conectados() {
   const contas = (estado.contas || []).filter((c) => c.estado !== "aguardando");
-  if (!contas.length) return "";
+  if (!contas.length) return projeto() ? semApps(projeto().nome) : "";
   return `<div class="ap-titulo"><h2>Conectados</h2><span class="ap-n">${contas.length}</span></div><div class="ap-lista">${contas.map(linhaConta).join("")}</div>`;
 }
 
@@ -64,19 +81,14 @@ const doCatalogo = () => `<div class="ap-titulo"><h2>Catálogo</h2><span class="
     `<button type="button" class="ap-filtro" data-acao="ap-filtro" data-filtro="${i - 1}" aria-pressed="${i - 1 === filtro}">${esc(f)}</button>`).join("")}</div>
   <div id="ap-catalogo">${grade()}</div>`;
 
-const ajustes = () => estado.configurado ? `<section class="cartao">
-    <div class="cabeca"><h2>Composio</h2><span class="etiqueta bom">Configurado</span></div>
-    ${sub("A conta que conecta os apps.")}
-    <div class="ap-chave" id="ap-chave-atual"><span>Chave de projeto</span><span class="mono">ak_••••••••••••${esc(estado.chave)}</span>
-      ${botao("Trocar chave", "ap-trocar")}<span class="botoes">${botao("Remover", "ap-chave-remover", "", "perigo")}</span></div>
-    ${externo("Abrir o Composio", PAINEL_COMPOSIO)}
-  </section>` : inicio();
+const ajustes = () => (estado.configurado ? ajustesHtml(estado.chave) : inicio());
 
 PAGINAS.apps = async () => {
-  estado = await api("apps");
+  // O projeto lembrado que sumiu (a pasta saiu) volta ao Pessoal.
+  estado = await lerEstado().catch((erro) => { if (!escopo) throw erro; escopo = ""; lembrar(LEMBRAR_ESCOPO, ""); return api("apps"); });
   if (estado.configurado && !catalogo) catalogo = await api("apps/catalogo").catch(() => null);
   const faixa = estado.erro ? `<div class="faixa"><span>${esc(estado.erro)}</span></div>` : "";
-  const corpo = aba === "ajustes" ? ajustes() : estado.configurado ? `${conectados()}${doCatalogo()}` : inicio();
+  const corpo = aba === "ajustes" ? ajustes() : estado.configurado ? `${seletor()}${conectados()}${doCatalogo()}` : inicio();
   return `${cabeca("Apps")}${sub("Contas de outros serviços que o Zé usa nas tarefas.")}${abas()}${faixa}${corpo}`;
 };
 
@@ -91,7 +103,7 @@ function regras(app, contagem = {}) {
   </div></div>`;
 }
 
-const cabecaFolha = (app, detalhe) => `<header>${logo(app, "g")}<div><h2 id="ap-folha-titulo">${esc(nomeDe(app))}</h2><small>${esc(detalhe)}</small></div><button type="button" class="x" data-acao="ap-fechar" aria-label="Fechar">${icone("x")}</button></header>`;
+const cabecaFolha = (app, detalhe) => `<header>${logo(app, "g")}<div><h2 id="ap-folha-titulo">${esc(nomeDe(app))}</h2><small>${esc(detalhe)}${projeto() ? ` · ${icone("folder")}${esc(projeto().nome)}` : ""}</small></div><button type="button" class="x" data-acao="ap-fechar" aria-label="Fechar">${icone("x")}</button></header>`;
 
 const MODOS = {
   conectar: (f) => `${cabecaFolha(f.app, categoriaDe(f.app))}
@@ -101,21 +113,7 @@ const MODOS = {
       ${regras(f.app)}
     </div>
     <footer>${botao("Cancelar", "ap-fechar")}${botao(`Continuar no ${esc(nomeDe(f.app))} ${icone("arrow-up-right")}`, "ap-continuar", "", "principal")}</footer>`,
-  aguardando: (f) => `${cabecaFolha(f.app, `Conta: ${f.nome}`)}
-    <div class="ap-corpo">
-      <div class="ap-espera">
-        <div class="ap-arco"><svg viewBox="0 0 92 92" aria-hidden="true"><circle cx="46" cy="46" r="44" stroke="var(--borda-forte)"/><circle cx="46" cy="46" r="44" stroke="${f.falhou ? "var(--alerta)" : "var(--acento)"}" stroke-linecap="round" stroke-dasharray="70 400" transform="rotate(-90 46 46)"/></svg>${logo(f.app, "g")}</div>
-        <strong>${f.falhou ? "Login não concluído" : `Aguardando o login no ${esc(nomeDe(f.app))}`}</strong>
-        <small>${f.falhou ? "A conta não foi conectada." : "Conclua na aba que abriu."}</small>
-        <div class="botoes">${f.falhou ? botao("Tentar de novo", "ap-tentar", "", "principal") : `<a class="acao" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">Abrir de novo ${icone("arrow-up-right")}</a>`}</div>
-      </div>
-      <ol class="ap-passos">
-        <li class="ap-feito">${icone("circle-check")}Link de login criado</li>
-        <li class="${f.falhou ? "" : "ap-agora"}">${icone(f.falhou ? "circle" : "circle-dot")}Login no ${esc(nomeDe(f.app))}</li>
-        <li>${icone("circle")}Conta disponível para o Zé</li>
-      </ol>
-    </div>
-    <footer>${botao("Cancelar", "ap-cancelar")}</footer>`,
+  aguardando: (f) => `${cabecaFolha(f.app, `Conta: ${f.nome}`)}${esperaHtml(f, nomeDe(f.app))}`,
   gerenciar: (f) => {
     const contas = contasDe(f.app);
     const linhas = contas.map((c) => `<div class="ap-linha"><div class="ap-texto"><strong>${esc(c.nome)}</strong><small>${c.estado === "expirado" ? "Login vencido" : desde(c.desde)}</small></div>
@@ -159,7 +157,7 @@ function aguardar() {
   espera = setInterval(async () => {
     if (!folha || folha.modo !== "aguardando" || Date.now() > ate) { clearInterval(espera); return; }
     try {
-      const r = await api("apps");
+      const r = await lerEstado();
       const conta = (r.contas || []).find((c) => c.id === folha?.conta);
       if (!conta || conta.estado === "aguardando") return;
       clearInterval(espera);
@@ -176,7 +174,7 @@ async function conectar(b, app, nome, ler, agir) {
   const guia = NO_PC ? null : window.open("about:blank", "_blank");
   if (guia) guia.opener = null;
   let r;
-  try { r = await ocupado(b, () => api("apps/conectar", { app, nome, ler, agir })); }
+  try { r = await ocupado(b, () => api("apps/conectar", doEscopo({ app, nome, ler, agir }))); }
   catch (erro) { guia?.close(); throw erro; }
   if (guia) guia.location.href = r.url;
   else if (NO_PC) api("link/abrir", { url: r.url }).catch(() => window.open(r.url, "_blank", "noopener"));
@@ -186,7 +184,7 @@ async function conectar(b, app, nome, ler, agir) {
 
 async function carregarFerramentas() {
   const f = folha;
-  const { ferramentas } = await api("apps/ferramentas", { app: f.app });
+  const { ferramentas } = await api("apps/ferramentas", doEscopo({ app: f.app }));
   if (folha !== f) return;
   f.lista = ferramentas;
   f.contagem = { ler: ferramentas.filter((t) => t.tipo === "ler").length, agir: ferramentas.filter((t) => t.tipo === "agir").length };
@@ -200,8 +198,7 @@ function atualizarGrade() {
 
 Object.assign(ACOES, {
   "ap-aba": (b) => {
-    aba = b.dataset.aba;
-    try { localStorage.setItem(LEMBRAR, aba); } catch { /* vale só agora */ }
+    aba = b.dataset.aba; lembrar(LEMBRAR, aba);
     return recarregar();
   },
   "ap-chave": async (b) => {
@@ -244,10 +241,10 @@ Object.assign(ACOES, {
   "ap-cancelar": async () => {
     const conta = folha?.conta;
     fecharFolha();
-    if (conta) await api("apps/desconectar", { conta }).catch(() => {}); // o login não terminado sai
+    if (conta) await api("apps/desconectar", doEscopo({ conta })).catch(() => {}); // o login não terminado sai
   },
   "ap-desconectar": (b) => confirmar(b, "Desconectar?", async () => {
-    estado = await api("apps/desconectar", { conta: b.dataset.conta });
+    estado = { ...estado, ...(await api("apps/desconectar", doEscopo({ conta: b.dataset.conta }))) };
     if (contasDe(folha.app).length) desenharFolha(); else fecharFolha();
     toast("Conta desconectada."); await recarregar();
   }),
@@ -258,14 +255,20 @@ Object.assign(ACOES, {
   "ap-salvar": async (b) => {
     const ferramentas = folha.ferramentas ? Object.fromEntries([...document.querySelectorAll(".ap-folha [data-ferramenta]")]
       .map((s) => [/** @type {HTMLElement} */ (s).dataset.ferramenta, /** @type {HTMLSelectElement} */ (s).value]).filter(([, v]) => v)) : undefined;
-    estado = await ocupado(b, () => api("apps/permissoes", { app: folha.app, ler: escolhido("ler"), agir: escolhido("agir"), ferramentas }));
+    estado = await ocupado(b, () => api("apps/permissoes", doEscopo({ app: folha.app, ler: escolhido("ler"), agir: escolhido("agir"), ferramentas })));
     toast("Permissões salvas."); fecharFolha(); await recarregar();
   },
   "ap-remover": (b) => confirmar(b, "Remover o app?", async () => {
-    await api("apps/remover", { app: folha.app });
+    await api("apps/remover", doEscopo({ app: folha.app }));
     toast(`${nomeDe(folha.app)} removido.`); fecharFolha(); await recarregar();
   }),
 });
+
+// O seletor Pessoal / projeto (o componente de escolha do painel).
+ESCOLHAS["apps-escopo"] = async (valor) => {
+  escopo = valor === "pessoal" ? "" : valor; lembrar(LEMBRAR_ESCOPO, escopo); quantos = POR_VEZ;
+  await recarregar();
+};
 
 document.addEventListener("input", (ev) => {
   if (/** @type {HTMLElement} */ (ev.target).id !== "ap-busca") return;

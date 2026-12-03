@@ -155,6 +155,7 @@
     "apps/remover",
     "apps/permissoes",
     "apps/ferramentas",
+    "apps/projeto",
     "conector/entrar",
     "conector/entrar/concluir",
     "conector/sair",
