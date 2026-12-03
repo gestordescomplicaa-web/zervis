@@ -83,7 +83,7 @@ Tudo isto é pela voz: no microfone do PC, no navegador ou no celular bloqueado,
 |---|---|
 | **Sessões com Claude Code e Codex** num terminal real, por projeto, com as suas contas. Cópia isolada (Git worktree) com prévia, aplicar e descartar. Aprovar pela voz ou pelo painel. | Pronto |
 | **Conectores MCP**: cole o JSON ou o `curl` que o serviço fornece. Login OAuth com renovação, permissão por ferramenta, e um cliente nunca aparece no projeto de outro. | Pronto |
-| **Apps**: Gmail, Notion, Google Calendar, WhatsApp e mais de 2 mil serviços pelo Composio, com a sua chave de projeto (o plano grátis basta para uso pessoal). Várias contas por app, com nome; ler é livre e agir pede o seu sim, ajustável por app e por ferramenta. | Pronto |
+| **Apps**: Gmail, Notion, Google Calendar, WhatsApp e mais de 2 mil serviços pelo Composio, com a sua chave de projeto (o plano grátis basta para uso pessoal). Várias contas por app, com nome; ler é livre e agir pede o seu sim, ajustável por app e por ferramenta. Por projeto, as contas do cliente valem só nas sessões de código dele. | Pronto |
 | **Integrar qualquer sistema** (skill `integrar-sistema`) e **fluxos no n8n** (skill `fluxos-n8n`): o Zé constrói e testa; o n8n executa; o vigia avisa se um n8n cai. | Pronto |
 
 ### Imersão: o Zé em holograma

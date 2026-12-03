@@ -156,3 +156,4 @@ Os ADRs ficam como foram escritos, com a data. Os mais antigos chamam o Zé de J
 | [0146](0146-ciclo-agentic.md) | O ciclo agentic: delegar, conferir, corrigir e aprender | Aceito |
 | [0147](0147-aprender-com-o-resultado.md) | Aprender com o resultado: o que deu certo no navegador vira roteiro sozinho | Aceito |
 | [0148](0148-apps-pelo-composio.md) | Apps pelo Composio, com a chave de quem usa | Aceito |
+| [0149](0149-apps-por-projeto.md) | Apps por projeto: as contas do cliente nas sessões de código dele | Aceito |

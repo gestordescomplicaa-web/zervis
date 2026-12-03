@@ -11,6 +11,10 @@ As permissões são por app, em dois grupos: Ler (buscar, listar, abrir) e Agir 
 apagar). Padrão: Ler livre, Agir pede a aprovação falada; Bloqueada nunca roda. O grupo de uma
 ferramenta vem das marcas que o Composio dá a ela (`readOnlyHint`, `createHint`...) e, sem elas,
 do verbo do nome; na dúvida, é Agir (falhar fechado).
+
+Escopos (ADR 0149): o Pessoal (as contas de quem usa, na conversa com o Zé) e um por projeto (as
+contas do cliente, nas sessões de código daquele projeto). Cada projeto é outro usuário no mesmo
+projeto Composio, com a própria sessão: um projeto não vê as contas de outro, nem as pessoais.
 """
 
 import json
@@ -19,298 +23,64 @@ import re
 import secrets
 import threading
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from zervis import lugares
+from zervis.apps.composio import (
+    CATALOGO_VALE_S,
+    CATEGORIAS,
+    EXECUTAR,
+    FERRAMENTA,
+    FILTROS,
+    LOGO_MAXIMO,
+    LOGOS,
+    NOME_CONTA,
+    PADRAO_PERMISSOES,
+    PAINEL_COMPOSIO,
+    PERMISSOES,
+    REGRA_LOGO,
+    RESULTADO_MAXIMO,
+    SLUG,
+    TIPOS_DE_LOGO,
+    AppsErro,
+    Composio,
+    Pedir,
+    SessaoPerdida,
+    _baixar,
+    _estado_da_conta,
+    _logo_reserva,
+    _parametros,
+    _pedir,
+    tipo_da_ferramenta,
+)
+
+__all__ = [
+    "EXECUTAR",
+    "LOGOS",
+    "PADRAO",
+    "PAINEL_COMPOSIO",
+    "PERMISSOES",
+    "REGRA_LOGO",
+    "Apps",
+    "AppsErro",
+    "tipo_da_ferramenta",
+]  # fmt: skip
 
 log = logging.getLogger(__name__)
-
-API = "https://backend.composio.dev/api/v3.1"
-API_CATALOGO = "https://backend.composio.dev/api/v3"  # a listagem de apps (como o OpenMausBot)
-LOGOS = "https://logos.composio.dev/api/"
-PAINEL_COMPOSIO = "https://dashboard.composio.dev/~/project/settings/api-keys"
-EXECUTAR = "mcp__jarvis__app_executar"
-
-PERMISSOES = ("livre", "pergunta", "bloqueada")
-PADRAO_PERMISSOES = {"ler": "livre", "agir": "pergunta"}
-# O primeiro verbo depois do nome do app, nas ferramentas sem marca: estes só leem.
-VERBOS_DE_LER = frozenset(
-    ("GET", "LIST", "FETCH", "SEARCH", "FIND", "READ", "RETRIEVE", "QUERY", "LOOKUP", "VIEW",
-     "DESCRIBE", "COUNT", "CHECK"),
-)  # fmt: skip
-MARCAS_DE_AGIR = frozenset(("createHint", "updateHint", "deleteHint", "destructiveHint"))
-SLUG = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
-FERRAMENTA = re.compile(r"[A-Z0-9][A-Z0-9_]{1,127}")
-NOME_CONTA = re.compile(r"[\w][\w .-]{0,39}")
-CATALOGO_VALE_S = 24 * 3600
-PAGINAS_CATALOGO = 5
-LOGO_MAXIMO = 512 * 1024
-RESULTADO_MAXIMO = 15_000
-TIPOS_DE_LOGO = ("image/svg+xml", "image/png", "image/jpeg", "image/webp")
-# A página de quem abre uma imagem de fora direto no navegador: nada roda nela.
-REGRA_LOGO = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
-
-# As categorias do Composio (em inglês) nos filtros do painel.
-CATEGORIAS = {
-    "email": "E-mail",
-    "email newsletters": "Marketing",
-    "calendar": "Agenda",
-    "scheduling & booking": "Agenda",
-    "documents": "Documentos",
-    "notes": "Documentos",
-    "spreadsheets": "Planilhas",
-    "databases": "Planilhas",
-    "team chat": "Comunicação",
-    "communication": "Comunicação",
-    "phone & sms": "Comunicação",
-    "video conferencing": "Comunicação",
-    "crm": "CRM",
-    "sales & crm": "CRM",
-    "project management": "Projetos",
-    "task management": "Projetos",
-    "social media accounts": "Redes sociais",
-    "social media marketing": "Redes sociais",
-    "marketing automation": "Marketing",
-    "marketing": "Marketing",
-    "payment processing": "Pagamentos",
-    "accounting": "Pagamentos",
-    "ecommerce": "Vendas",
-    "file management & storage": "Arquivos",
-    "developer tools": "Desenvolvimento",
-    "images & design": "Design",
-    "forms & surveys": "Formulários",
-    "customer support": "Atendimento",
-    "analytics": "Análise",
-    "business intelligence": "Análise",
-    "productivity": "Produtividade",
-    "team collaboration": "Produtividade",
-    "artificial intelligence": "IA",
-    "ai agents": "IA",
-    "ai content generation": "IA",
-    "video & audio": "Vídeo e áudio",
-}
-FILTROS = (
-    "E-mail", "Agenda", "Documentos", "Planilhas", "Comunicação", "CRM", "Projetos",
-    "Redes sociais", "Marketing", "Pagamentos", "Arquivos", "Desenvolvimento",
-)  # fmt: skip
-
-Pedir = Callable[[str, str, dict[str, Any] | None, dict[str, str], float], tuple[int, Any]]
+PESSOAL = ""  # o escopo de quem usa; os outros são a pasta de um projeto
+PROJETO = re.compile(r"/[^\x00]{1,1023}")
 
 
-class AppsErro(Exception):
-    """Uma recusa curta, para a tela e para o cérebro."""
-
-
-class SessaoPerdida(AppsErro):
-    """A sessão do Tool Router sumiu no Composio: abre outra e tenta de novo."""
-
-
-def _pedir(
-    metodo: str, url: str, corpo: dict[str, Any] | None, cabecalhos: dict[str, str], prazo: float
-) -> tuple[int, Any]:
-    """Um pedido HTTP com JSON: (estado, resposta). A falha de rede vira AppsErro."""
-    dados = json.dumps(corpo).encode() if corpo is not None else None
-    pedido = urllib.request.Request(url, data=dados, method=metodo, headers=cabecalhos)  # noqa: S310 (https fixo)
-    if dados is not None:
-        pedido.add_header("Content-Type", "application/json")
-    try:
-        with urllib.request.urlopen(pedido, timeout=prazo) as resposta:  # noqa: S310
-            return resposta.status, _json(resposta.read())
-    except urllib.error.HTTPError as erro:
-        return erro.code, _json(erro.read())
-    except (urllib.error.URLError, TimeoutError, OSError):
-        raise AppsErro("Sem conexão com o Composio.") from None
-
-
-def _json(bruto: bytes) -> Any:
-    try:
-        return json.loads(bruto or b"{}")
-    except ValueError:
-        return {}
-
-
-def _baixar(url: str, prazo: float = 10.0) -> tuple[str, bytes]:
-    """Uma imagem de fora, pequena: (tipo, bytes)."""
-    pedido = urllib.request.Request(url, headers={"User-Agent": "zervis"})  # noqa: S310 (https fixo)
-    with urllib.request.urlopen(pedido, timeout=prazo) as resposta:  # noqa: S310
-        tipo = resposta.headers.get_content_type()
-        return tipo, resposta.read(LOGO_MAXIMO + 1)
-
-
-def _mensagem(estado: int, resposta: Any) -> str:
-    if estado in (401, 403):
-        return "Chave inválida."
-    if estado == 402:
-        return "Limite do plano do Composio atingido."
-    if estado == 429:
-        return "Muitos pedidos ao Composio. Tente de novo em instantes."
-    erro = resposta.get("error") if isinstance(resposta, dict) else None
-    texto = erro.get("message") if isinstance(erro, dict) else erro
-    texto = texto if isinstance(texto, str) and texto.strip() else f"Composio: erro {estado}."
-    return texto.strip()[:200]
-
-
-class Composio:
-    """A API do Composio com a chave de quem usa. `pedir` troca a rede nos testes."""
-
-    def __init__(self, chave: str, pedir: Pedir = _pedir) -> None:
-        self.chave = chave
-        self.pedir = pedir
-
-    def chamar(
-        self,
-        metodo: str,
-        caminho: str,
-        corpo: dict[str, Any] | None = None,
-        consulta: dict[str, str] | None = None,
-        base: str = API,
-        prazo: float = 15.0,
-    ) -> Any:
-        url = base + caminho + ("?" + urllib.parse.urlencode(consulta) if consulta else "")
-        estado, resposta = self.pedir(metodo, url, corpo, {"x-api-key": self.chave}, prazo)
-        if estado == 404 and "/tool_router/session/" in caminho:
-            raise SessaoPerdida
-        if estado >= 400:
-            raise AppsErro(_mensagem(estado, resposta))
-        return resposta
-
-    def criar_sessao(self, usuario: str) -> str:
-        corpo = {
-            "user_id": usuario,
-            # As contas se conectam e se removem pelo painel, nunca pelo modelo.
-            "manage_connections": {
-                "enable": True,
-                "enable_wait_for_connections": False,
-                "enable_connection_removal": False,
-            },
-            "multi_account": {
-                "enable": True,
-                "max_accounts_per_toolkit": 10,
-                "require_explicit_selection": True,
-            },
-        }
-        resposta = self.chamar("POST", "/tool_router/session", corpo, prazo=30.0)
-        sessao = resposta.get("session_id") if isinstance(resposta, dict) else None
-        if not isinstance(sessao, str) or not sessao:
-            raise AppsErro("O Composio não abriu a sessão.")
-        return sessao
-
-    def link(self, sessao: str, app: str, nome: str) -> dict[str, str]:
-        caminho = f"/tool_router/session/{urllib.parse.quote(sessao)}/link"
-        resposta = self.chamar("POST", caminho, {"toolkit": app, "alias": nome}, prazo=30.0)
-        url = resposta.get("redirect_url") if isinstance(resposta, dict) else None
-        if not isinstance(url, str) or not url.startswith("https://"):
-            raise AppsErro("O Composio não devolveu o endereço de login.")
-        return {"url": url, "conta": str(resposta.get("connected_account_id") or "")}
-
-    def contas(self, usuario: str) -> list[dict[str, Any]]:
-        consulta = {
-            "user_ids": usuario,
-            "limit": "200",
-            "order_by": "created_at",
-            "order_direction": "asc",
-        }
-        resposta = self.chamar("GET", "/connected_accounts", consulta=consulta)
-        itens = resposta.get("items") if isinstance(resposta, dict) else None
-        return [i for i in itens or [] if isinstance(i, dict)]
-
-    def apagar_conta(self, conta: str) -> None:
-        caminho = f"/connected_accounts/{urllib.parse.quote(conta)}"
-        self.chamar("DELETE", caminho, consulta={"revoke_on_delete": "true"}, prazo=30.0)
-
-    def catalogo(self) -> list[dict[str, Any]]:
-        itens: list[dict[str, Any]] = []
-        cursor = ""
-        for _ in range(PAGINAS_CATALOGO):
-            consulta = {
-                "limit": "1000",
-                "sort_by": "usage",
-                **({"cursor": cursor} if cursor else {}),
-            }
-            resposta = self.chamar("GET", "/toolkits", consulta=consulta, base=API_CATALOGO)
-            if not isinstance(resposta, dict):
-                break
-            itens += [i for i in resposta.get("items") or [] if isinstance(i, dict)]
-            cursor = str(resposta.get("next_cursor") or "")
-            if not cursor:
-                break
-        return itens
-
-    def ferramentas(self, app: str, busca: str = "") -> list[dict[str, Any]]:
-        consulta = {"toolkit_slug": app, "limit": "300", **({"query": busca} if busca else {})}
-        resposta = self.chamar("GET", "/tools", consulta=consulta)
-        itens = resposta.get("items") if isinstance(resposta, dict) else None
-        return [i for i in itens or [] if isinstance(i, dict)]
-
-    def ferramenta(self, slug: str) -> dict[str, Any] | None:
-        resposta = self.chamar("GET", "/tools", consulta={"tool_slugs": slug, "limit": "1"})
-        itens = resposta.get("items") if isinstance(resposta, dict) else None
-        return next((i for i in itens or [] if isinstance(i, dict) and i.get("slug") == slug), None)
-
-    def executar(self, sessao: str, slug: str, argumentos: dict[str, Any], conta: str) -> Any:
-        caminho = f"/tool_router/session/{urllib.parse.quote(sessao)}/execute"
-        corpo = {"tool_slug": slug, "arguments": argumentos, "account": conta}
-        resposta = self.chamar("POST", caminho, corpo, prazo=120.0)
-        if not isinstance(resposta, dict):
-            raise AppsErro("Resposta inesperada do Composio.")
-        if resposta.get("error") or resposta.get("result_type") in ("failed", "blocked"):
-            motivo = resposta.get("error") or resposta.get("message") or "a ferramenta falhou"
-            raise AppsErro(f"{slug}: {str(motivo)[:300]}")
-        return resposta.get("data")
-
-
-def tipo_da_ferramenta(slug: str, app: str, marcas: list[str] | None = None) -> str:
-    """ "ler" ou "agir". As marcas do Composio decidem; sem elas, o verbo; na dúvida, agir."""
-    if marcas:
-        if "readOnlyHint" in marcas:
-            return "ler"
-        if MARCAS_DE_AGIR.intersection(marcas):
-            return "agir"
-    resto = slug.removeprefix(app.upper().replace("-", "_") + "_")
-    return "ler" if resto.split("_", 1)[0] in VERBOS_DE_LER else "agir"
-
-
-def _estado_da_conta(bruto: Any) -> str:
-    estado = str(bruto or "").upper()
-    if estado == "ACTIVE":
-        return "conectado"
-    if estado in ("INITIATED", "INITIALIZING"):
-        return "aguardando"
-    return "expirado"
-
-
-def _parametros(esquema: Any) -> dict[str, Any]:
-    """Os parâmetros de uma ferramenta, curtos: nome, tipo, descrição e se é obrigatório."""
-    if not isinstance(esquema, dict):
-        return {}
-    obrigatorios = set(esquema.get("required") or [])
-    saida: dict[str, Any] = {}
-    for nome, campo in (esquema.get("properties") or {}).items():
-        if not isinstance(campo, dict):
-            continue
-        descricao = str(campo.get("description") or "")[:160]
-        tipo = campo.get("type") or "objeto"
-        saida[nome] = {"tipo": tipo, "descricao": descricao, "obrigatorio": nome in obrigatorios}
-    return saida
-
-
-def _logo_reserva(slug: str) -> bytes:
-    """Sem o logo do app: a inicial, para a grade não ficar com buraco."""
-    letra = (slug[:1] or "?").upper()
-    return (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24"'
-        ' rx="6" fill="#263540"/><text x="12" y="16.5" font-family="sans-serif" font-size="13"'
-        f' font-weight="600" text-anchor="middle" fill="#e8eef0">{letra}</text></svg>'
-    ).encode()
+def _valido(escopo: str) -> str:
+    if escopo and not PROJETO.fullmatch(escopo):
+        raise AppsErro("Projeto inválido.")
+    return escopo
 
 
 class Apps:
-    """O estado dos apps: a chave, o usuário, a sessão, as permissões e o catálogo guardado."""
+    """O estado dos apps: a chave, os escopos (usuário, sessão, permissões) e o catálogo."""
 
     def __init__(
         self,
@@ -332,11 +102,11 @@ class Apps:
         self._trava = threading.Lock()
         # As marcas de cada ferramenta já vista (o cérebro consulta antes de executar).
         self._marcas: dict[str, list[str]] = {}
-        # As liberadas sem pergunta, com o grupo usado: se o Composio disser outro, a execução
-        # recusa e a próxima chamada pergunta (as marcas reais já estarão guardadas).
-        self._liberadas: dict[str, str] = {}
+        # As liberadas sem pergunta, com o grupo usado, por escopo: se o Composio disser outro,
+        # a execução recusa e a próxima chamada pergunta (as marcas reais já estarão guardadas).
+        self._liberadas: dict[tuple[str, str], str] = {}
 
-    # --- configuração ---
+    # --- configuração e escopos ---
 
     def _ler(self) -> dict[str, Any]:
         try:
@@ -351,6 +121,22 @@ class Apps:
         temporario.write_text(json.dumps(dados, ensure_ascii=False, indent=1))
         temporario.chmod(0o600)
         temporario.replace(self.arquivo)
+
+    @staticmethod
+    def _parte(dados: dict[str, Any], escopo: str) -> dict[str, Any]:
+        """O bloco do escopo: o próprio arquivo no Pessoal, `projetos[pasta]` num projeto."""
+        if not escopo:
+            return dados
+        projetos = dados.get("projetos")
+        bloco = projetos.get(escopo) if isinstance(projetos, dict) else None
+        return bloco if isinstance(bloco, dict) else {}
+
+    @staticmethod
+    def _parte_gravavel(dados: dict[str, Any], escopo: str) -> dict[str, Any]:
+        if not escopo:
+            return dados
+        bloco: dict[str, Any] = dados.setdefault("projetos", {}).setdefault(escopo, {})
+        return bloco
 
     def chave(self) -> str:
         try:
@@ -367,15 +153,17 @@ class Apps:
             raise AppsErro("Apps não configurados.")
         return Composio(chave, self.pedir)
 
-    def _usuario(self, dados: dict[str, Any]) -> str:
-        usuario = dados.get("usuario")
+    @staticmethod
+    def _usuario(parte: dict[str, Any]) -> str:
+        usuario = parte.get("usuario")
         if not isinstance(usuario, str) or not usuario.startswith("zervis_"):
             usuario = "zervis_" + secrets.token_hex(6)
-            dados["usuario"] = usuario
+            parte["usuario"] = usuario
         return usuario
 
     def salvar_chave(self, chave: str) -> None:
-        """Confere a chave abrindo a sessão; só então guarda (0600, numa pasta 0700)."""
+        """Confere a chave abrindo a sessão; só então guarda (0600, numa pasta 0700). As sessões
+        dos projetos se refazem na primeira vez (a chave nova pode ser de outro projeto)."""
         chave = chave.strip()
         if chave.startswith("uak_"):
             raise AppsErro("Use a chave de projeto (começa com ak_).")
@@ -392,36 +180,49 @@ class Apps:
             temporario.chmod(0o600)
             temporario.write_text(chave + "\n")
             temporario.replace(self.arquivo_chave)
+            for bloco in (dados.get("projetos") or {}).values():
+                bloco.pop("sessao", None)
             self._gravar({**dados, "sessao": sessao})
 
     def remover_chave(self) -> None:
-        """Tira a chave e a sessão; o usuário e as permissões ficam, para a mesma chave voltar
-        com as mesmas contas."""
+        """Tira a chave e as sessões; os usuários e as permissões ficam, para a mesma chave
+        voltar com as mesmas contas."""
         with self._trava:
             self.arquivo_chave.unlink(missing_ok=True)
             dados = self._ler()
             dados.pop("sessao", None)
+            for bloco in (dados.get("projetos") or {}).values():
+                bloco.pop("sessao", None)
             self._gravar(dados)
 
-    def _com_sessao(self, fazer: Callable[[Composio, str], Any]) -> Any:
-        cliente, dados = self._cliente(), self._ler()
-        sessao = dados.get("sessao")
-        if not isinstance(sessao, str) or not sessao:
+    def _nova_sessao(self, cliente: Composio, escopo: str) -> str:
+        with self._trava:
+            dados = self._ler()
+            parte = self._parte_gravavel(dados, escopo)
+            sessao = cliente.criar_sessao(self._usuario(parte))
+            parte["sessao"] = sessao
+            self._gravar(dados)
+        return sessao
+
+    def _com_sessao(self, fazer: Callable[[Composio, str], Any], escopo: str = PESSOAL) -> Any:
+        """Roda na sessão do escopo; a de um projeto nasce na primeira vez, e a perdida no
+        Composio é refeita uma vez."""
+        if not self.configurado():
             raise AppsErro("Apps não configurados.")
+        cliente = self._cliente()
+        sessao = self._parte(self._ler(), escopo).get("sessao")
+        if not isinstance(sessao, str) or not sessao:
+            sessao = self._nova_sessao(cliente, escopo)
         try:
             return fazer(cliente, sessao)
         except SessaoPerdida:
             log.info("sessão do Composio perdida; abrindo outra")
-            with self._trava:
-                dados = self._ler()
-                dados["sessao"] = cliente.criar_sessao(self._usuario(dados))
-                self._gravar(dados)
-            return fazer(cliente, dados["sessao"])
+            return fazer(cliente, self._nova_sessao(cliente, escopo))
 
     # --- permissões ---
 
-    def permissoes(self, app: str) -> dict[str, Any]:
-        guardadas = self._ler().get("apps", {}).get(app, {})
+    def permissoes(self, app: str, escopo: str = PESSOAL) -> dict[str, Any]:
+        guardadas = self._parte(self._ler(), escopo).get("apps", {}).get(app, {})
         saida: dict[str, Any] = dict(PADRAO_PERMISSOES)
         for grupo in ("ler", "agir"):
             if guardadas.get(grupo) in PERMISSOES:
@@ -435,15 +236,21 @@ class Apps:
         return saida
 
     def salvar_permissoes(
-        self, app: str, ler: str, agir: str, ferramentas: dict[str, str] | None = None
+        self,
+        app: str,
+        ler: str,
+        agir: str,
+        ferramentas: dict[str, str] | None = None,
+        escopo: str = PESSOAL,
     ) -> None:
         if not SLUG.fullmatch(app):
             raise AppsErro("App inválido.")
         if ler not in PERMISSOES or agir not in PERMISSOES:
             raise AppsErro("Permissão inválida.")
+        _valido(escopo)
         with self._trava:
             dados = self._ler()
-            atual = dados.setdefault("apps", {}).setdefault(app, {})
+            atual = self._parte_gravavel(dados, escopo).setdefault("apps", {}).setdefault(app, {})
             atual.update({"ler": ler, "agir": agir})
             if ferramentas is not None:
                 validas = {
@@ -456,9 +263,9 @@ class Apps:
 
     # --- contas ---
 
-    def contas(self) -> list[dict[str, Any]]:
-        """As contas deste Zé no Composio: id, app, nome, estado e desde quando."""
-        usuario = self._ler().get("usuario")
+    def contas(self, escopo: str = PESSOAL) -> list[dict[str, Any]]:
+        """As contas do escopo no Composio: id, app, nome, estado e desde quando."""
+        usuario = self._parte(self._ler(), _valido(escopo)).get("usuario")
         if not isinstance(usuario, str):
             return []
         contas = []
@@ -477,46 +284,65 @@ class Apps:
             )
         return contas
 
-    def estado(self) -> dict[str, Any]:
-        """O que a página Apps mostra (e o Zé lê pelo `apps_listar`)."""
+    def estado(self, escopo: str = PESSOAL) -> dict[str, Any]:
+        """O que a página Apps mostra de um escopo (e o Zé lê pelo `apps_listar`)."""
         chave = self.chave()
         if not chave or not self._ler().get("sessao"):
             return {"configurado": False, "chave": "", "contas": [], "apps": {}, "nomes": {}}
         erro, contas = "", []
         try:
-            contas = self.contas()
+            contas = self.contas(escopo)
         except AppsErro as falha:
             erro = str(falha)
         apps = sorted({c["app"] for c in contas})
-        self._registrar(apps)
+        if not erro:
+            self._registrar(apps, sum(c["estado"] == "conectado" for c in contas), escopo)
         return {
             "configurado": True,
             "chave": chave[-4:],
+            "escopo": escopo,
             "contas": contas,
-            "apps": {a: self.permissoes(a) for a in apps},
+            "apps": {a: self.permissoes(a, escopo) for a in apps},
             "nomes": self._nomes(apps),
             "erro": erro,
         }
 
-    def _registrar(self, apps: list[str]) -> None:
-        """Um app com conta (conectado aqui ou antes, no próprio Composio) entra nas permissões
-        com o padrão: os ganchos da aprovação decidem sem rede, pelo que está guardado."""
-        dados = self._ler()
-        faltam = [a for a in apps if SLUG.fullmatch(a) and a not in dados.get("apps", {})]
-        if not faltam:
+    def _registrar(self, apps: list[str], ativas: int, escopo: str) -> None:
+        """Um app com conta entra nas permissões com o padrão (os ganchos decidem sem rede, pelo
+        que está guardado), e o número de contas conectadas fica para o seletor e as sessões."""
+        parte = self._parte(self._ler(), escopo)
+        faltam = [a for a in apps if SLUG.fullmatch(a) and a not in parte.get("apps", {})]
+        if not faltam and parte.get("contas") == ativas:
             return
         with self._trava:
             dados = self._ler()
+            parte = self._parte_gravavel(dados, escopo)
             for app in faltam:
-                dados.setdefault("apps", {}).setdefault(app, dict(PADRAO_PERMISSOES))
+                parte.setdefault("apps", {}).setdefault(app, dict(PADRAO_PERMISSOES))
+            parte["contas"] = ativas
             self._gravar(dados)
+
+    def contagens(self) -> dict[str, int]:
+        """As contas conectadas de cada escopo, da última vez que foram vistas (sem rede)."""
+        dados = self._ler()
+        saida = {PESSOAL: int(dados.get("contas") or 0)}
+        for pasta, bloco in (dados.get("projetos") or {}).items():
+            if isinstance(bloco, dict):
+                saida[pasta] = int(bloco.get("contas") or 0)
+        return saida
+
+    def tem_apps(self, escopo: str) -> bool:
+        """O projeto tem conta conectada: as sessões dele recebem os apps."""
+        return self.configurado() and self.contagens().get(escopo, 0) > 0
 
     def _nomes(self, apps: list[str]) -> dict[str, str]:
         guardado = self._catalogo_guardado()
         por_slug = {i["slug"]: i["nome"] for i in guardado.get("apps", [])}
         return {a: por_slug.get(a, a.capitalize()) for a in apps}
 
-    def conectar(self, app: str, nome: str, ler: str, agir: str) -> dict[str, str]:
+    def conectar(
+        self, app: str, nome: str, ler: str, agir: str, escopo: str = PESSOAL
+    ) -> dict[str, str]:
         """O endereço de login do app, com o nome da conta. Uma conta vencida com o mesmo nome
         sai antes (é a reconexão); com o mesmo nome e conectada, recusa."""
         app, nome = app.strip().lower(), " ".join(nome.split())
@@ -524,32 +350,32 @@ class Apps:
             raise AppsErro("App inválido.")
         if not NOME_CONTA.fullmatch(nome):
             raise AppsErro("Nome da conta inválido.")
-        self.salvar_permissoes(app, ler, agir)
+        self.salvar_permissoes(app, ler, agir, escopo=escopo)
         cliente = self._cliente()
-        for conta in self.contas():
+        for conta in self.contas(escopo):
             if conta["app"] != app or conta["nome"].casefold() != nome.casefold():
                 continue
             if conta["estado"] == "conectado":
                 raise AppsErro(f"Já existe uma conta {nome} neste app.")
             cliente.apagar_conta(conta["id"])
-        resultado: dict[str, str] = self._com_sessao(lambda c, s: c.link(s, app, nome))
+        resultado: dict[str, str] = self._com_sessao(lambda c, s: c.link(s, app, nome), escopo)
         return resultado
 
-    def desconectar(self, conta: str) -> None:
-        """Revoga e apaga uma conta, só se for deste Zé."""
-        if not any(c["id"] == conta for c in self.contas()):
+    def desconectar(self, conta: str, escopo: str = PESSOAL) -> None:
+        """Revoga e apaga uma conta, só se for deste escopo."""
+        if not any(c["id"] == conta for c in self.contas(escopo)):
             raise AppsErro("Conta não encontrada.")
         self._cliente().apagar_conta(conta)
 
-    def remover_app(self, app: str) -> None:
-        """Todas as contas do app saem, e as permissões dele também."""
+    def remover_app(self, app: str, escopo: str = PESSOAL) -> None:
+        """Todas as contas do app no escopo saem, e as permissões dele também."""
         cliente = self._cliente()
-        for conta in self.contas():
+        for conta in self.contas(escopo):
             if conta["app"] == app:
                 cliente.apagar_conta(conta["id"])
         with self._trava:
             dados = self._ler()
-            dados.get("apps", {}).pop(app, None)
+            self._parte(dados, escopo).get("apps", {}).pop(app, None)
             self._gravar(dados)
 
     # --- catálogo e logos ---
@@ -639,22 +465,23 @@ class Apps:
         (self.pasta_logos / f"{app}.{sufixo}").write_bytes(corpo)
         return tipo, corpo
 
-    # --- ferramentas (o cérebro) ---
+    # --- ferramentas (o cérebro e as sessões) ---
 
-    def _app_da_ferramenta(self, slug: str, apps: list[str]) -> str | None:
+    @staticmethod
+    def _app_da_ferramenta(slug: str, apps: list[str]) -> str | None:
         """O app conectado dono da ferramenta, pelo começo do nome (o mais longo ganha)."""
         donos = [a for a in apps if slug.startswith(a.upper().replace("-", "_") + "_")]
         return max(donos, key=len) if donos else None
 
     def ferramentas(
-        self, app: str, busca: str = "", detalhes: bool = False
+        self, app: str, busca: str = "", detalhes: bool = False, escopo: str = PESSOAL
     ) -> list[dict[str, Any]]:
         """As ferramentas de um app: o nome, o que faz, o grupo e a permissão que vale."""
         app = app.strip().lower()
         if not SLUG.fullmatch(app):
             raise AppsErro("App inválido.")
         itens = self._cliente().ferramentas(app, busca.strip()[:100])
-        permissoes = self.permissoes(app)
+        permissoes = self.permissoes(app, escopo)
         saida = []
         for item in itens:
             slug = str(item.get("slug") or "")
@@ -675,25 +502,26 @@ class Apps:
             saida.append(linha)
         return saida
 
-    def decisao(self, slug: str) -> tuple[str | None, str, str]:
+    def decisao(self, slug: str, escopo: str = PESSOAL) -> tuple[str | None, str, str]:
         """(app, grupo, permissão) de uma ferramenta, sem rede: para os ganchos da aprovação.
-        O app sai das permissões guardadas e das contas vistas pelo prefixo do nome."""
-        dados = self._ler()
-        conhecidos = list(dados.get("apps", {}))
+        O app sai das permissões guardadas do escopo, pelo prefixo do nome."""
+        conhecidos = list(self._parte(self._ler(), escopo).get("apps", {}))
         app = self._app_da_ferramenta(slug, conhecidos)
         if app is None:
             return None, "agir", "pergunta"
         tipo = tipo_da_ferramenta(slug, app, self._marcas.get(slug))
-        permissoes = self.permissoes(app)
+        permissoes = self.permissoes(app, escopo)
         return app, tipo, permissoes["ferramentas"].get(slug, permissoes[tipo])
 
-    def executar(self, slug: str, argumentos: dict[str, Any], conta: str = "") -> str:
-        """Roda uma ferramenta de um app conectado, com a permissão conferida de novo aqui."""
+    def executar(
+        self, slug: str, argumentos: dict[str, Any], conta: str = "", escopo: str = PESSOAL
+    ) -> str:
+        """Roda uma ferramenta de um app conectado no escopo, com a permissão conferida aqui."""
         if not self.configurado():
             raise AppsErro("Apps não configurados.")
         if not FERRAMENTA.fullmatch(slug):
             raise AppsErro("Ferramenta inválida.")
-        contas = [c for c in self.contas() if c["estado"] == "conectado"]
+        contas = [c for c in self.contas(escopo) if c["estado"] == "conectado"]
         app = self._app_da_ferramenta(slug, sorted({c["app"] for c in contas}))
         if app is None:
             raise AppsErro("Esta ferramenta é de um app não conectado.")
@@ -703,15 +531,15 @@ class Apps:
                 raise AppsErro("Ferramenta não encontrada.")
             self._marcas[slug] = [str(t) for t in achada.get("tags") or []]
         tipo = tipo_da_ferramenta(slug, app, self._marcas[slug])
-        permissoes = self.permissoes(app)
+        permissoes = self.permissoes(app, escopo)
         permissao = permissoes["ferramentas"].get(slug, permissoes[tipo])
-        liberada = self._liberadas.pop(slug, None)
+        liberada = self._liberadas.pop((escopo, slug), None)
         if permissao == "bloqueada":
             raise AppsErro("Bloqueada nas permissões do app.")
         if liberada is not None and liberada != tipo and permissao != "livre":
             raise AppsErro("Esta ferramenta altera dados: chame de novo para pedir a aprovação.")
         escolhida = self._conta(app, contas, conta)
-        dados = self._com_sessao(lambda c, s: c.executar(s, slug, argumentos, escolhida))
+        dados = self._com_sessao(lambda c, s: c.executar(s, slug, argumentos, escolhida), escopo)
         texto = json.dumps(dados, ensure_ascii=False, default=str)
         return texto if len(texto) <= RESULTADO_MAXIMO else texto[:RESULTADO_MAXIMO] + " …(cortado)"
 
@@ -730,7 +558,34 @@ class Apps:
         nomes = ", ".join(c["nome"] for c in do_app)
         raise AppsErro(f"Diga qual conta: {nomes}.")
 
-    # --- ganchos da aprovação (sem rede: rodam no laço do cérebro) ---
+    def _frase(self, slug: str, conta: str, app: str | None) -> str:
+        titulo = self._nomes([app])[app] if app else "um app"
+        acao = slug.removeprefix((app or "").upper() + "_").replace("_", " ").lower()
+        return f"usar o {titulo}{f', conta {conta}' if conta else ''}: {acao}"
+
+    # --- as sessões de código de um projeto (ADR 0149) ---
+
+    def decidir_na_sessao(self, entrada: dict[str, Any], escopo: str) -> tuple[str, str] | None:
+        """O gancho de permissão da sessão: ("aprovado", "") quando é livre, ("negado", motivo)
+        quando é bloqueada ou de app que o projeto não tem; None pergunta a quem usa."""
+        slug = str(entrada.get("ferramenta", ""))
+        app, tipo, permissao = self.decisao(slug, escopo)
+        if app is None:
+            return "negado", "Esta ferramenta é de um app que o projeto não tem."
+        if permissao == "bloqueada":
+            return "negado", "Bloqueada nas permissões do app (página Apps)."
+        if permissao == "livre":
+            self._liberadas[(escopo, slug)] = tipo
+            return "aprovado", ""
+        return None
+
+    def frase_na_sessao(self, entrada: dict[str, Any], escopo: str) -> str:
+        slug = str(entrada.get("ferramenta", ""))
+        return self._frase(
+            slug, str(entrada.get("conta") or "").strip(), self.decisao(slug, escopo)[0]
+        )
+
+    # --- ganchos da aprovação na conversa (o Pessoal; sem rede: rodam no laço do cérebro) ---
 
     def prechecar(self, nome: str, entrada: dict[str, Any]) -> str | None:
         if nome != EXECUTAR:
@@ -754,7 +609,7 @@ class Apps:
         app, tipo, permissao = self.decisao(slug)
         if app is None or permissao != "livre":
             return False
-        self._liberadas[slug] = tipo
+        self._liberadas[(PESSOAL, slug)] = tipo
         return True
 
     def autoaprovar_leitura(self, nome: str, entrada: dict[str, Any]) -> bool:
@@ -769,11 +624,8 @@ class Apps:
         if nome != EXECUTAR:
             return None
         slug = str(entrada.get("ferramenta", ""))
-        app, _, _ = self.decisao(slug)
-        titulo = self._nomes([app])[app] if app else "um app"
-        acao = slug.removeprefix((app or "").upper() + "_").replace("_", " ").lower()
         conta = str(entrada.get("conta") or "").strip()
-        return f"Vou usar o {titulo}{f', conta {conta}' if conta else ''}: {acao}."
+        return f"Vou {self._frase(slug, conta, self.decisao(slug)[0])}."
 
 
 PADRAO = Apps()

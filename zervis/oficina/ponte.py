@@ -31,6 +31,8 @@ from mcp import ClientSession
 from mcp.server.lowlevel import Server
 from mcp.server.transport_security import TransportSecuritySettings
 
+from zervis import apps
+from zervis.apps import sessao as apps_da_sessao
 from zervis.cerebro import mcp_externo
 from zervis.cerebro.codex_mcp import abrir_transporte
 
@@ -153,22 +155,28 @@ class Ponte:
     # --- para o agente -------------------------------------------------------------------------
 
     def para_agente(self, externos: mcp_externo.Externos, chave: str) -> mcp_externo.Externos:
-        """Os conectores como o agente os vê: os que levam segredo trocados pela ponte."""
+        """Os conectores como o agente os vê: os que levam segredo trocados pela ponte, e os apps
+        do projeto (ADR 0149), quando ele tem conta conectada."""
         if not self.endereco or not chave:
             return externos
+        cabecalho = {"Authorization": f"Bearer {chave}"}
         servidores = {
             nome: (
-                {
-                    "type": "http",
-                    "url": f"{self.endereco}/{nome}",
-                    "headers": {"Authorization": f"Bearer {chave}"},
-                }
+                {"type": "http", "url": f"{self.endereco}/{nome}", "headers": cabecalho}
                 if tem_segredo(config)
                 else config
             )
             for nome, config in externos.servidores.items()
         }
-        return replace(externos, servidores=servidores)
+        livres = list(externos.livres)
+        if externos.projeto and apps.PADRAO.tem_apps(externos.projeto):
+            servidores[apps_da_sessao.SERVIDOR] = {
+                "type": "http",
+                "url": f"{self.endereco}/{apps_da_sessao.SERVIDOR}",
+                "headers": cabecalho,
+            }
+            livres += apps_da_sessao.LIVRES
+        return replace(externos, servidores=servidores, livres=livres)
 
     # --- o pedido HTTP que o painel repassa ----------------------------------------------------
 
@@ -282,6 +290,8 @@ class Ponte:
 
     async def _listar(self, ctx: Any, _params: Any) -> types.ListToolsResult:
         sessao, nome = self._quem(ctx)
+        if nome == apps_da_sessao.SERVIDOR:  # servido pelo próprio Zé, sem processo (ADR 0149)
+            return types.ListToolsResult(tools=apps_da_sessao.FERRAMENTAS)
         ligacao, bloqueadas = await self._ligacao(sessao, nome)
         ferramentas = await ligacao.fazer(_todas_as_ferramentas)
         return types.ListToolsResult(
@@ -290,6 +300,11 @@ class Ponte:
 
     async def _chamar(self, ctx: Any, params: types.CallToolRequestParams) -> types.CallToolResult:
         sessao, nome = self._quem(ctx)
+        if nome == apps_da_sessao.SERVIDOR:
+            externos, _ = await asyncio.to_thread(self._conectores, sessao)
+            return await asyncio.to_thread(
+                apps_da_sessao.chamar, params.name, params.arguments or {}, externos.projeto
+            )
         ligacao, bloqueadas = await self._ligacao(sessao, nome)
         if f"mcp__{nome}__{params.name}" in bloqueadas:
             return types.CallToolResult(

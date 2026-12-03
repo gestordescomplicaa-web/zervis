@@ -2,6 +2,12 @@
 
 ## Não lançado
 
+- **Apps por projeto:** na página Apps, um seletor escolhe de quem são as contas: Pessoal (as suas,
+  na conversa com o Zé) ou um projeto (as do cliente). As contas de um projeto valem só nas
+  sessões de código dele, que passam a usar a planilha, o CRM ou o Notion do cliente sem ver as
+  suas contas nem as de outro cliente. Ler livre roda direto, agir pede o seu sim pelo painel ou
+  pela voz, bloqueada nunca roda. O quadro Conectores da sessão mostra os apps do projeto
+  (ADR 0149).
 - **Apps:** uma página nova para conectar Gmail, Notion, Google Calendar, WhatsApp e mais de 2 mil
   serviços pelo Composio, com a sua própria chave de projeto (o plano grátis basta para uso
   pessoal). Escolha o app no catálogo, dê um nome à conta (pessoal, trabalho) e faça o login no

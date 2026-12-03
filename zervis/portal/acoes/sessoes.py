@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from zervis import atividade
+from zervis import apps, atividade
 from zervis.cerebro import conectores, contas
 from zervis.oficina import arquivos, sessoes_leitura
 from zervis.oficina.manutencao import ORIGEM
@@ -128,7 +128,10 @@ class AcoesSessoes(Pagina):
 
     def conectores_da_sessao(self, dados: dict[str, Any]) -> dict[str, Any]:
         s = self.painel._chamar(lambda: self.n.sessoes.ler(str(dados.get("id", ""))))
-        return {"conectores": self.painel._chamar(lambda: conectores.do_projeto(Path(s.pasta)))}
+        return {
+            "conectores": self.painel._chamar(lambda: conectores.do_projeto(Path(s.pasta))),
+            "apps": _apps_do_projeto(str(s.pasta)),
+        }
 
     def salvar_conectores_da_sessao(self, dados: dict[str, Any]) -> dict[str, Any]:
         """Os conectores do projeto da sessão (valem em todas as sessões daquela pasta)."""
@@ -326,3 +329,26 @@ class AcoesSessoes(Pagina):
             )
         )
         return {**self.painel._sessao(s), "aviso": "Renomeada."}
+
+
+def _apps_do_projeto(pasta: str) -> list[dict[str, Any]]:
+    """As contas dos apps do projeto, para o quadro Conectores da sessão (ADR 0149); quem
+    gerencia é a página Apps. Sem conta ou sem conexão, a lista fica vazia."""
+    if not apps.PADRAO.tem_apps(pasta):
+        return []
+    try:
+        estado = apps.PADRAO.estado(pasta)
+    except apps.AppsErro:
+        return []
+    return [
+        {
+            "app": c["app"],
+            "nome": estado["nomes"].get(c["app"], c["app"]),
+            "conta": c["nome"],
+            "estado": c["estado"],
+            "ler": estado["apps"].get(c["app"], {}).get("ler", "livre"),
+            "agir": estado["apps"].get(c["app"], {}).get("agir", "pergunta"),
+        }
+        for c in estado["contas"]
+        if c["estado"] != "aguardando"
+    ]

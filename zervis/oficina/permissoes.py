@@ -325,7 +325,9 @@ def assinatura(ferramenta: str, entrada: Any) -> str:
     return f"{ferramenta}:{hashlib.sha256(texto.encode()).hexdigest()[:16]}"
 
 
-def resposta(decisao: str, por: str, entrada: dict[str, Any] | None = None) -> dict[str, Any]:
+def resposta(
+    decisao: str, por: str, entrada: dict[str, Any] | None = None, motivo: str = ""
+) -> dict[str, Any]:
     """O que o gancho devolve ao Claude: permitir, negar ou nada (a janela do terminal segue).
     `entrada`: os argumentos com que a ferramenta roda (o formulário com as respostas, o plano);
     sem eles, o Claude Code descarta o "permitir" dessas duas."""
@@ -334,7 +336,8 @@ def resposta(decisao: str, por: str, entrada: dict[str, Any] | None = None) -> d
         if entrada is not None:
             comportamento["updatedInput"] = entrada
     elif decisao == "negado":
-        comportamento = {"behavior": "deny", "message": f"A pessoa negou pelo {por or 'Zé'}."}
+        mensagem = motivo or f"A pessoa negou pelo {por or 'Zé'}."
+        comportamento = {"behavior": "deny", "message": mensagem}
     else:
         return {}
     return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": comportamento}}
@@ -354,6 +357,11 @@ class Permissoes:
         self.protegida: Callable[[str], bool] | None = None
         # Se o Zé aprova sozinho os pedidos desta sessão (as protegidas, salvo ajuste em contrário).
         self.automatico: Callable[[str], bool] | None = None
+        # A regra de quem decide antes da pessoa (os apps do projeto, ADR 0149): (sessão,
+        # ferramenta, argumentos) -> ("aprovado" | "negado", motivo), ou None para perguntar; e a
+        # frase do pedido quando ela sabe dizer melhor.
+        self.politica: Callable[[str, str, dict[str, Any]], tuple[str, str] | None] | None = None
+        self.frase_extra: Callable[[str, str, dict[str, Any]], str | None] | None = None
         self.endereco = ""  # a rota do painel; vazio = sem painel, sem gancho
         self._relogio = relogio
         self._chaves: dict[str, str] = {}  # resumo da chave → sessão
@@ -411,6 +419,10 @@ class Permissoes:
         argumentos: dict[str, Any] = bruto if isinstance(bruto, dict) else {}
         protegida = self.protegida is not None and self.protegida(sessao)
         texto, falavel = frase(ferramenta, argumentos, protegida)
+        if self.frase_extra is not None and (
+            melhor := self.frase_extra(sessao, ferramenta, argumentos)
+        ):
+            texto = melhor
         tipo = {PERGUNTA: "pergunta", PLANO: "plano"}.get(ferramenta, "permissao")
         perguntas = perguntas_do_formulario(argumentos) if tipo == "pergunta" else []
         if tipo == "pergunta" and not perguntas:
@@ -434,6 +446,11 @@ class Permissoes:
             tipo=tipo,
             perguntas=perguntas,
         )
+        decidido = self.politica(sessao, ferramenta, argumentos) if self.politica else None
+        if decidido is not None:
+            p.decisao, p.por = decidido[0], "permissão do app"
+            self._avisar(p)  # na Atividade, sem perguntar
+            return resposta(p.decisao, p.por, motivo=decidido[1])
         if self._sozinho(p):
             p.decisao, p.por = "aprovado", "automatico"
             self._avisar(p)  # na Atividade, sem perguntar

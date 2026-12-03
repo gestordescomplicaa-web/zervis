@@ -337,6 +337,7 @@ class Acoes:
             "apps/remover": self.remover_app,
             "apps/permissoes": self.permissoes_app,
             "apps/ferramentas": self.ferramentas_app,
+            "apps/projeto": self.projeto_apps,  # o seletor Pessoal / projeto (ADR 0149)
             "conector/entrar": self.entrar_conector,
             "conector/entrar/concluir": self.concluir_conector,
             "conector/sair": self.sair_conector,

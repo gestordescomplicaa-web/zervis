@@ -9,7 +9,8 @@ import threading
 import time
 from typing import Any, Protocol
 
-from zervis import atividade, diagnostico, marketing
+from zervis import apps, atividade, diagnostico, marketing
+from zervis.apps import sessao as apps_da_sessao
 from zervis.avisos import central
 from zervis.avisos import modo as modo_fala
 from zervis.avisos.fila import PRIORIDADES
@@ -79,6 +80,9 @@ class ServicoOficina:
         with contextlib.suppress(AttributeError):  # um núcleo de teste pode não ter as sessões
             self.n.sessoes.permissoes.protegida = self._protegida
             self.n.sessoes.permissoes.automatico = self._aprova_sozinho
+            # Os apps do projeto (ADR 0149): a permissão do app decide antes da pessoa.
+            self.n.sessoes.permissoes.politica = self._regra_dos_apps
+            self.n.sessoes.permissoes.frase_extra = self._frase_dos_apps
         # O marketing avisa depois (o PR, o deploy) pelo mesmo caminho das sessões.
         marketing.PADRAO.avisar = lambda texto: self.n._aviso_da_oficina(
             texto, "notificacao", "", "o marketing"
@@ -327,6 +331,27 @@ class ServicoOficina:
             return bool(getattr(self.n.sessoes.ler(id_), "protegida", False))
         except SessaoErro:
             return False
+
+    def _pasta(self, id_: str) -> str:
+        try:
+            return str(self.n.sessoes.ler(id_).pasta)
+        except SessaoErro:
+            return ""
+
+    def _regra_dos_apps(
+        self, id_: str, ferramenta: str, argumentos: dict[str, Any]
+    ) -> tuple[str, str] | None:
+        if ferramenta != apps_da_sessao.EXECUTAR:
+            return None
+        pasta = self._pasta(id_)
+        if not pasta:
+            return "negado", "Sessão sem projeto."
+        return apps.PADRAO.decidir_na_sessao(argumentos, pasta)
+
+    def _frase_dos_apps(self, id_: str, ferramenta: str, argumentos: dict[str, Any]) -> str | None:
+        if ferramenta != apps_da_sessao.EXECUTAR:
+            return None
+        return apps.PADRAO.frase_na_sessao(argumentos, self._pasta(id_))
 
     def _aprova_sozinho(self, id_: str) -> bool:
         cfg = getattr(self.n, "cfg", None)  # um núcleo de teste pode não ter a configuração

@@ -74,6 +74,7 @@ class Externos:
     livres: list[str] = field(default_factory=list)
     bloqueadas: list[str] = field(default_factory=list)  # fora da lista do cérebro
     nomes: dict[str, str] = field(default_factory=dict)  # mcp__servidor -> servidor (falas)
+    projeto: str = ""  # a pasta, nos conectores de um projeto: os apps dele vão junto (ADR 0149)
 
 
 def _lista_de_textos(valor: Any, onde: str) -> list[str]:
@@ -309,4 +310,5 @@ def para_projeto(
         livres=[f for f in todos.livres if f.startswith(prefixos)],
         bloqueadas=[f for f in todos.bloqueadas if f.startswith(prefixos)],
         nomes={k: v for k, v in todos.nomes.items() if v in escolhidos},
+        projeto=str(pasta),
     )
