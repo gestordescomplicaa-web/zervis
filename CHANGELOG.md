@@ -2,6 +2,12 @@
 
 ## Não lançado
 
+- **Sessões do blog não se acumulam mais:** cada pedido de artigo ou de mudança no site deixava
+  uma sessão para sempre, e a automação diária ia empilhando. Agora, publicado (ou com o PR
+  mesclado ou fechado no GitHub), o pedido sai sozinho, com a cópia. E excluir uma sessão de
+  cópia isolada não trava mais por dependências e build (`node_modules`, `.next`, venv): o que o
+  projeto refaz sozinho não conta como alteração; um `.env` ou outro arquivo seu continua
+  protegido.
 - **Apps por projeto:** na página Apps, um seletor escolhe de quem são as contas: Pessoal (as suas,
   na conversa com o Zé) ou um projeto (as do cliente). As contas de um projeto valem só nas
   sessões de código dele, que passam a usar a planilha, o CRM ou o Notion do cliente sem ver as

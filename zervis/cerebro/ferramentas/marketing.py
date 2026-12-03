@@ -39,7 +39,7 @@ def ferramentas(sessoes: Sessoes | None, jobs: Jobs | None = None) -> list[SdkMc
                 "por_categoria": m.por_categoria(artigos),
                 "ultimos": [a["titulo"] for a in artigos[:5]],
                 "pedidos": m.pedidos(sessoes),
-                "prs": m.prs(),
+                "prs": m.prs(sessoes),
             }
 
         return _texto(await asyncio.to_thread(ler))

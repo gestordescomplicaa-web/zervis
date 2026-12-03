@@ -600,7 +600,8 @@ class Sessoes:
         """Encerra o agente e exclui a sessão; alterações na cópia bloqueiam a exclusão.
 
         Uma branch conserva commits, não arquivos locais. Inclui os ignorados na checagem:
-        uma configuração ou um resultado local também não pode desaparecer por engano.
+        uma configuração ou um resultado local também não pode desaparecer por engano. O que o
+        projeto refaz sozinho (dependências, build) não conta (`sessoes_copia.REFEITOS`).
         """
         with self._operacoes:
             return self._excluir(id_)

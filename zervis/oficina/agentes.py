@@ -254,6 +254,9 @@ INTERNET_LIVRE = ["WebSearch", "WebFetch"]
 # declara, para a automação não parar esperando ninguém). Só `Bash(comando)` ou
 # `Bash(prefixo:*)`, sem caractere de shell: um `;` ou `&&` liberaria qualquer coisa.
 LIVRES_DA_SESSAO = "livres.json"
+# O corpo do PR que o Zé pede à sessão na raiz da cópia, sem commit (Marketing): é do Zé, não
+# trabalho de quem usa; não trava a exclusão da sessão.
+CORPO_PR = ".ze-pr.md"
 # Só leem, e a sessão protegida só enxerga a cópia do projeto: rodam sem pergunta. O Claude
 # confere cada parte de um comando composto, então `cat a; ls b` também passa.
 LEITURA_LIVRE = [

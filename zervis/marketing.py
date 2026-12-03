@@ -3,7 +3,8 @@
 A pessoa aponta a pasta do site (um repositório git com o GitHub) e a branch base. Cada pedido,
 um artigo ou uma mudança no site, vira uma sessão de código numa cópia isolada a partir da base.
 O Zé envia a branch e abre o PR pelo `gh` desta máquina; a pessoa revisa no preview e mescla.
-Nada vai ao ar sem ela.
+Nada vai ao ar sem ela. Publicado, ou com o PR mesclado ou fechado no GitHub, o pedido acabou: a
+sessão sai com a cópia (03/12/2026: cada artigo deixava uma sessão para sempre).
 
 O site se integra ao Zé, e não o contrário (como os dispositivos, ADR 0089): ele se declara num
 `zervis.json` na raiz (`docs/integrar-site.md`), com o manual do blog, a pasta dos artigos, o
@@ -11,7 +12,9 @@ modelo, o comando que valida e os campos do cabeçalho. O foco editorial, as cat
 de escrita ficam no manual do próprio site. Sem o `zervis.json`, só "Mudar o site" funciona.
 """
 
+import contextlib
 import json
+import logging
 import re
 import subprocess
 import threading
@@ -25,21 +28,24 @@ from typing import Any
 
 from zervis import lugares
 from zervis.marca import Marca, cores_validas, ler_marca
+from zervis.marketing_manifesto import MANIFESTO as MANIFESTO
+from zervis.marketing_manifesto import Blog as Blog
+from zervis.marketing_manifesto import MarketingErro as MarketingErro
+from zervis.marketing_manifesto import frente as frente
+from zervis.marketing_manifesto import ler_manifesto as ler_manifesto
+from zervis.marketing_manifesto import livres as livres
 from zervis.oficina import proposta
+from zervis.oficina.agentes import CORPO_PR as CORPO_PR
 from zervis.oficina.agentes import LIVRES_DA_SESSAO
+from zervis.oficina.sessoes import SessaoErro
+
+log = logging.getLogger(__name__)
 
 ARQUIVO = lugares.CONFIG / "marketing.json"
-MANIFESTO = "zervis.json"  # o contrato do site com o Zé, na raiz do repositório
-VERSAO = 1
-CAMPOS = {"titulo": "title", "categoria": "category", "data": "date", "rascunho": "draft"}
-CORPO_PR = ".ze-pr.md"  # o corpo do PR que a sessão escreve na raiz da cópia, sem commit
 PREFIXOS = ("blog/", "site/")  # as branches que o Zé abre no repositório do site
 ORIGEM = "marketing"
 NOMES = {"artigo": "Blog", "site": "Site"}
 PENDENTES = lugares.ESTADO / "marketing.json"  # as sessões que esperam publicar e os PRs delas
-COMANDO = re.compile(r"[\w@./=:{}, -]+")  # um comando do zervis.json: sem caractere de shell
-# Numa cópia isolada e protegida, sem como enviar nada: a sessão segue sem esperar ninguém.
-GIT_LIVRES = [f"Bash(git {c}:*)" for c in ("status", "diff", "log", "add", "commit", "show")]
 PRAZO_DEPLOY_S = 600.0
 LIMITE_MANUAL = 6000
 
@@ -77,111 +83,15 @@ até passarem.
 do projeto, sem commit."""
 
 
-class MarketingErro(ValueError):
-    """Mensagem curta para o painel e para a voz."""
-
-
 @dataclass
 class Site:
     pasta: str = ""
     base: str = ""
 
 
-@dataclass(frozen=True)
-class Blog:
-    """O que o `zervis.json` do site declara do blog (`docs/integrar-site.md`)."""
-
-    manual: str
-    artigos: str
-    modelo: str = ""
-    validar: str = ""  # o comando que valida um artigo; {slug} vira o nome do arquivo
-    instalar: str = ""  # o comando que instala as dependências (npm ci, por exemplo)
-    marcador: str = ""  # o começo do marcador que o site exige preencher antes de publicar
-    campos: tuple[tuple[str, str], ...] = tuple(CAMPOS.items())
-
-    def campo(self, nome: str) -> str:
-        return dict(self.campos)[nome]
-
-
-def _caminho(valor: Any) -> str:
-    """Um caminho dentro do repositório: relativo, sem subir de pasta."""
-    texto = str(valor or "").strip().strip("/")
-    if not texto or ".." in Path(texto).parts or str(valor).startswith("/"):
-        raise MarketingErro("O zervis.json do site tem um caminho inválido.")
-    return texto
-
-
-def ler_manifesto(texto: str) -> Blog | None:
-    """O blog declarado no `zervis.json` (None se ele não declarar blog)."""
-    try:
-        dados = json.loads(texto)
-    except ValueError as erro:
-        raise MarketingErro("O zervis.json do site não é um JSON válido.") from erro
-    if not isinstance(dados, dict) or dados.get("zervis") != VERSAO:
-        raise MarketingErro(f'O zervis.json do site precisa de "zervis": {VERSAO}.')
-    blog = dados.get("blog")
-    if blog is None:
-        return None
-    if not isinstance(blog, dict):
-        raise MarketingErro("O blog do zervis.json precisa ser um objeto.")
-    campos = {**CAMPOS, **{k: str(v) for k, v in (blog.get("campos") or {}).items() if k in CAMPOS}}
-    return Blog(
-        manual=_caminho(blog.get("manual")),
-        artigos=_caminho(blog.get("artigos")),
-        modelo=_caminho(blog["modelo"]) if blog.get("modelo") else "",
-        validar=_comando(blog.get("validar")),
-        instalar=_comando(blog.get("instalar") or dados.get("instalar")),
-        marcador=str(blog.get("marcador", "")).strip(),
-        campos=tuple(campos.items()),
-    )
-
-
-def _comando(valor: Any) -> str:
-    texto = " ".join(str(valor or "").split())
-    if texto and not COMANDO.fullmatch(texto):
-        raise MarketingErro("O zervis.json do site tem um comando inválido.")
-    return texto
-
-
-def livres(blog: Blog | None) -> list[str]:
-    """O que a sessão de marketing roda sem pedir: o git da cópia e os comandos do site."""
-    regras = list(GIT_LIVRES)
-    if blog is not None and blog.instalar:
-        regras.append(f"Bash({blog.instalar})")
-    if blog is not None and blog.validar:
-        prefixo = re.sub(r"\s*--\s*$", "", blog.validar.split("{slug}")[0].strip())
-        if prefixo:
-            regras += [f"Bash({prefixo})", f"Bash({prefixo}:*)"]
-    return regras
-
-
 def _slug(texto: str, limite: int = 40) -> str:
     sem_acento = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", "-", sem_acento.lower()).strip("-")[:limite].strip("-") or "pedido"
-
-
-def frente(texto: str) -> dict[str, Any]:
-    """Os campos simples do cabeçalho de um artigo (`chave: valor` no primeiro nível): título,
-    categoria, data e rascunho. Listas e blocos (tags, faq) ficam de fora; o site valida o resto."""
-    achado = re.match(r"---\n(.*?)\n---", texto, re.DOTALL)
-    if not achado:
-        return {}
-    dados: dict[str, Any] = {}
-    for linha in achado.group(1).splitlines():
-        campo = re.match(r"([A-Za-z_]\w*):\s*(.*)$", linha)
-        if not campo:
-            continue
-        valor = campo.group(2)
-        if valor and valor[0] in "\"'":
-            fecho = valor.find(valor[0], 1)
-            valor = valor[1:fecho] if fecho > 0 else valor[1:]
-        else:
-            valor = valor.split(" #", 1)[0].strip()
-        if valor in ("true", "false"):
-            dados[campo.group(1)] = valor == "true"
-        elif valor and not valor.startswith(("[", "{", "|", ">")):
-            dados[campo.group(1)] = valor
-    return dados
 
 
 class Marketing:
@@ -402,24 +312,85 @@ class Marketing:
                 contagem[a["categoria"]] = contagem.get(a["categoria"], 0) + 1
         return dict(sorted(contagem.items()))
 
-    def prs(self) -> list[dict[str, Any]]:
-        """Os PRs abertos que o Zé abriu no site (branches blog/ e site/)."""
+    def prs(self, sessoes: Any = None) -> list[dict[str, Any]]:
+        """Os PRs abertos que o Zé abriu no site (branches blog/ e site/). Com as sessões,
+        encerra os pedidos cujo PR já não está aberto (mesclado ou fechado no GitHub)."""
         site, gh = self.site(), self.gh
         if not site.pasta or not gh or not Path(site.pasta).is_dir():
             return []
         feito = proposta._rodar(
-            [gh, "pr", "list", "--state", "open", "--json", "number,title,url,headRefName"],
+            [gh, "pr", "list", "--state", "open", "--limit", "500",
+             "--json", "number,title,url,headRefName"],
             Path(site.pasta),
-        )
+        )  # fmt: skip
         try:
-            abertos = json.loads(feito.stdout) if feito.returncode == 0 else []
+            abertos = json.loads(feito.stdout) if feito.returncode == 0 else None
         except ValueError:
+            abertos = None
+        if not isinstance(abertos, list):
             return []
+        if sessoes is not None:
+            self._encerrar_resolvidos(sessoes, site, {str(p.get("url")) for p in abertos})
         return [
             {"numero": p["number"], "titulo": p["title"], "endereco": p["url"]}
             for p in abertos
             if str(p.get("headRefName", "")).startswith(PREFIXOS)
         ]
+
+    def _encerrar_resolvidos(self, sessoes: Any, site: Site, abertos: set[str]) -> None:
+        """Os pedidos cujo PR o GitHub diz mesclado ou fechado. Fora da lista de abertos é só
+        suspeita (a lista pode vir cortada): o estado de cada um é conferido antes."""
+
+        def resolvido(endereco: str) -> bool:
+            estado = proposta._rodar(
+                [str(self.gh), "pr", "view", endereco, "--json", "state", "-q", ".state"],
+                Path(site.pasta),
+            )
+            return estado.stdout.strip() in ("MERGED", "CLOSED")
+
+        prs = self._estado()["prs"]
+        resolvidos = [i for i, u in prs.items() if u not in abertos and resolvido(u)]
+        if not resolvidos:
+            return
+        with contextlib.suppress(MarketingErro):
+            self._buscar(Path(site.pasta), site.base)  # a branch mesclada sai junto
+        for id_ in resolvidos:
+            self.encerrar(sessoes, id_)
+
+    def encerrar(self, sessoes: Any, ref: str) -> bool:
+        """O pedido acabou: a sessão sai com a cópia, e a branch local também, se a base já tem
+        tudo dela. Sessão trabalhando ou com trabalho fora dos commits fica (a exclusão recusa).
+        Devolve se encerrou."""
+        try:
+            s = sessoes.achar(ref)
+        except SessaoErro:
+            s = None  # quem usa já excluiu: só falta esquecer o pedido
+        if s is not None:
+            if s.estado == "trabalhando":
+                return False
+            try:
+                sessoes.excluir(s.id)
+            except SessaoErro as erro:
+                log.info("marketing: o pedido %s continua: %s", s.id, erro)
+                return False
+        id_ = s.id if s is not None else ref
+
+        def esquecer(d: dict[str, Any]) -> None:
+            for lista in ("publicar", "sozinho"):
+                d[lista] = [x for x in d[lista] if x != id_]
+            for mapa in ("prs", "ramos"):
+                d[mapa].pop(id_, None)
+
+        self._mudar_estado(esquecer)
+        site = self.site()
+        if s is not None and s.branch and site.pasta and site.base:
+            pasta = Path(site.pasta)
+            dentro = proposta._git(
+                pasta, "merge-base", "--is-ancestor", s.branch, f"origin/{site.base}"
+            )
+            if dentro.returncode == 0:
+                proposta._git(pasta, "branch", "-D", s.branch)
+        return True
 
     # --- os pedidos -----------------------------------------------------------------------
 
@@ -433,6 +404,7 @@ class Marketing:
             raise MarketingErro("Diga o que mudar no site.")
         site = self._exigir_site()
         self._buscar(Path(site.pasta), site.base)
+        self.prs(sessoes)  # antes de abrir outro, sai o que o GitHub já resolveu
         blog = self.blog(site)
         if tipo == "artigo" and blog is None:
             raise MarketingErro(f"O site não declara um blog no {MANIFESTO} da branch {site.base}.")
@@ -687,6 +659,7 @@ class Marketing:
             )
         sha = proposta._git(copia, "rev-parse", s.branch).stdout.strip()
         self._mudar_estado(lambda d: d["prs"].pop(s.id, None))
+        self.encerrar(sessoes, s.id)  # publicado: o pedido acabou
         if self.avisar is not None:
             threading.Thread(
                 target=self._vigiar_deploy, args=(sha, s.nome), name="deploy", daemon=True

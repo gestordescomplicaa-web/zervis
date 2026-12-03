@@ -39,8 +39,9 @@ class AcoesMarketing(Pagina):
         }
 
     def prs(self) -> list[dict[str, Any]]:
-        """Lidos à parte do resto da página: a consulta ao GitHub leva quase um segundo."""
-        return marketing.PADRAO.prs()
+        """Lidos à parte do resto da página: a consulta ao GitHub leva quase um segundo. Os
+        pedidos com o PR já mesclado ou fechado saem aqui."""
+        return marketing.PADRAO.prs(self.n.sessoes)
 
     # --- os comentários do Instagram viram conversa no direct (ADR 0118) --------------------
 

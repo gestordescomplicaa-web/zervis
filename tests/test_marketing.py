@@ -93,7 +93,9 @@ def mundo(tmp_path: Path) -> dict[str, Any]:
         'case "$1 $2" in "api "*statuses) '
         f'cat "{tmp_path / "deploy"}" 2>/dev/null || echo \'["success", "", "https://site"]\'; '
         'exit 0;; "api "*) echo "[11]"; exit 0;; esac\n'
-        'test "$2" = list && { echo "[]"; exit 0; }\n'
+        # Os PRs abertos e o estado de um PR, quando o teste os escreve.
+        f'test "$2" = list && {{ cat "{tmp_path}/abertos" 2>/dev/null || echo "[]"; exit 0; }}\n'
+        f'test "$2" = view && {{ cat "{tmp_path}/estado-pr" 2>/dev/null || echo OPEN; exit 0; }}\n'
         'test "$1" = pr && echo "https://github.com/dono/site/pull/3"\n'
         "exit 0\n"
     )
@@ -112,8 +114,11 @@ def mundo(tmp_path: Path) -> dict[str, Any]:
         return "Feito."
 
     sessoes = Sessoes(tmp_path / "sessoes", (tmp_path / "casa",), rodar=rodar)
-    m = Marketing(tmp_path / "config" / "marketing.json", gh=str(gh))
-    return {"site": site, "origem": origem, "m": m, "sessoes": sessoes, "chamadas": chamadas}
+    m = Marketing(tmp_path / "config/marketing.json", str(gh), tmp_path / "estado/marketing.json")
+    return {
+        "site": site, "origem": origem, "m": m, "sessoes": sessoes, "chamadas": chamadas,
+        "pasta": tmp_path,
+    }  # fmt: skip
 
 
 def _parada(sessoes: Sessoes, id_: str) -> Sessao:
@@ -320,7 +325,46 @@ def test_aprovado_publica_direto_na_base_e_vigia_o_deploy(mundo: dict[str, Any])
     while not avisos and time.monotonic() < fim:
         time.sleep(0.02)
     assert avisos == [f"{s.nome}: está no ar."]
-    assert not m.pedidos(mundo["sessoes"])[0]["publicando"]
+    # Publicado, o pedido acabou: a sessão, a cópia e a branch local saem; o estado também.
+    assert m.pedidos(mundo["sessoes"]) == [] and not Path(s.worktree).exists()
+    assert not _git(mundo["site"], "branch", "--list", s.branch).strip()
+    assert json.loads(m.pendentes.read_text()) == {
+        "publicar": [], "prs": {}, "ramos": {}, "sozinho": []
+    }  # fmt: skip
+
+
+def test_pr_mesclado_ou_fechado_no_github_encerra_o_pedido(mundo: dict[str, Any]) -> None:
+    m: Marketing = mundo["m"]
+    m.guardar(str(mundo["site"]), "main")
+    sessoes = mundo["sessoes"]
+    s = _artigo_pronto(m, sessoes)
+    pr = {"number": 3, "title": "blog: Um artigo novo", "url": "https://github.com/dono/site/pull/3",
+          "headRefName": "blog/novo"}  # fmt: skip
+    (mundo["pasta"] / "abertos").write_text(json.dumps([pr]))
+    assert m.prs(sessoes) == [{"numero": 3, "titulo": pr["title"], "endereco": pr["url"]}]
+    assert sessoes.ler(s.id)  # aberto: o pedido continua
+    # Fora da lista de abertos, o estado é conferido: aberto ainda, nada sai.
+    (mundo["pasta"] / "abertos").write_text("[]")
+    assert m.prs(sessoes) == [] and sessoes.ler(s.id)
+    (mundo["pasta"] / "estado-pr").write_text("MERGED\n")
+    m.prs(sessoes)
+    assert m.pedidos(sessoes) == [] and not Path(s.worktree).exists()
+    assert _git(mundo["site"], "branch", "--list", s.branch).strip()  # não está na base: fica
+    assert m._estado()["prs"] == {} and m._estado()["ramos"] == {}
+
+
+def test_pedido_trabalhando_nao_e_encerrado(mundo: dict[str, Any]) -> None:
+    m: Marketing = mundo["m"]
+    m.guardar(str(mundo["site"]), "main")
+    sessoes = mundo["sessoes"]
+    s = _artigo_pronto(m, sessoes)
+    sessoes._mudar(s.id, estado="trabalhando")
+    (mundo["pasta"] / "estado-pr").write_text("CLOSED\n")
+    m.prs(sessoes)
+    assert sessoes.ler(s.id) and m._estado()["prs"]
+    sessoes._mudar(s.id, estado="parada")
+    m.pedir(sessoes, "site", "Botão maior", "claude")  # o próximo pedido arruma antes
+    assert [p["nome"] for p in m.pedidos(sessoes)] == ["Site · Botão maior"]
 
 
 def test_deploy_bloqueado_e_avisado(mundo: dict[str, Any], tmp_path: Path) -> None:

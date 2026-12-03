@@ -95,3 +95,6 @@ repositório. A paleta pode ser trocada em Marketing, sem mexer no site.
    - Depois confere o deploy de produção pelo GitHub e avisa.
 5. Se a base exigir PR (proteção de branch), o envio direto é recusado: publique pelo GitHub com
    "Rebase and merge", que também preserva o autor.
+6. Publicado, ou com o PR mesclado ou fechado no GitHub, o pedido acabou: a sessão sai, com a
+   cópia e a branch local, se a base já tem tudo dela. O `node_modules` e o build da cópia não
+   impedem; um arquivo ignorado de outro tipo (um `.env`) preserva a sessão.
