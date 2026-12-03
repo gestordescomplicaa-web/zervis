@@ -21,6 +21,9 @@ if TYPE_CHECKING:
     from zervis.oficina.sessoes import Sessao, Sessoes
 
 log = logging.getLogger(__name__)
+# As origens cujas sessões não trocam de conta do mesmo provedor no limite (decisão de
+# 02/12/2026, ADR 0146 ponto 8): a sessão aberta por uma tarefa (`tarefas.ORIGEM`) para e avisa.
+SEM_TROCA_DE_CONTA = frozenset({"tarefa"})
 RETOMADA = (
     "O trabalho foi interrompido pelo limite da conta. Confira o histórico e "
     "os arquivos, preserve o que já foi feito e continue apenas o que falta. "
@@ -226,6 +229,13 @@ class Fallback:
                 if not contexto.limite or not contexto.pedido:
                     # Uma frase na tela sem evidência recente não altera estado, saldo,
                     # pedidos nem notificações. Pode ser só a conversa sendo redesenhada.
+                    return
+                if s.origem in SEM_TROCA_DE_CONTA:
+                    ss._limite_visto.add(id_)
+                    self._parada(
+                        ss._mudar(id_, limite=True),
+                        "A conta bateu o limite. Troque de agente ou espere o limite renovar.",
+                    )
                     return
                 ss._limite_visto.add(id_)
                 pedido = continuidade.pedido_sem_contexto(contexto.pedido)

@@ -52,6 +52,11 @@ class Retrato:
 # de `zervis/cerebro/ferramentas`). Grupo novo sem linha aqui entra com o nome do módulo.
 GRUPOS = {
     "sessoes": ("Sessões de código", "abre, acompanha e conduz sessões com os agentes"),
+    "tarefas": (
+        "Tarefas conferidas",
+        "passa um trabalho de vários passos às sessões, confere cada um com os testes e só avisa "
+        "no fim, ou se precisar de você",
+    ),
     "tela": ("Tela", "vê e mexe na própria tela e abre ou fecha a janela"),
     "sistema": ("Sistema", "consulta o estado da máquina e roda as ações do sistema"),
     "automacoes": (

@@ -59,8 +59,8 @@ PAGINAS: dict[str, Pagina] = {
     "sessoes": Pagina(
         "Sessões",
         "as sessões de código com os agentes (Claude, Codex), o que cada uma fez e o estado",
-        ("sessoes_listar", "sessao_ler"),
-        ("sessao", "sessoes"),
+        ("sessoes_listar", "sessao_ler", "tarefas_ver"),
+        ("sessao", "sessoes", "tarefa", "tarefas"),
     ),
     "automacoes": Pagina(
         "Automações",

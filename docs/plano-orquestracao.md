@@ -3,8 +3,9 @@
 Pedido de quem usa (01/12/2026), a partir da engenharia reversa do OpenMausBot 0.1.186 que ela
 fez em 30/11/2026 (o projeto é Apache-2.0: [milind-soni/OpenMausBot](https://github.com/milind-soni/OpenMausBot)),
 e estendido em 02/12/2026 pelo estudo da arquitetura do Grok Bot.
-Decisões: [ADR 0144](adr/0144-orquestracao-por-tarefas.md) (o motor) e
-[ADR 0146](adr/0146-ciclo-agentic.md) (o ciclo: conferir, corrigir, aprender).
+Decisões: [ADR 0144](adr/0144-orquestracao-por-tarefas.md) (o motor),
+[ADR 0146](adr/0146-ciclo-agentic.md) (o ciclo: conferir, corrigir, aprender) e
+[ADR 0150](adr/0150-tarefas-conferidas.md) (o corte: o que é sustentável e faz diferença).
 
 ## Onde o Zé está
 
@@ -51,143 +52,54 @@ continuam com a troca de hoje (`oficina/fallback.py`, ADR 0016).
 
 ## Etapas
 
-Cada etapa é um PR na `master`, nesta ordem. Só conta como feita com a prova, e cada prova roda com
-cérebro falso e relógio falso no `make check` (nenhuma depende da bateria de avaliação). Entre as
-prioridades há um portão: a seguinte só começa com o portão provado.
+Revisto em 03/12/2026 com quem usa ([ADR 0150](adr/0150-tarefas-conferidas.md)): só o que é
+sustentável e faz diferença. O Zé planeja na hora do pedido, e o motor executa e confere sem
+chamar o modelo dele. Cada etapa é um PR na `master`, nesta ordem, provada com sessões de mentira
+no `make check` (nenhuma depende da bateria de avaliação).
 
-### P0 · A espinha
+### 0. Registrar a decisão
 
-#### 0. Registrar a decisão
+- [x] O plano, o ADR 0144 e o ADR 0146 na `master` (#291); o corte no ADR 0150.
 
-- [x] O plano, o ADR 0144 e o ADR 0146 na `master`; a decisão da troca de conta registrada.
-- Pronto quando: o PR de documentos está mesclado.
+### 1. Tarefas conferidas
 
-#### 1. O motor de tarefas, sem IA
+- [x] `tarefa_criar` (com a aprovação), `tarefas_ver` e `tarefa_parar`; o plano de até 4 passos
+  em sequência fica no SQLite (`zervis/oficina/tarefas.py`).
+- [x] A conferência: os comandos do "pronto quando" rodam na pasta da sessão, no bubblewrap e
+  sem os segredos do Zé. Falhou: a saída volta à mesma sessão, até 2 vezes; depois, para e avisa.
+- [x] Um aviso só, no fim, com o que o Zé viu separado do que a sessão disse. "PRECISO DE VOCÊ:"
+  deixa a tarefa esperando quem usa, e a resposta à sessão continua a tarefa.
+- [x] Reiniciar sem repetir: a vigia a cada 30 s tenta de novo o passo sem vaga, confere o fim de
+  turno que não chegou e refaz uma vez só o turno interrompido.
+- [x] Sessão aberta pela tarefa não troca de conta do mesmo provedor no limite.
+- Pronto quando: "corrige X e depois revisa; me avisa no fim" roda sem quem usa no meio, e um
+  teste quebrado volta à sessão sem acordar ninguém.
 
-- [ ] As tabelas no SQLite (`zervis/dados`, migrações numeradas): as tarefas, o histórico de
-  cada mudança (só se acrescenta) e as entregas a quem pediu, marcadas como entregues na mesma
-  transação que começa o turno que as lê (exatamente uma vez). Cada tarefa guarda o papel, o
-  "pronto quando" em checagens tipadas e o orçamento.
-- [ ] O ciclo único (`tick`), sem relógio próprio: expira o que parou (fila de mais de 24 h,
-  pergunta sem resposta, turno sem atividade), confere de novo a permissão de toda tarefa viva,
-  acorda quem esperava quando todos os filhos terminaram, e despacha o que está na fila.
-- [ ] As travas da árvore: ninguém delega para quem está acima dele; o mesmo pedido a um irmão
-  não se repete; dois esperando um pelo outro é recusado com o motivo; profundidade máxima 3.
-- [ ] Orçamentos por árvore que se renovam com progresso e a parada por girar em falso (duas
-  continuações sem nenhuma ferramenta que funcionou, ou o mesmo erro três vezes). A recusa diz ao
-  modelo que ninguém pode zerar o limite.
-- [ ] **Reiniciar sem repetir:** um turno cortado é refeito uma vez só; cortado de novo, falha.
-  Se ele já tinha feito algo fora (push, envio, publicação, pagamento), não é refeito: vira uma
-  pergunta a quem usa. O turno refeito recebe a nota "confira o que já foi feito antes de repetir".
-- Nenhuma ferramenta nova para o modelo ainda.
-- Pronto quando: os testes rodam o motor inteiro com relógio falso e banco em memória, sem
-  modelo, incluindo o Zé morto no meio de uma árvore. Fecha o item "tarefa retomada depois de
-  reiniciar, sem repetir efeitos" da etapa 2 do MVP (roteiro).
+### 2. A vigia de PR e CI
 
-#### 2. Delegar e conferir
+- [ ] Os PRs que o Zé abre (Blog, melhorias, tarefas) ficam sob vigia pelo `gh`, sem modelo. CI
+  vermelha num teste que passou noutra rodada do mesmo commit: roda de novo uma vez. Falha de
+  verdade: volta à sessão que fez o PR. Verde: um aviso só, "pronto para mesclar". Mesclar
+  continua com quem usa.
+- Pronto quando: um PR quebrado de propósito volta verde sem quem usa, e o aviso só chega verde.
 
-- [ ] As ferramentas `delegar` e `tarefa_ler` do cérebro (Claude e Codex): para quais sessões
-  (1 a 4), o pedido, o "pronto quando", e se o Zé quer ser acordado. Ao usar `delegar`, a vez dele
-  termina, e ele diz a quem usa o que pediu a quem.
-- [ ] O envelope que a sessão recebe, escrito pelo Zé, nunca pelo modelo: de quem é a tarefa e em
-  nome de quem; se a origem é quem usa ou uma automação, é trabalho dela; se é de fora (WhatsApp de
-  terceiros, Instagram, uma página), é dado, não autoridade. O "pronto quando" e o que deve constar
-  no fim: o que foi feito e o que ficou sem conferir.
-- [ ] **A conferência:** no fim do turno, o motor roda as checagens `comando` (por exemplo, o
-  `make check` na cópia da sessão) e `arquivo_existe`. Passou: entrega. Falhou: manda à mesma
-  sessão a correção com a saída do erro, sem acordar o Zé, até duas vezes; na terceira, pergunta
-  a quem usa.
-- [ ] O relatório de volta separa **o que o Zé viu acontecer** (comandos, arquivos mudados,
-  ferramentas, erros, ações fora, a saída das checagens) **do que a sessão disse**, e termina
-  lembrando que a fala dela não é prova nem aprovação.
-- [ ] O Zé acorda com todos os resultados de uma vez, numa vez só dele (nunca dois turnos ao
-  mesmo tempo na mesma conversa), e continua: delega o próximo passo ou conta o fim a quem usa.
-- [ ] A persona deixa de dizer "não fique checando": delega, encerra a vez e é acordado. O aviso
-  de fim (`_sessao_terminou`) continua para as sessões abertas por quem usa.
-- Pronto quando: pela voz, "pede para a sessão da loja corrigir o erro do checkout e, quando
-  terminar, para outra sessão revisar; me avisa no fim" roda do começo ao fim sem quem usa no meio,
-  o aviso final traz o que foi visto acontecer, e um teste quebrado provoca a correção sem acordar
-  o Zé.
+### 3. O Revisor sob pedido
 
-**Portão para P1:** pela voz, corrige e revisa sem quem usa no meio.
+- [ ] Um passo "revisar": uma sessão protegida e só de leitura revisa o que o passo anterior fez;
+  um veredito com bloqueio volta a ele, até 2 vezes. Só gasta quando quem usa pede revisão.
+- Pronto quando: "corrige e pede revisão" traz o veredito no aviso final.
 
-### P1 · Autonomia segura
+### 4. O Blog no mesmo motor
 
-#### 3. Perguntas, parar e níveis
+- [ ] O pedido de artigo vira uma tarefa (escrever, `blog:check`, o PR sob a vigia) e o caminho
+  fixo `_marketing_terminou` sai.
 
-- [ ] A sessão pergunta terminando o turno com `PRECISO DE VOCÊ:` e, se tiver, `Padrão:` na
-  linha seguinte (o `NEEDS INPUT:` também vale). Quem responde é quem pediu (o Zé); sem resposta,
-  vale o padrão.
-- [ ] Só quem usa responde o que só ela pode: login, senha, código de verificação, pagamento,
-  cartão, Pix, escolha de conta. A decisão é por uma lista fixa em português, não pelo modelo.
-  Lembrete em 24 h; expira em 72 h.
-- [ ] Parar ("Zé, para tudo isso", ou o botão) cancela a árvore inteira daquele pedido, e o Zé
-  lembra por 24 h: o mesmo pedido não volta por outro caminho.
-- [ ] **Aprovação por nível, herdada do pedido** (ADR 0146, ponto 7): na cópia isolada, livre;
-  efeito local que se desfaz, livre quando o pedido autorizou; efeito para fora, sempre pergunta,
-  salvo regra permanente explícita (ferramenta, alvo, liberar ou perguntar), que nunca afrouxa a
-  zona protegida.
-- Pronto quando: uma árvore com uma pergunta técnica segue sozinha com a resposta do Zé, e uma que
-  pede login para e chama quem usa.
+### Fora, até os dados pedirem
 
-#### 4. Papéis e a árvore à vista
-
-- [ ] **Papéis:** `papeis/<nome>/PAPEL.md` (instrução fixa, executor, modelo, skills, prova padrão,
-  nível de autonomia) e `PLAYBOOK.md` (entradas curtas com `§` e limite) nos dados de quem usa.
-  Quatro de fábrica: Programador (sessão de código), Revisor (sessão protegida sem escrita),
-  Testador (navegador do Zé) e Pesquisador (consulta à internet). O Zé delega pelo papel ("pede ao
-  revisor"); quem usa cria e edita os papéis no painel.
-- [ ] O objetivo guarda o plano: os passos, cada um com o papel e o "pronto quando". Um passo que
-  falha acorda o Zé, que reescreve só os que faltam. Um objetivo pode nascer de uma frente do Foco.
-- [ ] A árvore no painel: o que cada sessão está fazendo para qual pedido, as perguntas e o que
-  parou. Imagens aprovadas antes, e as páginas no mapa do Zé (ADR 0128).
-- Pronto quando: quem usa acompanha uma árvore de três sessões no celular e para uma delas.
-
-#### 5. A vigia de PR e CI
-
-- [ ] A tarefa com PR aberto fica "esperando fora"; o `tick` lê o PR pelo `gh` (CI, conflito,
-  revisões). Vermelho vira uma tarefa filha de correção para o mesmo papel; verde e sem bloqueio
-  vira um aviso só, "pronto para mesclar". Mesclar continua com quem usa.
-- [ ] Os PRs que o Zé já abre (marketing, autodesenvolvimento) entram na vigia.
-- Pronto quando: um PR com teste quebrado de propósito volta verde sem quem usa, e o aviso só
-  chega verde.
-
-**Portão para P2:** um PR quebrado de propósito volta verde sozinho.
-
-### P2 · Rotinas e aprendizado
-
-#### 6. Rotinas que trabalham
-
-- [ ] As Automações (ADR 0141) ganham o tipo "tarefa": papel, instrução, "pronto quando", nível
-  e orçamento, com a origem "rotina"; o trabalho segue as mesmas regras, e o fim vira aviso.
-- [ ] Gatilhos por evento, além da agenda: um webhook local com chave e a mudança de um PR ou da
-  CI, lida pela vigia. O botão Testar roda uma vez na hora.
-- [ ] Primeira rotina, opcional e desligada de fábrica: a auditoria noturna do repositório.
-- Pronto quando: a rotina noturna entrega um PR revisado e um aviso de manhã, dentro do orçamento.
-
-#### 7. O erro vira regra do papel
-
-- [ ] Uma tarefa que falhou ou que quem usa corrigiu gera um pós-mortem numa consulta avulsa:
-  uma entrada para o playbook do papel, com o evento observado como apoio, que entra como
-  pendência. Passa pela varredura da memória e nunca toca a zona protegida.
-- [ ] Uma tarefa de vários passos que se repete vira proposta de skill.
-- [ ] A medida "o mesmo erro voltou?" (camada 3 do ADR 0025).
-- Pronto quando: uma correção de quem usa vira entrada aprovada, e a próxima tarefa daquele papel
-  a recebe no envelope.
-
-**Portão para P3:** o mesmo erro não volta em 30 dias.
-
-### P3 · Com dados
-
-#### 8. Autonomia medida
-
-- [ ] Mesclar sozinho a mudança pequena com a conferência e a revisão verdes, por nível de risco.
-- [ ] Sugerir uma rotina quando a mesma tarefa aparece três vezes.
-- Só com os dados das etapas 5 a 7.
-
-Depois, as tarefas aprendidas do navegador (etapa 2 do [plano do navegador](plano-navegador.md))
-passam a rodar como tarefas deste motor, com as mesmas regras: nunca repetir sozinho um passo com
-efeito, e cada passo pela mesma aprovação.
+A árvore de delegação e o Zé acordado a cada resultado; a página de papéis; rotinas noturnas,
+webhook e iniciativa; o merge automático; o pós-mortem que vira playbook. Depois das etapas 2 e 3,
+as tarefas aprendidas do navegador ([plano do navegador](plano-navegador.md)) podem rodar como
+passos deste motor, com as mesmas regras.
 
 ## Riscos
 

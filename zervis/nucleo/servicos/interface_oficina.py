@@ -1,14 +1,38 @@
 """Interface compatível do serviço de oficina."""
 
+from pathlib import Path
 from typing import Any
 
+from zervis.nucleo.apoio import DADOS
 from zervis.nucleo.servicos.interface import InterfaceServico, servico
 from zervis.nucleo.servicos.oficina import ServicoOficina
 from zervis.oficina.permissoes import Pedido
-from zervis.oficina.sessoes import Sessao
+from zervis.oficina.sessoes import Sessao, Sessoes
+from zervis.oficina.supervisor import Oficina, caminho_padrao
+from zervis.oficina.tarefas import Tarefas
 
 
 class InterfaceOficina(InterfaceServico):
+    sessoes: Sessoes
+    tarefas: Tarefas
+
+    def _montar_sessoes(self, cfg: Any) -> None:
+        """As sessões de código e, sobre elas, as tarefas conferidas: o plano do Zé, executado e
+        conferido sem ele (ADR 0150)."""
+        n: Any = self
+        self.sessoes = Sessoes(
+            DADOS / "sessoes",
+            (Path.home(),),
+            n._sessao_terminou,
+            projetos_novos=cfg.caminho("oficina", "raiz_projetos"),
+            skills=n.skills,
+            # Os terminais num serviço à parte: reiniciar o Zé não derruba as sessões (ADR 0068).
+            oficina=Oficina(caminho_padrao()),
+            protegida_padrao=True,  # o agente só vê o projeto, salvo escolha (ADR 0074)
+        )
+        self.sessoes.ao_avisar = n._sessao_pede
+        self.tarefas = Tarefas(self.sessoes, DADOS / "tarefas")
+
     def _contexto_da_manutencao(self) -> str:
         return servico(self, ServicoOficina)._contexto_da_manutencao()
 
@@ -39,6 +63,9 @@ class InterfaceOficina(InterfaceServico):
 
     def _manutencao_chegou(self, agora: float) -> None:
         servico(self, ServicoOficina)._manutencao_chegou(agora)
+
+    def _vigiar_tarefas(self, agora: float) -> None:
+        servico(self, ServicoOficina)._vigiar_tarefas(agora)
 
     def _sessao_terminou(self, sessao: Sessao, resumo: str) -> None:
         servico(self, ServicoOficina)._sessao_terminou(sessao, resumo)
