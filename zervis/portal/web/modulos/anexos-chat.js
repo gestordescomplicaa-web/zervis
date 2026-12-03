@@ -4,15 +4,15 @@ import { icone } from "./casca.js";
 // Anexos (ADR 0137): imagens, PDF e texto, até 5 por mensagem e 20 MB cada (o "+", colar ou
 // arrastar). Sobem para a pasta de anexos do Zé; o cérebro lê só esses arquivos, pela ferramenta
 // anexo_ler. A trava de verdade é a do servidor (zervis/memoria/anexos.py).
-export const ACEITOS = "image/png,image/jpeg,image/webp,image/gif,application/pdf,.txt,.md,.csv,.json";
+export const ACEITOS = "image/png,image/jpeg,image/webp,image/gif,application/pdf,.txt,.md,.csv,.json,.xlsx";
 const MAX_ANEXOS = 5, MAX_BYTES = 20 * 1024 * 1024;
 /** @typedef {{ nome: string, tipo: string, tamanho: number, miniatura?: string }} Anexo */
 /** Os anexos escolhidos e ainda não enviados. @type {{ arquivo: File, url: string }[]} */
 let pendentes = [];
 /** "840 KB", "1,2 MB". @param {number} n */
 const tamanho = (n) => n < 1e6 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
-/** "PDF", "Texto", "Imagem". @param {string} nome @param {string} tipo */
-const especie = (nome, tipo) => tipo.startsWith("image/") ? "Imagem" : tipo === "application/pdf" || /\.pdf$/i.test(nome) ? "PDF" : "Texto";
+/** "PDF", "Planilha", "Texto", "Imagem". @param {string} nome @param {string} tipo */
+const especie = (nome, tipo) => tipo.startsWith("image/") ? "Imagem" : tipo === "application/pdf" || /\.pdf$/i.test(nome) ? "PDF" : /\.xlsx$/i.test(nome) ? "Planilha" : "Texto";
 /** Um anexo dentro de uma fala: a miniatura da imagem, ou o arquivo com nome e tamanho. @param {Anexo} a */
 const anexoNaFala = (a) => a.miniatura
   ? `<img class="miniatura" src="${esc(a.miniatura)}" alt="${esc(a.nome)}" title="${esc(a.nome)}">`

@@ -18,7 +18,7 @@ from zervis import navegador as navegador_ze
 from zervis.cerebro import navegador
 from zervis.cerebro.ferramentas.comum import _erro, _texto
 from zervis.habilidades.skills import SkillErro, Skills
-from zervis.memoria import anexos
+from zervis.memoria import anexos, planilha
 from zervis.navegador import arquivos, executor, janela, lote, roteiros, tela
 
 MODOS = {"ze": "com o Zé", "pausado": "pausado", "voce": "com quem usa (assumiu)"}
@@ -239,7 +239,8 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
     @tool(
         "roteiro_lote",
         "Monta uma lista para um roteiro: o roteiro uma vez por linha (cadastrar 30 clientes, "
-        "emitir 12 notas, qualquer tarefa). A lista vem de um anexo CSV (anexo = o nome do "
+        "emitir 12 notas, qualquer tarefa). A lista vem de um anexo CSV ou planilha do Excel "
+        "(.xlsx; anexo = o nome do "
         "anexo; colunas = {chave do roteiro: nome da coluna}, lendo o cabeçalho antes com "
         "anexo_ler) ou de linhas que quem usa colou (linhas = [{chave: valor}]). itens = o que "
         'cada linha é, no plural ("notas", "clientes"). O cartão vai ao chat com as '
@@ -264,10 +265,17 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
         try:
             if anexo := str(args.get("anexo") or ""):
                 caminho = anexos.PADRAO.caminho(anexo)
-                if caminho is None or caminho.suffix.lower() not in (".csv", ".txt"):
-                    raise lote.LoteErro("Anexo não encontrado (a lista vai em CSV).")
+                if caminho is None or caminho.suffix.lower() not in (".csv", ".txt", ".xlsx"):
+                    raise lote.LoteErro("Anexo não encontrado (a lista vai em CSV ou em .xlsx).")
                 colunas = {str(k): str(v) for k, v in (args.get("colunas") or {}).items()}
-                texto = lote.texto_do_arquivo(await asyncio.to_thread(caminho.read_bytes))
+                dados = await asyncio.to_thread(caminho.read_bytes)
+                if caminho.suffix.lower() == ".xlsx":  # a primeira aba, como CSV
+                    try:
+                        texto = planilha.como_csv(dados)
+                    except planilha.PlanilhaErro as erro:
+                        raise lote.LoteErro(str(erro)) from None
+                else:
+                    texto = lote.texto_do_arquivo(dados)
                 linhas = lote.linhas_do_csv(texto, colunas)
             else:
                 linhas = [dict(x) for x in args.get("linhas") or [] if isinstance(x, dict)]

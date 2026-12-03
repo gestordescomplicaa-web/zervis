@@ -37,3 +37,11 @@ lê arquivos do computador: as ferramentas embutidas dele são só as da interne
 - Um PDF escaneado (só imagem) volta como "sem texto selecionável"; ler a imagem das páginas fica
   para depois, se fizer falta.
 - Com a confirmação falada pendente, o anexo espera ("Responda a confirmação antes de anexar").
+
+## Adendo (02/12/2026): a planilha do Excel
+
+- O chat aceita `.xlsx`: o Zé lê a primeira aba como CSV (`zervis/memoria/planilha.py`, sem
+  dependência nova), e o arquivo que não abre como planilha é recusado ao anexar. Serve à lista de
+  um roteiro do navegador (ADR 0145, ponto 7) e a qualquer pedido sobre a planilha.
+- O CSV também entra em Windows-1252, como o Excel em português salva; os outros textos continuam
+  só em UTF-8.
