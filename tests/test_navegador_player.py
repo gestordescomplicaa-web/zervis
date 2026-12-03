@@ -618,7 +618,11 @@ def test_o_funcionou_embaixo_da_resposta(tmp_path: Path) -> None:
             await _esperar_pedido(pedidos, "navegador/retorno")
             assert pedidos[0][1] == {"tarefa": "a1b2c3d4e5f6", "resultado": "sim"}
             feito = "#fio [data-retorno=a1b2c3d4e5f6].retorno-feito"
-            await _esperar(nav_, f"!!document.querySelector('{feito}')")
+            # o cartão passa por "Salvando o roteiro" antes da resposta: espera o estado final
+            final = (
+                f"(document.querySelector('{feito}')?.innerText || '').includes('Roteiro salvo')"
+            )
+            await _esperar(nav_, final)
             texto = await nav_.avaliar(f"document.querySelector('{feito}').innerText")
             assert "Roteiro salvo" in texto and "Cadastro de cliente · 6 passos" in texto
             nao = "#fio [data-retorno=b1b2c3d4e5f6] [data-resultado=nao]"
@@ -642,8 +646,8 @@ def test_o_funcionou_embaixo_da_resposta(tmp_path: Path) -> None:
                 "observacao": "cadastrou no plano errado",
             }
             anotado = "#fio [data-retorno=b1b2c3d4e5f6].retorno-feito"
-            await _esperar(nav_, f"!!document.querySelector('{anotado}')")
-            assert "Anotado" in await nav_.avaliar(f"document.querySelector('{anotado}').innerText")
+            final = f"(document.querySelector('{anotado}')?.innerText || '').includes('Anotado')"
+            await _esperar(nav_, final)
             assert not nav_.erros, nav_.erros
 
     with _painel(
