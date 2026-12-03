@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from zervis import atividade, versoes
+from zervis import apps, atividade, versoes
 from zervis import navegador as navegador_ze
 from zervis.abertura.servico import Abertura, Externas
 from zervis.atendimento import agente, cliente, projeto
@@ -80,6 +80,7 @@ from zervis.nucleo.apoio import PERSONA_RAPIDA as PERSONA_RAPIDA
 from zervis.nucleo.apoio import PRIMEIRA_FALA_S as PRIMEIRA_FALA_S
 from zervis.nucleo.apoio import VENDO_S as VENDO_S
 from zervis.nucleo.apoio import Status as Status
+from zervis.nucleo.apoio import algum_de
 from zervis.nucleo.apoio import com_argumento as com_argumento
 from zervis.nucleo.apoio import criar_bip as criar_bip
 from zervis.nucleo.apoio import criar_toque as criar_toque
@@ -513,6 +514,7 @@ class Nucleo(
                 ferramentas_whatsapp.prechecar(self),
                 self.sistema.prechecar,
                 navegador.prechecar,
+                apps.PADRAO.prechecar,  # o app conectado e a permissão dele (ADR 0148)
             ),
             mostrar=ferramentas.mostrador(self.skills, self.quadro.apresentar, self.pendencias),
             descrever_extra=primeiro_de(
@@ -522,15 +524,16 @@ class Nucleo(
                 ferramentas.descritor(self.pendencias),
                 ferramentas_whatsapp.descritor(self),
                 self.sistema.descrever,
+                apps.PADRAO.descrever,
             ),
-            autoaprovar=lambda nome, entrada: (
-                self.sistema.autoaprovar(nome, entrada) or navegador.autoaprovar(nome, entrada)
+            autoaprovar=algum_de(
+                self.sistema.autoaprovar, navegador.autoaprovar, apps.PADRAO.autoaprovar
             ),
             frase_exata=self.sistema.frase_exata,
             depois=navegador_ze.depois,  # e o que um site baixou vai ao chat
             de_fora=ferramentas.de_fora,
             com_efeito=ferramentas.COM_EFEITO,
-            autoaprovar_de_fora=navegador.autoaprovar,  # o que não muda nada fora da tela
+            autoaprovar_de_fora=algum_de(navegador.autoaprovar, apps.PADRAO.autoaprovar_leitura),
             vigia=navegador_ze.CONTROLE,  # Pausar, Assumir e Parar no painel (ADR 0143)
         )
         self.escolhido = ESTADO / "cerebro"

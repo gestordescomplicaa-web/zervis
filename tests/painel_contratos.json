@@ -14,6 +14,7 @@
   "dispositivos",
   "memoria",
   "skills",
+  "apps",
   "conectores",
   "atividade",
   "melhorias",
@@ -78,6 +79,62 @@
   "Vídeos": [
    "marketing/fotos()"
   ],
+  "WhatsApp": []
+ },
+ "apps": {
+  "Agenda": [],
+  "Airtable": [],
+  "Ajustes": [],
+  "Apps": [],
+  "Arquivos": [],
+  "Asana": [],
+  "CRM": [],
+  "Calendly": [],
+  "Canva": [],
+  "ClickUp": [],
+  "Comunicação": [],
+  "Desenvolvimento": [],
+  "Documentos": [],
+  "E-mail": [],
+  "Gerenciar": [
+   "apps/ferramentas(app)"
+  ],
+  "Gerenciar (2)": [
+   "apps/ferramentas(app)"
+  ],
+  "Gerenciar (3)": [
+   "apps/ferramentas(app)"
+  ],
+  "GitHub": [],
+  "Gmail": [
+   "apps/ferramentas(app)"
+  ],
+  "Google Calendar": [
+   "apps/ferramentas(app)"
+  ],
+  "Google Drive": [],
+  "Google Sheets": [],
+  "HubSpot": [],
+  "Instagram": [],
+  "Marketing": [],
+  "Notion": [
+   "apps/ferramentas(app)"
+  ],
+  "Outlook": [],
+  "Pagamentos": [],
+  "Pipedrive": [],
+  "Planilhas": [],
+  "Projetos": [],
+  "Reconectar": [
+   "apps/conectar(agir,app,ler,nome)",
+   "link/abrir(url)"
+  ],
+  "Redes sociais": [],
+  "Shopify": [],
+  "Slack": [],
+  "Stripe": [],
+  "Todos": [],
+  "Trello": [],
   "WhatsApp": []
  },
  "atendimento": {

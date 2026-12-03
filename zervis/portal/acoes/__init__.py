@@ -16,6 +16,7 @@ from zervis.oficina import arquivos
 from zervis.oficina.sessoes import SessaoErro
 from zervis.portal.acoes.abertura import AcoesAbertura
 from zervis.portal.acoes.acesso import AcoesAcesso
+from zervis.portal.acoes.apps import AcoesApps
 from zervis.portal.acoes.atendimento import AcoesAtendimento
 from zervis.portal.acoes.atualizacoes import AcoesAtualizacoes
 from zervis.portal.acoes.camera import AcoesCamera
@@ -59,6 +60,7 @@ class Acoes:
             AcoesSessoes,
             AcoesMemoria,
             AcoesConectores,
+            AcoesApps,
             AcoesInicio,
             AcoesAtualizacoes,
             AcoesCamera,
@@ -114,6 +116,8 @@ class Acoes:
             "pastas": self.pastas,
             "sessoes/protecao": self.protecao,
             "conectores": self.conectores,
+            "apps": self.apps,  # os apps pelo Composio (ADR 0148)
+            "apps/catalogo": self.catalogo_apps,
             "atendimento": self.atendimento,
             "atualizacoes": self.atualizacoes,
             "pesquisas": self.lista_de_pesquisas,
@@ -325,6 +329,14 @@ class Acoes:
             "conector/segredo": self.segredo_conector,
             "conector/testar": self.testar_conector,
             "conectores/aplicar": self.aplicar_conectores,
+            # Os apps pelo Composio (ADR 0148).
+            "apps/chave": self.chave_apps,
+            "apps/chave/remover": self.remover_chave_apps,
+            "apps/conectar": self.conectar_app,
+            "apps/desconectar": self.desconectar_app,
+            "apps/remover": self.remover_app,
+            "apps/permissoes": self.permissoes_app,
+            "apps/ferramentas": self.ferramentas_app,
             "conector/entrar": self.entrar_conector,
             "conector/entrar/concluir": self.concluir_conector,
             "conector/sair": self.sair_conector,
@@ -357,6 +369,7 @@ class Acoes:
             "navegador/lote": lote.arquivos_do_lote,  # o que as linhas de um lote geraram, num zip
             "marketing/video": self.arquivo_video,
             "visual": visuais.PADRAO.fluxo,  # os visuais do chat (ADR 0138)
+            "apps/logo": self.logo_app,  # o logo de um app, guardado pelo Zé (ADR 0148)
         }
 
     def envios(self) -> dict[str, Any]:

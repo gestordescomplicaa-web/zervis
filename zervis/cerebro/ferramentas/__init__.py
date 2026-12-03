@@ -1,9 +1,9 @@
 """Servidor MCP `jarvis` dentro do processo (docs/04-arquitetura.md): sessões, memória e histórico.
 
 Cada grupo de ferramentas mora no seu módulo (sessões, aprendizado, automacoes, sistema, tela,
-manutencao, navegador, conectores, atualizacoes, pesquisa, profunda, modelos, imagens, whatsapp,
-instagram, prospeccao, paginas); aqui ficam a montagem, a lista do que passa sem perguntar e os
-ganchos do ClaudeBrain.
+manutencao, navegador, conectores, apps, atualizacoes, pesquisa, profunda, modelos, imagens,
+whatsapp, instagram, prospeccao, paginas); aqui ficam a montagem, a lista do que passa sem
+perguntar e os ganchos do ClaudeBrain.
 
 Leitura (projetos, situação, saída) passa sem perguntar; delegar, responder a um agente, criar
 projeto, abrir frente, mudar status e renomear passam pela aprovação falada do `can_use_tool`.
@@ -22,6 +22,7 @@ from zervis import atividade, metricas_site
 from zervis import visuais as visuais_do_chat
 from zervis.automacoes.jobs import Jobs
 from zervis.cerebro.ferramentas import anexos as g_anexos
+from zervis.cerebro.ferramentas import apps as g_apps
 from zervis.cerebro.ferramentas import aprendizado as g_aprendizado
 from zervis.cerebro.ferramentas import atualizacoes as g_atualizacoes
 from zervis.cerebro.ferramentas import automacoes as g_automacoes
@@ -94,6 +95,8 @@ LEITURA = [
     "navegador_comprovante",  # só o print da página de agora, para o chat
     "roteiro_lote",  # só monta a lista e mostra o cartão; rodar pede o sim
     "conectores_listar",
+    "apps_listar",  # os apps do Composio (ADR 0148); executar passa pela permissão do app
+    "app_ferramentas",
     "conector_testar",  # sobe só o que a pessoa aprovou ao cadastrar
     "atualizacoes_ver",  # só lê; atualizar é no painel
     "ze_sobre",  # o retrato do próprio Zé, sem segredos (ADR 0043)
@@ -177,6 +180,7 @@ DE_FORA = {
     "redes_situacao": "os comentários do Instagram",
     "atividade_buscar": "a Atividade",  # guarda textos enviados e recebidos
     "anexo_ler": "um anexo do chat",  # pode ser o documento de outra pessoa (ADR 0137)
+    "app_executar": "um app conectado",  # um e-mail, uma página do Notion (ADR 0148)
 }
 EMBUTIDAS_DE_FORA = {"WebSearch": "a internet", "WebFetch": "uma página da internet"}
 # As livres que mudam alguma coisa (as outras só leem): num turno de fora, pedem a aprovação.
@@ -338,6 +342,7 @@ def por_grupo(
         "manutencao": g_manutencao.ferramentas(manutencao),
         "navegador": g_navegador.ferramentas(skills),
         "conectores": g_conectores.ferramentas(),
+        "apps": g_apps.ferramentas(),
         "atualizacoes": g_atualizacoes.ferramentas(),
         "sobre": g_sobre.ferramentas(sobre),
         "pesquisa": g_pesquisa.ferramentas(pesquisar),

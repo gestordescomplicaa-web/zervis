@@ -100,6 +100,15 @@ JANELA_FALADA = {"5 h": "na janela de cinco horas", "semana": "na semana", "mês
 FALHA_NO_CEREBRO = "Tive um problema para responder. Tente de novo em instantes."
 
 
+def algum_de(*ganchos: Any) -> Any:
+    """Junta ganchos (nome, entrada) -> bool: libera se algum liberar (a política de risco)."""
+
+    def gancho(nome: str, entrada: dict[str, Any]) -> bool:
+        return any(g(nome, entrada) for g in ganchos)
+
+    return gancho
+
+
 def primeiro_de(*ganchos: Any) -> Any:
     """Junta ganchos (nome, entrada) -> valor: vale o primeiro que não devolver None."""
 

@@ -42,8 +42,11 @@ def test_de_onde_vem_o_texto_de_terceiros() -> None:
     assert ferramentas.de_fora("mcp__n8n-loja__executar") == "o conector n8n-loja"
     assert ferramentas.de_fora("WebFetch") == "uma página da internet"
     assert ferramentas.de_fora("Bash") == ""
-    # Toda fonte de fora e toda livre com efeito estão na lista das livres.
-    assert set(ferramentas.DE_FORA) <= set(ferramentas.LEITURA)
+    # Toda fonte de fora e toda livre com efeito estão na lista das livres. A exceção é o
+    # app_executar: livre ou não, quem decide é a permissão do app (ADR 0148), e o que ele
+    # devolve torna o turno de fora do mesmo jeito.
+    assert set(ferramentas.DE_FORA) - {"app_executar"} <= set(ferramentas.LEITURA)
+    assert ferramentas.de_fora("mcp__jarvis__app_executar") == "um app conectado"
     assert set(ferramentas.LIVRES) >= ferramentas.COM_EFEITO
 
 

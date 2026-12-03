@@ -66,6 +66,7 @@ GRUPOS = {
     ),
     "navegador": ("Navegador", "continua a leitura de uma página da internet"),
     "conectores": ("Conectores", "lista, testa e cadastra integrações com outros sistemas"),
+    "apps": ("Apps", "lê e age nos apps conectados pelo Composio (Gmail, Notion, agenda...)"),
     "atualizacoes": ("Atualizações", "verifica se há versão nova do Zé"),
     "sobre": ("Autoconhecimento", "descreve a própria configuração, capacidades e atividade"),
     "pesquisa": ("Pesquisa na internet", "pesquisa notícias e assuntos, com as fontes"),

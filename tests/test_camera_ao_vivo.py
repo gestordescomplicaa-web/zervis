@@ -250,6 +250,7 @@ def test_o_painel_de_verdade_registra_a_transmissao(tmp_path: Path) -> None:
         "navegador/tela",
         "navegador/arquivo",
         "navegador/lote",
+        "apps/logo",  # o logo de um app, guardado pelo Zé (ADR 0148)
     }
     with pytest.raises(PedidoInvalido, match="Vídeo"):
         fluxos["marketing/video"]({"id": "../x"})
