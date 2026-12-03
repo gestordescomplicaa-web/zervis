@@ -63,6 +63,7 @@ async function naSaida(arquivo, ate) {
 /** O elemento do passo: o papel e o nome exatos; sem achar, o nome contido. */
 async function achar(pagina, alvo, tempo) {
   const papel = String(alvo.papel || ""), nome = String(alvo.nome || "");
+  const n = Math.max(0, Number(alvo.n) || 0); // entre os de mesmo papel e nome, qual (ADR 0147)
   const por = (exato) => papel === "text"
     ? pagina.getByText(nome, { exact: exato })
     : pagina.getByRole(papel, nome ? { name: nome, exact: exato } : {});
@@ -70,7 +71,7 @@ async function achar(pagina, alvo, tempo) {
     const local = por(exato);
     try {
       await local.first().waitFor({ state: "visible", timeout: exato ? tempo : 1500 });
-      return local.first();
+      return n && (await local.count()) > n ? local.nth(n) : local.first();
     } catch { /* tenta o próximo jeito */ }
   }
   return null;
@@ -161,6 +162,25 @@ async function principal() {
             await elemento.fill("");
             await elemento.pressSequentially(String(passo.texto ?? ""), { delay: 45 });
           } else await elemento.fill(String(passo.texto ?? ""), { timeout: tempo });
+          break;
+        }
+        case "esperar": {
+          // Um texto aparecer (ou sumir): o "Conversão concluída" antes de baixar (ADR 0147).
+          const texto = pagina.getByText(String(passo.texto ?? ""), { exact: false }).first();
+          await texto.waitFor({ state: passo.sumir ? "hidden" : "visible", timeout: Math.max(tempo * 4, 60000) });
+          break;
+        }
+        case "enviar": {
+          // O anexo do pedido (a cópia que o Zé preparou): direto no campo de arquivo da página,
+          // sem abrir a escolha; sem campo, o clique gravado abre a escolha e o arquivo vai nela.
+          const arquivo = String(passo.texto ?? "");
+          const campo = pagina.locator('input[type="file"]');
+          if (await campo.count()) { await campo.first().setInputFiles(arquivo, { timeout: tempo }); break; }
+          const alvo = passo.alvo || {};
+          const elemento = alvo.papel || alvo.nome ? await achar(pagina, alvo, tempo) : null;
+          if (!elemento) { dizer({ tipo: "parou", n, motivo: "nao_achou", detalhe: "campo de arquivo" }); return; }
+          const [escolha] = await Promise.all([pagina.waitForEvent("filechooser", { timeout: tempo }), elemento.click({ timeout: tempo })]);
+          await escolha.setFiles(arquivo);
           break;
         }
         default:

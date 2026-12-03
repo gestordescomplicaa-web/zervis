@@ -18,12 +18,14 @@ skill com o `roteiro.json` ao lado do `SKILL.md`.
   `roteiro.json` com os passos pelo papel e pelo nome de cada elemento.
 - **Corrigir** (ponto 6c): um passo que não bate devolve a vez ao modelo, que termina a tarefa com
   as ferramentas do navegador. No fim do pedido, o caminho dele no lugar dos passos que faltavam
-  vira uma proposta de correção, sem consulta ao modelo: o cartão "Corrigir roteiro" mostra só os
-  passos que mudaram, e salvar reescreve o roteiro (a versão anterior do SKILL.md fica no
-  histórico das skills).
+  vira uma proposta de correção, sem consulta ao modelo; salvar reescreve o roteiro (a versão
+  anterior do SKILL.md fica no histórico das skills).
+- **Aprender com o resultado** (ADR 0147, em `aprender.py`): cada tarefa feita no navegador fica
+  guardada aqui (`guardar_tarefa`) com a pergunta "Funcionou?", e o Sim salva o roteiro sozinho.
 """
 
 import asyncio
+import contextlib
 import difflib
 import hashlib
 import json
@@ -40,13 +42,15 @@ from urllib.parse import quote, quote_plus
 from zervis import lugares
 from zervis.habilidades.skills import NOME, SkillErro, Skills
 from zervis.memoria.curta import varrer
-from zervis.navegador.gravacao import frase
+from zervis.navegador.gravacao import frase, nome_do_anexo
 
 log = logging.getLogger(__name__)
 PROPOSTAS = lugares.DADOS / "navegador" / "propostas"
 TAREFAS = lugares.DADOS / "navegador" / "tarefas"  # as feitas pelo Zé, para "Guardar como roteiro"
 MAX_TAREFAS = 50
 CORRECAO = "correcao"  # o tipo da proposta que corrige um roteiro salvo
+ARQUIVO_ANEXO = "(o arquivo anexado ao pedido)"  # o que o modelo vê no lugar do anexo
+ANEXOS_NO_PEDIDO = re.compile(r"\s*\[anexos:[^\]]*\]")
 MAX_TROCAS = 6  # passos que mudaram, no cartão; o resto vira "e mais N"
 ARQUIVO = "roteiro.json"
 MODELO = "claude-sonnet-5-5"  # uma consulta por gravação: generalizar bem vale mais que poupar
@@ -85,6 +89,8 @@ Monte o roteiro para repetir a tarefa com outros dados:
   vira o nome "{{origem}}, PE").
 - "remover": números dos passos que foram engano e não fazem parte da tarefa (pode ser vazio).
 - "pronto": uma frase dizendo como saber que deu certo, pelo que aparece na página no fim.
+Um passo "enviar" manda um arquivo que quem usa anexou ao pedido: ele já é um valor, deixe-o
+como está.
 """
 
 
@@ -255,6 +261,8 @@ def _dados(passos: list[dict[str, Any]], pedido: str, mascara: _Mascara) -> str:
             item.update(papel=alvo.get("papel"), nome=mascara.ocultar(str(alvo.get("nome", ""))))
         if alvo.get("segredo"):
             item["texto"] = "(senha, não gravada)"
+        elif passo.get("acao") == "enviar":
+            item["texto"] = ARQUIVO_ANEXO  # o nome do anexo não vai ao modelo
         elif "texto" in passo:
             item["texto"] = mascara.ocultar(str(passo["texto"]))
         if passo.get("url"):
@@ -262,6 +270,7 @@ def _dados(passos: list[dict[str, Any]], pedido: str, mascara: _Mascara) -> str:
         if passo.get("tecla"):
             item["tecla"] = passo["tecla"]
         itens.append(item)
+    pedido = ANEXOS_NO_PEDIDO.sub("", pedido)  # os nomes dos anexos não ajudam a generalizar
     bloco = {"pedido": mascara.ocultar(_texto(pedido, 300)), "passos": itens}
     return json.dumps(bloco, ensure_ascii=False, indent=1).replace("<", "\\u003c")
 
@@ -291,6 +300,7 @@ def propor(passos: list[dict[str, Any]], pedido: str = "", perguntar: Any = None
     except Exception as erro:  # o modelo fora do ar ou uma resposta torta: vale a simples
         log.warning("roteiro: proposta pelo modelo falhou (%s); vai a simples", erro)
         proposta = simples(passos, pedido)
+    _com_arquivo(proposta)
     proposta.update(
         id=secrets.token_hex(6),
         estado="aberta",
@@ -301,6 +311,24 @@ def propor(passos: list[dict[str, Any]], pedido: str = "", perguntar: Any = None
     )
     _guardar(proposta)
     return proposta
+
+
+def _com_arquivo(proposta: dict[str, Any]) -> None:
+    """Cada passo "enviar" leva o anexo de quem usa como valor ({arquivo}): o roteiro manda o
+    anexo do pedido de cada vez, nunca o da primeira (ADR 0147)."""
+    valores = proposta.setdefault("valores", [])
+    usadas = {v["chave"] for v in valores}
+    for passo in proposta.get("passos") or []:
+        texto = str(passo.get("texto", ""))
+        if passo.get("acao") != "enviar" or MARCA.fullmatch(texto):
+            continue
+        chave, n = "arquivo", 2
+        while chave in usadas:
+            chave, n = f"arquivo_{n}", n + 1
+        usadas.add(chave)
+        rotulo = "Arquivo" if chave == "arquivo" else f"Arquivo {n - 1}"
+        valores.append({"chave": chave, "rotulo": rotulo, "exemplo": nome_do_anexo(texto)})
+        passo["texto"] = "{" + chave + "}"
 
 
 # --- Propostas guardadas -----------------------------------------------------------------
@@ -368,17 +396,44 @@ def descartar(id_: str) -> None:
 # --- Tarefas feitas pelo Zé ------------------------------------------------------------------
 
 
-def guardar_tarefa(passos: list[dict[str, Any]], pedido: str) -> str:
-    """Uma tarefa que o Zé fez no navegador, para quem usa poder guardar como roteiro depois.
-    Ficam só as últimas `MAX_TAREFAS`."""
+def guardar_tarefa(
+    passos: list[dict[str, Any]],
+    pedido: str,
+    *,
+    tokens: int = 0,
+    roteiro: str = "",
+    correcao: str = "",
+    pergunta: bool = True,
+) -> str:
+    """Uma tarefa que o Zé fez no navegador, com a pergunta "Funcionou?" (ADR 0147): feita pelo
+    modelo (os passos, para virar roteiro) ou por um `roteiro` salvo (com a `correcao` proposta,
+    se o modelo precisou corrigir um passo). `tokens`: o que o pedido gastou. Ficam só as últimas
+    `MAX_TAREFAS`."""
     id_ = secrets.token_hex(6)
-    TAREFAS.mkdir(parents=True, exist_ok=True, mode=0o700)
-    arquivo = TAREFAS / f"{id_}.json"
-    arquivo.write_text(json.dumps({"pedido": _texto(pedido), "passos": passos}, ensure_ascii=False))
-    arquivo.chmod(0o600)
+    dado: dict[str, Any] = {
+        "pedido": _texto(pedido),
+        "passos": passos,
+        "criada": time.time(),
+        "tokens": max(0, int(tokens)),
+        "pergunta": bool(pergunta),
+    }
+    if roteiro:
+        dado["roteiro"] = roteiro
+    if correcao:
+        dado["correcao"] = correcao
+    _gravar_tarefa(id_, dado)
     for velha in sorted(TAREFAS.glob("*.json"), key=lambda p: p.stat().st_mtime)[:-MAX_TAREFAS]:
         velha.unlink(missing_ok=True)
     return id_
+
+
+def _gravar_tarefa(id_: str, dado: dict[str, Any]) -> None:
+    TAREFAS.mkdir(parents=True, exist_ok=True, mode=0o700)
+    arquivo = TAREFAS / f"{id_}.json"
+    temporario = arquivo.with_suffix(".tmp")
+    temporario.write_text(json.dumps(dado, ensure_ascii=False))
+    temporario.chmod(0o600)
+    temporario.replace(arquivo)
 
 
 def ler_tarefa(id_: str) -> dict[str, Any]:
@@ -425,12 +480,25 @@ def skill_md(roteiro: dict[str, Any]) -> str:
         f"- {roteiro.get('pronto') or 'A última página mostra o resultado.'}",
         "",
     ]
+    if observacoes := roteiro.get("observacoes"):
+        linhas += [
+            "## Observações",
+            "O que quem usa pediu para fazer diferente: depois do roteiro, faça o que falta.",
+            *[f"- {o}" for o in observacoes],
+            "",
+        ]
     return "\n".join(linhas)
 
 
-def salvar(skills: Skills, id_: str, mudancas: dict[str, Any] | None = None) -> str:
+def salvar(
+    skills: Skills,
+    id_: str,
+    mudancas: dict[str, Any] | None = None,
+    extra: dict[str, Any] | None = None,
+) -> str:
     """Grava a proposta como skill e devolve o nome. `mudancas`: o que quem usa editou no
-    cartão (título, quando usar, pronto quando)."""
+    cartão (título, quando usar, pronto quando); `extra`: o que vai junto no roteiro (a origem,
+    os tokens da primeira vez e as observações de um roteiro aprendido, ADR 0147)."""
     with _trava:
         proposta = ver(id_)
         if proposta.get("estado") != "aberta":
@@ -456,6 +524,7 @@ def salvar(skills: Skills, id_: str, mudancas: dict[str, Any] | None = None) -> 
             "pronto": proposta.get("pronto", ""),
             "criado": time.time(),
             "tokens_gravar": int(proposta.get("tokens") or 0),
+            **(extra or {}),
         }
         try:  # a mesma validação e varredura de qualquer skill nova
             skills.gravar(nome, skills.novo_conteudo(nome, skill_md(roteiro)))
@@ -594,23 +663,32 @@ def _salvar_correcao(skills: Skills, proposta: dict[str, Any]) -> str:
 
 
 def ler(skills: Skills, nome: str) -> dict[str, Any] | None:
+    """Um roteiro ligado (o desligado não roda)."""
+    return _ler_arquivo(skills.pasta / nome / ARQUIVO)
+
+
+def _ler_arquivo(arquivo: Path) -> dict[str, Any] | None:
     try:
-        dado = json.loads((skills.pasta / nome / ARQUIVO).read_text())
+        dado = json.loads(arquivo.read_text())
     except (OSError, ValueError):
         return None
     return dado if isinstance(dado, dict) and isinstance(dado.get("passos"), list) else None
 
 
 def listar(skills: Skills) -> list[dict[str, Any]]:
-    """Os roteiros salvos, como a página Skills mostra."""
+    """Os roteiros salvos, como a página Skills mostra: os ligados e os desligados (pausados
+    depois de falhar, ou desligados por quem usa), com a origem e o placar (ADR 0147)."""
     uso = skills.uso()
-    ligadas = {n for n, _ in skills.listar()}
+    pastas = [(p, True) for p in sorted(skills.pasta.glob(f"*/{ARQUIVO}"))]
+    pastas += [(p, False) for p in sorted((skills.pasta / ".arquivo").glob(f"*/{ARQUIVO}"))]
     itens = []
-    for pasta in sorted(p for p in skills.pasta.glob(f"*/{ARQUIVO}")):
-        nome = pasta.parent.name
-        roteiro = ler(skills, nome)
-        if roteiro is None:
+    for arquivo, ligada in pastas:
+        nome = arquivo.parent.name
+        roteiro = _ler_arquivo(arquivo)
+        if roteiro is None or not NOME.fullmatch(nome):
             continue
+        placar = _placar(roteiro)
+        medidos = int(roteiro.get("usos_medidos") or 0)
         itens.append(
             {
                 "nome": nome,
@@ -619,14 +697,16 @@ def listar(skills: Skills) -> list[dict[str, Any]]:
                 "valores": roteiro.get("valores", []),
                 "passos": [frase(p) for p in roteiro["passos"]],
                 "pronto": roteiro.get("pronto", ""),
-                "ligada": nome in ligadas,
-                "usos": int((uso.get(nome) or {}).get("usos") or 0),
+                "ligada": ligada,
+                "usos": medidos or int((uso.get(nome) or {}).get("usos") or 0),
                 "tokens_gravar": int(roteiro.get("tokens_gravar") or 0),
-                "tokens_por_uso": (
-                    int(roteiro.get("tokens_usos") or 0) // int(roteiro["usos_medidos"])
-                    if roteiro.get("usos_medidos")
-                    else 0
-                ),
+                "tokens_por_uso": int(roteiro.get("tokens_usos") or 0) // medidos if medidos else 0,
+                "origem": "aprendido" if roteiro.get("origem") == "aprendido" else "gravado",
+                "tokens_primeira": int(roteiro.get("tokens_primeira") or 0),
+                "funcionou": placar["sim"],
+                "respostas": placar["sim"] + placar["parte"] + placar["nao"],
+                "pausado": bool(roteiro.get("pausado")) and not ligada,
+                "observacoes": [str(o) for o in roteiro.get("observacoes") or []],
             }
         )
     return itens
@@ -648,3 +728,15 @@ def registrar_uso(skills: Skills, nome: str, tokens: int) -> None:
 
 def e_roteiro(skills: Skills, nome: str) -> bool:
     return (skills.pasta / nome / ARQUIVO).is_file()
+
+
+def _placar(roteiro: dict[str, Any]) -> dict[str, int]:
+    """As respostas ao "Funcionou?" de um roteiro: os totais, os "Sim" seguidos e os "Não"
+    seguidos (`falhas`)."""
+    placar = {"sim": 0, "parte": 0, "nao": 0, "seguidos": 0, "falhas": 0}
+    dado = roteiro.get("placar")
+    if isinstance(dado, dict):
+        for chave in placar:
+            with contextlib.suppress(TypeError, ValueError):
+                placar[chave] = max(0, int(dado.get(chave) or 0))
+    return placar

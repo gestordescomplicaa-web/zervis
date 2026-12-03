@@ -84,7 +84,30 @@ def preparar_envio(
         shutil.copyfile(original, destino)
         destino.chmod(0o600)
         copias.append(destino)
+        if len(_COPIAS) > 200:
+            _COPIAS.clear()
+        _COPIAS[str(destino)] = guardado
     return copias
+
+
+# Cada cópia preparada e o anexo de onde veio: o envio vira o passo "Enviar" de um roteiro com o
+# anexo como valor, nunca com o caminho da cópia (ADR 0147).
+_COPIAS: dict[str, str] = {}
+
+
+def anexo_da_copia(caminho: Any) -> str | None:
+    """O anexo guardado (AAAAMMDD-HHMMSS-xxxxxx-nome.ext) de uma cópia preparada para envio."""
+    return _COPIAS.get(str(caminho or ""))
+
+
+def achar_anexo(valor: Any, permitidos: set[str]) -> str | None:
+    """O anexo guardado que um valor de roteiro diz: o nome guardado ou o nome original
+    ("contrato.pdf"), só entre os `permitidos` (os anexos dos últimos pedidos)."""
+    texto = str(valor or "").strip()
+    if texto in permitidos:
+        return texto
+    iguais = sorted(g for g in permitidos if g.split("-", 3)[-1] == texto)
+    return iguais[-1] if iguais else None
 
 
 def recolher(texto: str, saida: Path | None = None, pasta: Path | None = None) -> list[str]:

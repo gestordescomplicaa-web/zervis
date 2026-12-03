@@ -10,7 +10,7 @@ from zervis import atividade, usuario, visuais
 from zervis.avisos import lidos, mensagens
 from zervis.cerebro import rapido
 from zervis.memoria import anexos
-from zervis.navegador import arquivos, lote, roteiros
+from zervis.navegador import aprender, arquivos, lote, roteiros
 from zervis.nucleo import precisa as lista_precisa
 from zervis.portal.acoes.apoio import _latencia_de_hoje, linhas_do_registro
 from zervis.portal.acoes.pagina import Pagina
@@ -144,6 +144,10 @@ class AcoesInicio(Pagina):
                     gasto = dict(gasto)
                     if navegador := gasto.pop("navegador", None):
                         resposta["navegador"] = navegador  # o cartão do navegador (ADR 0143)
+                        if (tarefa := navegador.get("tarefa")) and (
+                            pergunta := aprender.retorno(str(tarefa))
+                        ):
+                            resposta["retorno"] = pergunta  # o "Funcionou?" agora (ADR 0147)
                     if (proposta := gasto.pop("roteiro", None)) and (
                         cartao := roteiros.cartao(str(proposta))
                     ):

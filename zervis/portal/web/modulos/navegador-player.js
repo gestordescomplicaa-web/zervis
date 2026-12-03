@@ -19,6 +19,7 @@ import { compartilhado } from "./estado.js";
 /** @typedef {{ n: number, valores: Record<string, string>, estado: string, detalhe: string, arquivos?: number }} LinhaLote */
 /** @typedef {{ id: string, estado: string, titulo: string, colunas: { chave: string, rotulo: string }[], botao: string, itens: string, total: number, feitas: number, erros: number, aviso: string, minutos: number, linhas: LinhaLote[], arquivos?: number }} CartaoLote */
 /** @typedef {{ id: string, estado: string, nome: string, titulo: string, quando: string, valores: { chave: string, rotulo: string, exemplo: string }[], passos: string[], pronto: string, tipo?: string, trocas?: { n: number, antes: string, depois: string }[], mais?: number }} Proposta */
+/** @typedef {{ tarefa: string, estado: string, resultado: string, titulo?: string, detalhe?: string, nome?: string }} Retorno */
 
 const TAMANHO = "ze-navegador-tamanho";
 const PERIODO_MS = 1500;
@@ -332,8 +333,78 @@ export function cartaoNavegador(nav) {
   if (!nav?.passos?.length) return "";
   const lista = nav.passos.slice(0, 4).map((p) => `<li>${esc(p)}</li>`).join("");
   const mais = nav.total > 4 ? `<li class="mais-nav">e mais ${nav.total - 4}</li>` : "";
-  return `<div class="cartao-nav">${icone("globe")}<div><strong>Navegador</strong><small>${nav.roteiro ? `Roteiro ${esc(nav.roteiro)} · ` : ""}${nav.total} ${nav.total === 1 ? "passo" : "passos"}</small><ol>${lista}${mais}</ol><div class="acoes-card"><button type="button" class="acao discreta" data-acao="nav-ver">Ver navegador</button>${nav.tarefa && !nav.roteiro ? `<button type="button" class="acao discreta" data-acao="nav-guardar" data-tarefa="${esc(nav.tarefa)}">Guardar como roteiro</button>` : ""}</div></div></div>`;
+  return `<div class="cartao-nav">${icone("globe")}<div><strong>Navegador</strong><small>${nav.roteiro ? `Roteiro ${esc(nav.roteiro)} · ` : ""}${nav.total} ${nav.total === 1 ? "passo" : "passos"}</small><ol>${lista}${mais}</ol><div class="acoes-card"><button type="button" class="acao discreta" data-acao="nav-ver">Ver navegador</button></div></div></div>`;
 }
+
+/** O que cada estado final do "Funcionou?" diz, e o ícone. */
+const FEITOS = {
+  salvando: ["route", "Salvando o roteiro"],
+  salvo: ["route", "Roteiro salvo"],
+  atualizado: ["route", "Roteiro atualizado"],
+  pausado: ["pause", "Roteiro pausado"],
+  confirmado: ["check", "Confirmado"],
+  anotado: ["check", "Anotado"],
+  erro: ["x", "Roteiro não salvo"],
+};
+/** O campo do Em parte e do Não: o título e a dica. */
+const CAMPOS = {
+  parte: ["O que faltou?", "Vale para a próxima vez", "Ex.: o arquivo devia sair com o nome do cliente"],
+  nao: ["O que deu errado?", "Nada é salvo", "Ex.: converteu para o formato errado"],
+};
+
+/** "Funcionou?" embaixo da resposta (ADR 0147): Sim guarda o caminho como roteiro; Em parte e
+ * Não pedem o que faltou. @param {Retorno | undefined} r */
+export function cartaoRetorno(r) {
+  if (!r?.tarefa) return "";
+  const dados = `data-tarefa="${esc(r.tarefa)}"`;
+  if (r.estado === "pergunta") {
+    const opcao = (/** @type {string} */ valor, /** @type {string} */ nome, /** @type {string} */ rotulo) => `<button type="button" class="opcao-ret${valor === "sim" ? " sim-ret" : ""}" data-acao="ret-responder" data-resultado="${valor}" ${dados}>${icone(nome)}${rotulo}</button>`;
+    return `<div class="retorno-nav" data-retorno="${esc(r.tarefa)}"><span class="pergunta-ret">Funcionou?</span>${opcao("sim", "check", "Sim")}${opcao("parte", "circle-dot", "Em parte")}${opcao("nao", "x", "Não")}</div>`;
+  }
+  if (r.estado === "campo") {
+    const [titulo, dica, exemplo] = CAMPOS[/** @type {"parte" | "nao"} */ (r.resultado)] || CAMPOS.parte;
+    const comResultado = `${dados} data-resultado="${esc(r.resultado)}"`;
+    return `<div class="retorno-campo" data-retorno="${esc(r.tarefa)}"><div class="topo-ret">${icone("message-square")}<strong>${titulo}</strong><small>${dica}</small></div><input data-observacao maxlength="200" placeholder="${exemplo}" aria-label="${titulo}" autocomplete="off"><div class="acoes-ret">${botao("send", "Enviar", "ret-enviar", "principal", comResultado)}<button type="button" class="discreta-rot" data-acao="ret-pular" ${comResultado}>Pular</button></div></div>`;
+  }
+  const [nome, titulo] = FEITOS[/** @type {keyof typeof FEITOS} */ (r.estado)] || FEITOS.anotado;
+  const link = r.nome && ["salvo", "atualizado", "pausado"].includes(r.estado) ? `<a href="#skills">Ver em Skills</a>` : "";
+  return `<div class="retorno-feito${r.estado === "erro" ? " erro-ret" : ""}" data-retorno="${esc(r.tarefa)}">${icone(nome)}<div><strong>${titulo}</strong>${r.detalhe ? `<small>${esc(r.detalhe)}</small>` : ""}</div>${link}</div>`;
+}
+
+/** @param {string} tarefa @returns {HTMLElement | null} */
+const retornoNaTela = (tarefa) => document.querySelector(`[data-retorno="${CSS.escape(tarefa)}"]`);
+
+/** Manda a resposta e troca o cartão pelo estado novo. @param {Record<string, unknown>} corpo */
+async function responder(corpo) {
+  const tarefa = String(corpo.tarefa || "");
+  const no = retornoNaTela(tarefa);
+  no?.querySelectorAll("button").forEach((b) => { /** @type {HTMLButtonElement} */ (b).disabled = true; });
+  // Salvar o roteiro leva alguns segundos (uma consulta ao modelo): o cartão diz enquanto isso.
+  if (no && (corpo.resultado === "sim" || corpo.observacao)) no.outerHTML = cartaoRetorno({ tarefa, estado: "salvando", resultado: String(corpo.resultado || "") });
+  try {
+    const r = await api("navegador/retorno", corpo);
+    const atual = retornoNaTela(tarefa);
+    if (atual && r.retorno) atual.outerHTML = cartaoRetorno(r.retorno);
+    if (r.retorno?.estado === "campo") /** @type {HTMLInputElement | null} */ (retornoNaTela(tarefa)?.querySelector("input[data-observacao]"))?.focus();
+  } catch (erro) {
+    toast(String(/** @type {Error} */ (erro).message || erro));
+    retornoNaTela(tarefa)?.querySelectorAll("button").forEach((b) => { /** @type {HTMLButtonElement} */ (b).disabled = false; });
+  }
+}
+
+Object.assign(ACOES, {
+  /** @param {HTMLButtonElement} b */
+  "ret-responder": (b) => responder({ tarefa: b.dataset.tarefa || "", resultado: b.dataset.resultado || "" }),
+  /** @param {HTMLButtonElement} b */
+  "ret-enviar": (b) => {
+    const campo = /** @type {HTMLInputElement | null} */ (b.closest(".retorno-campo")?.querySelector("input[data-observacao]") || null);
+    const observacao = (campo?.value || "").trim();
+    if (!observacao) { campo?.focus(); toast("Escreva o que faltou, ou toque em Pular."); return; }
+    return responder({ tarefa: b.dataset.tarefa || "", resultado: b.dataset.resultado || "", observacao });
+  },
+  /** @param {HTMLButtonElement} b */
+  "ret-pular": (b) => responder({ tarefa: b.dataset.tarefa || "", resultado: b.dataset.resultado || "", pular: true }),
+});
 
 /** Um valor do roteiro, no lugar em que aparece nos passos. @param {string} texto @param {Proposta["valores"]} valores */
 function comValores(texto, valores) {
@@ -544,12 +615,6 @@ Object.assign(ACOES, {
 });
 
 Object.assign(ACOES, {
-  /** @param {HTMLButtonElement} b */
-  "nav-guardar": async (b) => {
-    b.disabled = true;
-    try { toast((await api("navegador/roteiro/guardar", { tarefa: b.dataset.tarefa || "" })).aviso || "Montando o roteiro."); }
-    catch (erro) { b.disabled = false; toast(String(/** @type {Error} */ (erro).message || erro)); }
-  },
   "nav-gravar": async () => { await pedir("navegador/gravar"); document.getElementById("navegador-ze")?.focus(); },
   "nav-concluir": () => pedir("navegador/concluir"),
   "nav-cancelar": () => pedir("navegador/cancelar"),
@@ -663,6 +728,27 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .cartao-nav .acao, .cartao-nav .acao.discreta { justify-self: start; padding: 2px 0; color: var(--acento); font-weight: 500; }
 .cartao-nav .acoes-card { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .cartao-nav .acoes-card .acao:disabled { color: var(--apagado); cursor: default; }
+/* No chat: o "Funcionou?" embaixo da resposta e o que ficou depois (ADR 0147). */
+.retorno-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; font-size: 13px; max-width: 470px; }
+.retorno-nav .pergunta-ret { color: var(--suave); margin-right: 6px; }
+.opcao-ret { height: 28px; padding: 0 12px 0 10px; display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; border: 1px solid var(--borda-forte); background: transparent; color: var(--texto); font: 500 13px var(--sans); cursor: pointer; }
+.opcao-ret .i { width: 14px; height: 14px; color: var(--suave); }
+.opcao-ret:hover { background: var(--realce); }
+.opcao-ret:disabled { opacity: .5; cursor: default; }
+.opcao-ret.sim-ret .i { color: var(--acento); }
+.retorno-feito { box-sizing: border-box; display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 10px 14px; max-width: 470px; border-radius: 12px; border: 1px solid var(--borda-forte); background: var(--vidro); font-size: 13px; }
+.retorno-feito > .i { width: 16px; height: 16px; color: var(--acento); flex: none; }
+.retorno-feito.erro-ret > .i { color: var(--erro, var(--suave)); }
+.retorno-feito > div { display: grid; gap: 2px; min-width: 0; }
+.retorno-feito small { color: var(--suave); overflow-wrap: anywhere; }
+.retorno-feito a { margin-left: auto; color: var(--acento); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.retorno-campo { box-sizing: border-box; display: grid; gap: 10px; margin-top: 10px; padding: 12px 14px; max-width: 470px; border-radius: 12px; border: 1px solid var(--borda-forte); background: var(--vidro); font-size: 13px; }
+.retorno-campo .topo-ret { display: flex; align-items: center; gap: 8px; }
+.retorno-campo .topo-ret .i { width: 16px; height: 16px; color: var(--suave); flex: none; }
+.retorno-campo .topo-ret small { margin-left: auto; color: var(--apagado); }
+.retorno-campo input { box-sizing: border-box; width: 100%; height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--borda-forte); background: var(--fundo); color: var(--texto); font: 13px var(--sans); }
+.retorno-campo input::placeholder { color: var(--apagado); }
+.retorno-campo .acoes-ret { display: flex; gap: 8px; align-items: center; }
 /* No chat: o roteiro proposto de uma gravação (ADR 0145). */
 .cartao-roteiro { box-sizing: border-box; width: 100%; max-width: 470px; min-width: 0; display: grid; gap: 12px; padding: 14px 16px; margin-top: 8px; border-radius: 12px; border: 1px solid var(--borda-forte); background: var(--vidro); font-size: 13px; }
 .cartao-roteiro .topo-rot .i, .cartao-roteiro.curto > .i { width: 16px; height: 16px; color: var(--acento); flex: none; }

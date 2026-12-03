@@ -245,7 +245,7 @@
     "navegador/cancelar",
     "navegador/roteiro/salvar",
     "navegador/roteiro/descartar",
-    "navegador/roteiro/guardar",
+    "navegador/retorno",
     "navegador/lote/rodar",
     "navegador/lote/refazer",
     "navegador/lote/cancelar"

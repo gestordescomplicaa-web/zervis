@@ -357,8 +357,11 @@ def playwright_core(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def chromium(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     perfil = tmp_path / "perfil"
     monkeypatch.setattr(instalacao, "PERFIL", perfil)
+    # Sem extensões, como o Chromium do Zé (o Playwright o abre assim): a que o sistema instala em
+    # todo perfil novo (o Claude in Chrome, em /usr/share/chromium/extensions) abre uma aba de
+    # login no meio do teste, e o executor ia para ela (03/12/2026).
     processo = subprocess.Popen(  # noqa: S603 (o Chromium da máquina, argumentos fixos)
-        [str(CHROMIUM), "--headless=new", "--mute-audio", "--no-first-run",
+        [str(CHROMIUM), "--headless=new", "--mute-audio", "--no-first-run", "--disable-extensions",
          "--remote-debugging-port=0", f"--user-data-dir={perfil}", "--window-size=1280,800",
          "about:blank"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -439,6 +442,69 @@ def test_o_executor_de_verdade(
     # Um captcha na tela: para antes do passo, sem tentar.
     captcha = executor.repetir(roteiro([calcular], CAPTCHA), {}, c, ritmo=ritmo)
     assert (captcha.motivo, captcha.n) == ("captcha", 2), captcha
+
+
+# Um conversor qualquer (ADR 0147): o "Selecionar arquivos" é um texto que abre a escolha, há dois
+# "Converter" (o primeiro é o do menu) e a conversão termina um pouco depois de clicar. Na outra
+# página não há campo de arquivo até o clique.
+CONVERSOR = """<!doctype html><title>pronta</title><body>
+<span onclick="document.getElementById('f').click()">Selecionar arquivos</span>
+<input type=file id=f style="display:none"
+  onchange="document.getElementById('nome').textContent = this.files[0].name">
+<p id=nome></p>
+<button type=button onclick="document.title = 'abriu o menu'">Converter</button>
+<button type=button onclick="setTimeout(() => { ok.textContent = 'Conversão concluída';
+  document.title = 'convertido ' + nome.textContent }, 1200)">Converter</button>
+<p id=ok></p></body>"""
+SEM_CAMPO = """<!doctype html><title>pronta</title><body><button type=button onclick="
+  const i = document.createElement('input'); i.type = 'file';
+  i.onchange = () => { document.title = 'anexou ' + i.files[0].name }; i.click()">Anexar</button>
+</body>"""
+
+
+@pytest.mark.skipif(CHROMIUM is None, reason="sem Chromium na máquina")
+def test_o_executor_envia_o_anexo_e_espera(
+    chromium: None, playwright_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(instalacao, "PASTA", playwright_core)
+    monkeypatch.setattr(executor, "TEMPO_PASSO_MS", 3_000)
+    monkeypatch.setattr(executor, "RITMO_S", (0.0, 0.05))
+    monkeypatch.setattr(politica, "ENVIOS", tmp_path / "envios")
+    copia = tmp_path / "envios" / "ab12" / "comprovante.pdf"
+    copia.parent.mkdir(parents=True)
+    copia.write_bytes(b"%PDF-1.4")
+    ritmo = executor.Ritmo(tmp_path / "ritmo.json")
+    selecionar = {"papel": "text", "nome": "Selecionar arquivos"}
+    feito = executor.repetir(
+        {
+            "titulo": "Converter",
+            "passos": [
+                {"acao": "abrir", "url": _pagina(CONVERSOR)},
+                {"acao": "enviar", "alvo": selecionar, "texto": "{arquivo}"},
+                {"acao": "clicar", "alvo": {"papel": "button", "nome": "Converter", "n": 1}},
+                {"acao": "esperar", "texto": "Conversão concluída"},
+            ],
+        },
+        {"arquivo": str(copia)},
+        controle.Controle(),
+        ritmo=ritmo,
+    )
+    assert feito.ok, feito
+    assert feito.titulo == "convertido comprovante.pdf"
+    # Sem campo de arquivo na página: o clique gravado abre a escolha, e o arquivo vai nela.
+    anexou = executor.repetir(
+        {
+            "titulo": "Anexar",
+            "passos": [
+                {"acao": "abrir", "url": _pagina(SEM_CAMPO)},
+                {"acao": "enviar", "alvo": {"papel": "button", "nome": "Anexar"}, "texto": "{a}"},
+            ],
+        },
+        {"a": str(copia)},
+        controle.Controle(),
+        ritmo=ritmo,
+    )
+    assert anexou.ok and anexou.titulo == "anexou comprovante.pdf", anexou
 
 
 # O Playwright MCP de mentira: ligado ao mesmo Chromium como o MCP (sem `noDefaults`, dono dos

@@ -6,7 +6,7 @@ import { $, PAGINAS, api, botao, cabeca, cartao, confirmar, entradaCampo, esc, i
 // formulário; o SKILL.md (o formato aberto dos agentes) é montado por trás.
 
 /** @typedef {{ chave: string, rotulo: string, exemplo: string }} Valor */
-/** @typedef {{ nome: string, titulo: string, quando: string, valores: Valor[], passos: string[], pronto: string, ligada: boolean, usos: number, tokens_gravar: number, tokens_por_uso?: number }} Roteiro */
+/** @typedef {{ nome: string, titulo: string, quando: string, valores: Valor[], passos: string[], pronto: string, ligada: boolean, usos: number, tokens_gravar: number, tokens_por_uso?: number, origem?: string, tokens_primeira?: number, funcionou?: number, respostas?: number, pausado?: boolean, observacoes?: string[] }} Roteiro */
 
 /** Os roteiros abertos em "Ver" (ficam abertos quando a página se redesenha). */
 const abertos = new Set();
@@ -19,22 +19,33 @@ const comValores = (passo, valores) => esc(passo).replace(/(&quot;)?\{([a-z][a-z
   return v ? `<span class="var-rot">${esc(v.rotulo)}</span>` : tudo;
 });
 
-/** Os roteiros do navegador (ADR 0145): gravados por quem usa, o Zé repete com outros valores. @param {Roteiro[]} lista */
+/** O placar do "Funcionou?" (ADR 0147): "Funcionou 6 de 7", ou por que está pausado. @param {Roteiro} r */
+const placar = (r) => r.pausado
+  ? `<span class="placar-rot ruim">Pausado: falhou 2 vezes seguidas</span>`
+  : r.respostas ? `<span class="placar-rot">Funcionou ${r.funcionou || 0} de ${r.respostas}</span>` : "";
+
+/** Os roteiros do navegador (ADR 0145 e 0147): aprendidos quando dão certo ou gravados por quem
+ * usa; o Zé repete com outros valores. @param {Roteiro[]} lista */
 function cartaoRoteiros(lista) {
   const linhas = lista.map((r) => {
-    const meta = [`<span>${r.passos.length} ${r.passos.length === 1 ? "passo" : "passos"}</span>`, r.valores.length ? `<span>${esc(r.valores.map((v) => v.rotulo).join(", "))}</span>` : "", `<span>${r.usos} ${r.usos === 1 ? "uso" : "usos"}</span>`].join("");
+    const meta = [`<span>${r.passos.length} ${r.passos.length === 1 ? "passo" : "passos"}</span>`, r.valores.length ? `<span>${esc(r.valores.map((v) => v.rotulo).join(", "))}</span>` : "", `<span>${r.usos} ${r.usos === 1 ? "uso" : "usos"}</span>`, placar(r)].join("");
     const aberto = abertos.has(r.nome);
-    const consumo = `${r.tokens_gravar ? `<div><strong>${mil(r.tokens_gravar)}</strong><small>tokens ao gravar</small></div>` : ""}${r.tokens_por_uso ? `<div class="bom"><strong>${mil(r.tokens_por_uso)}</strong><small>tokens por uso, em média</small></div>` : ""}<div><strong>${r.usos}</strong><small>${r.usos === 1 ? "uso" : "usos"}</small></div>`;
+    const primeira = r.tokens_primeira ? `<div class="antes"><strong>${mil(r.tokens_primeira)}</strong><small>tokens na 1ª vez</small></div>` : r.tokens_gravar ? `<div><strong>${mil(r.tokens_gravar)}</strong><small>tokens ao gravar</small></div>` : "";
+    const funcionou = r.respostas ? `<div><strong>${r.funcionou || 0} de ${r.respostas}</strong><small>funcionou</small></div>` : `<div><strong>${r.usos}</strong><small>${r.usos === 1 ? "uso" : "usos"}</small></div>`;
+    const consumo = `${primeira}${r.tokens_por_uso ? `<div class="bom"><strong>${mil(r.tokens_por_uso)}</strong><small>tokens por uso, em média</small></div>` : ""}${funcionou}`;
+    const observacoes = r.observacoes?.length ? `<dt>Observações</dt><dd><ul class="obs-rot">${r.observacoes.map((o) => `<li>${esc(o)}</li>`).join("")}</ul></dd>` : "";
     const detalhe = `<div class="detalhe-rot" data-detalhe="${esc(r.nome)}" ${aberto ? "" : "hidden"}><dl>
       <dt>Quando usar</dt><dd>${esc(r.quando) || "—"}</dd>
       <dt>Valores</dt><dd class="valores-rot">${r.valores.map((v) => `<span class="valor-rot"><b>${esc(v.rotulo)}</b><span>${esc(v.exemplo)}</span></span>`).join("") || "Nenhum"}</dd>
       <dt>Passos</dt><dd><ol>${r.passos.map((p) => `<li>${comValores(p, r.valores)}</li>`).join("")}</ol></dd>
       <dt>Pronto quando</dt><dd>${esc(r.pronto) || "—"}</dd>
+      ${observacoes}
       <dt>Consumo</dt><dd class="consumo-rot">${consumo}</dd></dl></div>`;
-    return `<div class="linha-item ${r.ligada ? "" : "apagado"}"><div class="texto"><strong>${esc(r.titulo)}</strong><small>${esc(r.quando)}</small><div class="meta-rot">${meta}</div></div><div class="botoes">${liga(r.ligada, "skill", `data-nome="${esc(r.nome)}"`, "Ligado")}${botao(aberto ? "Fechar" : "Ver", "rot-detalhe", `data-nome="${esc(r.nome)}"`, "discreta")}${xis("skill-excluir", `data-nome="${esc(r.nome)}"`, "Excluir")}</div></div>${detalhe}`;
+    const origem = `<span class="etiqueta origem-rot">${r.origem === "aprendido" ? "Aprendido" : "Gravado"}</span>`;
+    return `<div class="linha-item ${r.ligada ? "" : "apagado"}"><div class="texto"><strong>${esc(r.titulo)}${origem}</strong><small>${esc(r.quando)}</small><div class="meta-rot">${meta}</div></div><div class="botoes">${liga(r.ligada, "skill", `data-nome="${esc(r.nome)}"`, "Ligado")}${botao(aberto ? "Fechar" : "Ver", "rot-detalhe", `data-nome="${esc(r.nome)}"`, "discreta")}${xis("skill-excluir", `data-nome="${esc(r.nome)}"`, "Excluir")}</div></div>${detalhe}`;
   });
   return `<section class="cartao" id="roteiros"><div class="cabeca-cartao"><h2>Roteiros do navegador</h2>${botao("Gravar roteiro", "rot-gravar", "", "principal")}</div>
-    ${sub("Tarefas que o Zé repete no navegador dele, gravadas por você.")}
+    ${sub("Tarefas que o Zé repete no navegador: aprendidas quando dão certo ou gravadas por você.")}
     ${lista.length ? `<div class="itens">${linhas.join("")}</div>` : vazio("Nenhum roteiro ainda.")}</section>`;
 }
 

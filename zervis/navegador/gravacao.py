@@ -11,10 +11,12 @@ passos, sem CDP, para dar para provar sem navegador:
 - rolar, setas e Home/End não viram passo: na repetição, o elemento é procurado pelo nome.
 """
 
+import re
 import threading
 import time
 from typing import Any, NamedTuple
 
+_GUARDADO = re.compile(r"\d{8}-\d{6}-[0-9a-f]{6}-(.+)")
 LIMITE = 200  # passos numa gravação: mais que isso, a tarefa é outra
 CAMPOS = {"textbox", "searchbox", "combobox", "spinbutton"}  # papéis em que se digita
 TECLAS = {"Enter", "Tab", "Escape"}  # as que viram passo; Backspace e Delete mudam o valor
@@ -63,7 +65,20 @@ def frase(passo: dict[str, Any]) -> str:
             return "Voltar à página anterior"
         case "aba":
             return f"Ir para a aba de {endereco_curto(passo.get('url', '')).split('/', 1)[0]}"
+        case "enviar":
+            return f'Enviar "{nome_do_anexo(str(passo.get("texto", "")))}"'
+        case "esperar":
+            sumir = " sumir" if passo.get("sumir") else ""
+            return f'Esperar "{passo.get("texto", "")}"{sumir}'
     return "Passo"
+
+
+def nome_do_anexo(texto: str) -> str:
+    """O anexo guardado (AAAAMMDD-HHMMSS-xxxxxx-nome.ext) pelo nome com que quem usa o mandou; o
+    caminho de uma cópia, pelo nome do arquivo."""
+    base = texto.replace("\\", "/").rsplit("/", 1)[-1]
+    achado = _GUARDADO.fullmatch(base)
+    return achado[1] if achado else base
 
 
 class Gravacao:

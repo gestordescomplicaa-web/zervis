@@ -2,6 +2,15 @@
 
 ## Não lançado
 
+- **O Zé aprende com o resultado:** no fim de uma tarefa no navegador, embaixo da resposta,
+  "Funcionou?". Sim guarda o caminho como roteiro, sem nada para revisar: da próxima vez, o
+  mesmo tipo de pedido roda sem a IA a cada clique e gasta bem menos. Em parte pergunta o que
+  faltou, e o Zé faz assim da próxima vez; Não não guarda nada. Depois de três acertos seguidos
+  ele para de perguntar, e um roteiro que falha duas vezes seguidas é pausado. Vale para
+  qualquer site, inclusive tarefas que enviam o arquivo que você mandou no chat e esperam o site
+  terminar (uma conversão). Em Skills, cada roteiro mostra se foi aprendido ou gravado, quantas
+  vezes funcionou e os tokens da primeira vez contra a média por uso. Pela voz, "funcionou" ou
+  "guarda isso" faz o mesmo (ADR 0147).
 - **Arquivos nos sites:** mande um arquivo no chat e diga para anexar ("anexa esse contrato no
   cadastro"): o Zé envia ao site. O que o site gera (PDF, XML, planilha, comprovante) aparece na
   resposta dele, marcado "Do site", para baixar; o PDF que o site abriria numa aba também. Uma
@@ -26,10 +35,6 @@
   linha de cada vez, com pausa entre elas e o limite do site; se o site pedir captcha ou login,
   ele avisa e continua de onde parou quando você devolve; o erro de uma linha não para as
   outras, e no fim o relatório mostra o que deu erro e o motivo, com "Refazer" (ADR 0145).
-- **Guardar como roteiro o que o Zé fez sozinho:** você pede uma tarefa num site, o Zé descobre o
-  caminho por conta própria e, quando dá certo, "Guardar como roteiro" no cartão do chat (ou
-  "guarda isso" pela voz) salva os passos. Da próxima vez, ele repete sem a IA a cada clique.
-  Numa tarefa com cinco passos ou mais, ele mesmo oferece guardar (ADR 0145).
 - **O Zé repete um roteiro sozinho:** "Zé, a distância de Garanhuns a Petrolina" roda o roteiro
   salvo com os valores novos, sem a IA a cada clique; o player mostra "Passo 3 de 5" e os passos
   que faltam. Para não ser bloqueado: uma pausa de gente entre os passos, no máximo 30 vezes por
