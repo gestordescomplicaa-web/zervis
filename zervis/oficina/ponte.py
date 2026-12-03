@@ -156,7 +156,9 @@ class Ponte:
 
     def para_agente(self, externos: mcp_externo.Externos, chave: str) -> mcp_externo.Externos:
         """Os conectores como o agente os vê: os que levam segredo trocados pela ponte, e os apps
-        do projeto (ADR 0149), quando ele tem conta conectada."""
+        do projeto (ADR 0149) sempre que o Composio está configurado, mesmo antes da primeira
+        conta: o agente só lê os servidores ao abrir, e as ferramentas de apps leem as contas na
+        hora (03/12/2026: o primeiro app de um projeto só chegava à sessão depois de reabri-la)."""
         if not self.endereco or not chave:
             return externos
         cabecalho = {"Authorization": f"Bearer {chave}"}
@@ -169,7 +171,7 @@ class Ponte:
             for nome, config in externos.servidores.items()
         }
         livres = list(externos.livres)
-        if externos.projeto and apps.PADRAO.tem_apps(externos.projeto):
+        if externos.projeto and apps.PADRAO.configurado():
             servidores[apps_da_sessao.SERVIDOR] = {
                 "type": "http",
                 "url": f"{self.endereco}/{apps_da_sessao.SERVIDOR}",
