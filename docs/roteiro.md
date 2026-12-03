@@ -26,10 +26,11 @@ Fora do congelamento, a pedido de quem usa (01/12/2026): o **navegador do Zé** 
 conversa, como o Manus ([plano](plano-navegador.md), ADR 0143): ele lê, tira print e executa, quem
 usa assiste e pode assumir; depois, aprender as tarefas que repete para gastar menos tokens, e a
 porta para automações no estilo RPA. Etapa 1 feita e provada por quem usa (01/12/2026): a base,
-o player no Início e o cursor do Zé. Etapa 2 quase feita (ADR 0145): gravar, propor, repetir
-sem o modelo (com ritmo de gente, limite por site e parada em captcha), a lista e guardar uma
-tarefa feita pelo Zé feitos; faltam o cartão "Corrigir roteiro" e baixar o que cada linha gera
-(PDF, XML e a planilha em Excel). As etapas 3 (as sessões veem o front) e 4 (RPA na agenda e o
+o player no Início e o cursor do Zé. Etapa 2 feita (ADR 0145, 03/12/2026): gravar, propor,
+repetir sem o modelo (com ritmo de gente, limite por site e parada em captcha), corrigir o
+roteiro que o site mudou, a lista em CSV ou Excel, baixar o que cada linha gera e guardar uma
+tarefa feita pelo Zé; falta a prova de quem usa (a segunda vez gasta bem menos, e uma lista de
+dez linhas roda com um "sim" só). As etapas 3 (as sessões veem o front) e 4 (RPA na agenda e o
 cofre de logins) vêm depois.
 
 A pedido de quem usa (01/12/2026, estendido em 02/12/2026): a **orquestração por tarefas**
