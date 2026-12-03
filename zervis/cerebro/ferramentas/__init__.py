@@ -44,6 +44,7 @@ from zervis.cerebro.ferramentas import prospeccao as g_prospeccao
 from zervis.cerebro.ferramentas import sessoes as g_sessoes
 from zervis.cerebro.ferramentas import sistema as g_sistema
 from zervis.cerebro.ferramentas import sobre as g_sobre
+from zervis.cerebro.ferramentas import tarefas as g_tarefas
 from zervis.cerebro.ferramentas import tela as g_tela
 from zervis.cerebro.ferramentas import tela_tv as g_tela_tv
 from zervis.cerebro.ferramentas import visuais as g_visuais
@@ -57,6 +58,7 @@ from zervis.memoria import anexos as anexos_do_chat
 from zervis.memoria.curta import Memoria, MemoriaErro
 from zervis.oficina.manutencao import Manutencao
 from zervis.oficina.sessoes import Sessoes
+from zervis.oficina.tarefas import Tarefas
 from zervis.pesquisa.buscador import Buscador
 from zervis.pesquisa.guardadas import Guardadas
 from zervis.pesquisa.saude import Vigia
@@ -72,6 +74,7 @@ LEITURA = [
     "sessoes_listar",
     "sessao_ler",
     "sessao_renomear",  # só o nome da sessão; nada roda
+    "tarefas_ver",  # só os estados e as conferências (ADR 0150); criar e parar pedem o sim
     "historico_buscar",
     "historico_ler",
     "skills_ver",
@@ -294,13 +297,14 @@ def montar(
     vigia_camera: Any = None,
     mostrar_camera: Callable[[Path, str], str] | None = None,
     conversa_camera: tuple[Callable[[], str], Callable[[], str]] | None = None,
+    tarefas: Tarefas | None = None,
 ) -> list[SdkMcpTool[Any]]:
     """As ferramentas do servidor `jarvis` (a pasta do Zé lista os nomes como conexões),
     cada uma registrada na atividade ao rodar (ADR 0025)."""
     grupos = por_grupo(
         sessoes, memoria, skills, pendencias, jobs, sistema, diario, tela, manutencao, sobre,
         pesquisar, acervo, leads, instagram, buscador, vigia, pesquisas, projetos, impressora,
-        tela_tv, camera_dispositivo, vigia_camera, mostrar_camera, conversa_camera,
+        tela_tv, camera_dispositivo, vigia_camera, mostrar_camera, conversa_camera, tarefas,
     )  # fmt: skip
     return [f for fs in grupos.values() for f in fs]
 
@@ -330,11 +334,13 @@ def por_grupo(
     vigia_camera: Any = None,
     mostrar_camera: Callable[[Path, str], str] | None = None,
     conversa_camera: tuple[Callable[[], str], Callable[[], str]] | None = None,
+    tarefas: Tarefas | None = None,
 ) -> dict[str, list[SdkMcpTool[Any]]]:
     """As mesmas ferramentas, por grupo (o módulo de cada uma): o Zé diz o que sabe fazer por
     área (ADR 0045). Grupo sem ferramenta (o serviço não existe aqui) fica de fora."""
     grupos = {
         "sessoes": g_sessoes.ferramentas(sessoes),
+        "tarefas": g_tarefas.ferramentas(sessoes, tarefas),
         "tela": g_tela.ferramentas(tela),
         "sistema": g_sistema.ferramentas(sistema),
         "automacoes": g_automacoes.ferramentas(jobs),

@@ -1,5 +1,15 @@
 # Mudanças
 
+## Não lançado
+
+- **Tarefas conferidas:** peça "corrige o checkout e depois revisa, me avisa no fim" e o Zé
+  monta o plano, passa cada passo a uma sessão de código e confere com os testes do projeto
+  (`make check`, `npm run build`), rodados na pasta da sessão, isolados e sem os seus segredos.
+  Se não passar, o erro volta à sessão para corrigir, até duas vezes, sem chamar você. Você
+  recebe um aviso só, no fim, com o que foi conferido, separado do que a sessão disse, ou na hora,
+  se ela precisar de algo seu (login, uma escolha). "Como está a tarefa?" e "para a tarefa"
+  funcionam pela voz (ADR 0150).
+
 ## 0.6.0 (03/12/2026)
 
 - **Sessões do blog não se acumulam mais:** cada pedido de artigo ou de mudança no site deixava

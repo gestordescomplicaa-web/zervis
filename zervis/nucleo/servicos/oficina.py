@@ -29,6 +29,7 @@ from zervis.oficina.sessoes import (
     SessaoErro,
     Sessoes,
 )
+from zervis.oficina.tarefas import Tarefas
 from zervis.rosto import tela
 
 log = logging.getLogger(__name__)
@@ -54,6 +55,7 @@ class ContextoOficina(Protocol):
     modo_fala: Any
     sessoes: Sessoes
     status: Status
+    tarefas: Tarefas
     tela: tela.Tela
 
     def _aviso_da_oficina(
@@ -87,6 +89,19 @@ class ServicoOficina:
         marketing.PADRAO.avisar = lambda texto: self.n._aviso_da_oficina(
             texto, "notificacao", "", "o marketing"
         )
+        # As tarefas conferidas (ADR 0150) também: o fim, a pergunta e a falha.
+        with contextlib.suppress(AttributeError):  # um núcleo de teste pode não ter as tarefas
+            self.n.tarefas.avisar = self._aviso_da_tarefa
+
+    def _aviso_da_tarefa(
+        self, texto: str, urgente: bool, id_: str, titulo: str, detalhe: str
+    ) -> None:
+        tipo: modo_fala.Tipo = "urgente" if urgente else "notificacao"
+        self.n._aviso_da_oficina(texto, tipo, id_ if self._existe(id_) else "", titulo, detalhe)
+
+    def _vigiar_tarefas(self, agora: float) -> None:
+        with contextlib.suppress(AttributeError):
+            self.n.tarefas.vigiar(agora)
 
     def _contexto_da_manutencao(self) -> str:
         partes = [self.n.tela.resumo()]
@@ -279,7 +294,11 @@ class ServicoOficina:
 
     def _sessao_terminou(self, sessao: Sessao, resumo: str) -> None:
         """Cada sessão informa o resultado em Normal e Mãos livres. A de manutenção tem seu
-        próprio resumo falado, salvo se falhar."""
+        próprio resumo falado, salvo se falhar. O passo de uma tarefa conferida não avisa: o
+        motor confere e avisa uma vez só, no fim (ADR 0150)."""
+        tarefas = getattr(self.n, "tarefas", None)
+        if tarefas is not None and tarefas.ao_terminar(sessao):
+            return
         if sessao.estado == "trabalhando":
             self.n._aviso_da_oficina(
                 f"Sessão {sessao.nome}: {resumo}",
@@ -611,9 +630,12 @@ class ServicoOficina:
     def _avisar_interrompidas(self) -> None:
         """Depois de um reinício: cada sessão que estava no meio de um pedido vira um aviso, com
         a oferta de continuar (a conversa dela está intacta)."""
+        tarefas = getattr(self.n, "tarefas", None)
         for s in getattr(self.n.sessoes, "interrompidas_ao_subir", []):
             if s.origem == ORIGEM_MANUTENCAO:
                 continue
+            if tarefas is not None and tarefas.da_sessao(s.id):
+                continue  # a tarefa refaz o passo uma vez sozinha (ADR 0150)
             texto = (
                 f"A sessão {s.nome} foi interrompida pelo reinício no meio de um pedido. "
                 "Posso mandá-la continuar de onde parou."

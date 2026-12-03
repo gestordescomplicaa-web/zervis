@@ -15,7 +15,6 @@ import queue
 import threading
 import time
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from zervis import apps, atividade, versoes
@@ -44,6 +43,7 @@ from zervis.cerebro.baterias import Bateria
 from zervis.cerebro.claude import carimbo
 from zervis.cerebro.consumo import Consumo, UsoDeFerramentas, gasto
 from zervis.cerebro.ferramentas import sessoes as ferramentas_sessoes
+from zervis.cerebro.ferramentas import tarefas as ferramentas_tarefas
 from zervis.cerebro.ferramentas import whatsapp as ferramentas_whatsapp
 from zervis.config import Config
 from zervis.foco import ferramentas as foco_ferramentas
@@ -113,8 +113,6 @@ from zervis.nucleo.servicos.voz import ServicoVoz
 from zervis.oficina import ponte as ponte_conectores
 from zervis.oficina.manutencao import Manutencao
 from zervis.oficina.progresso import Progresso
-from zervis.oficina.sessoes import Sessoes
-from zervis.oficina.supervisor import Oficina, caminho_padrao
 from zervis.pesquisa import saude
 from zervis.pesquisa.buscador import Buscador
 from zervis.pesquisa.guardadas import Guardadas, guardando
@@ -397,17 +395,7 @@ class Nucleo(
             token=self.imersivo.token,
         )
         self.maquina.nucleo_em_foco = self.tela.em_foco
-        self.sessoes = Sessoes(
-            DADOS / "sessoes",
-            (Path.home(),),
-            self._sessao_terminou,
-            projetos_novos=cfg.caminho("oficina", "raiz_projetos"),
-            skills=self.skills,
-            # Os terminais num serviço à parte: reiniciar o Zé não derruba as sessões (ADR 0068).
-            oficina=Oficina(caminho_padrao()),
-            protegida_padrao=True,  # o agente só vê o projeto, salvo escolha (ADR 0074)
-        )
-        self.sessoes.ao_avisar = self._sessao_pede
+        self._montar_sessoes(cfg)  # as sessões de código e as tarefas conferidas (ADR 0150)
         # A pasta do agente de atendimento: um projeto do usuário, ao lado dos outros (ADR 0031).
         self.projeto_agente = cfg.caminho("oficina", "raiz_projetos") / projeto.NOME
         with contextlib.suppress(OSError, agente.AgenteErro):
@@ -481,6 +469,7 @@ class Nucleo(
             vigia_camera=self.vigia_camera,
             mostrar_camera=functools.partial(self.imagem_ao_aparelho, salvar=True),
             conversa_camera=(self.atender_camera, self.encerrar_camera),
+            tarefas=self.tarefas,
         )
         self.proprias = [f for fs in self.ferramentas_por_grupo.values() for f in fs]
         servidor = ferramentas.servidor(self.proprias)
@@ -519,6 +508,7 @@ class Nucleo(
             mostrar=ferramentas.mostrador(self.skills, self.quadro.apresentar, self.pendencias),
             descrever_extra=primeiro_de(
                 ferramentas_sessoes.descritor(self.sessoes),
+                ferramentas_tarefas.descritor(self.tarefas),
                 self._descrever_manutencao,
                 navegador.descrever,
                 ferramentas.descritor(self.pendencias),

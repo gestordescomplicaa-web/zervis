@@ -192,6 +192,7 @@ def rodar(n: "Nucleo") -> None:
                 n._vigiar_fontes()
                 n._atualizar_pasta(agora)
                 n._manutencao_chegou(agora)
+                n._vigiar_tarefas(agora)
                 n._aplicar_quando_livre()
                 n._evento_da_tela()
                 n._foco_na_tela(agora)
