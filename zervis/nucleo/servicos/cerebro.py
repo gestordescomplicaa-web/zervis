@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from zervis import atividade, usuario
+from zervis import navegador as navegador_ze
 from zervis.cerebro import acesso, catalogo, local, mcp_externo, omniroute, rapido
 from zervis.cerebro import modelos as modelos_dos_agentes
 from zervis.cerebro.base import Brain, Ponte
@@ -112,6 +113,8 @@ class ServicoCerebro:
             emocao, frase = separar_emocao(frase)
             if emocao:
                 self.n.anel.expressao(emocao, time.time())
+                # [tristeza] no navegador: o Zé disse que não deu, e não pergunta "Funcionou?"
+                navegador_ze.CONTROLE.emocao = emocao
             if not frase.strip():
                 return
             self.n.latencias.marcar(self.n._latencia_do_cerebro(marca), "primeira_frase")

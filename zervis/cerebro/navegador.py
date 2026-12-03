@@ -122,6 +122,9 @@ NAVEGAR = {"Tab", "Escape", "ArrowLeft", "ArrowRight"}
 _ALVO = re.compile(r'^\s*- ([a-zA-Z]+)(?: "((?:[^"\\]|\\.)*)")?[^\n]*\[ref=([^\]]+)\]')
 MAXIMO_ALVOS = 5000
 _ALVOS: dict[str, tuple[str, str]] = {}  # ref -> (papel, nome), das leituras da página
+# ref -> a posição entre os elementos de mesmo papel e nome na leitura inteira da página: o
+# Convertio tem dois "Converter" (o menu e o botão), e o roteiro precisa clicar no certo.
+_ORDEM: dict[str, int] = {}
 # O clique também chega por seletor do Playwright, no lugar da referência: o texto que a página
 # mostra sem referência (o "Selecionar arquivos" do Convertio é um <span>) só se alcança assim.
 # Pelo texto ou pelo papel e nome, o seletor diz em que clica, e vale a mesma regra; com
@@ -287,13 +290,20 @@ def prechecar(nome: str, entrada: dict[str, Any]) -> str | None:
     return None
 
 
-def lembrar_alvos(arvore: str) -> None:
-    """Guarda o papel e o nome de cada elemento com [ref=…] de uma leitura da página."""
+def lembrar_alvos(arvore: str, inteira: bool = False) -> None:
+    """Guarda o papel e o nome de cada elemento com [ref=…] de uma leitura da página; da leitura
+    `inteira` (não de um trecho do browser_find), também a posição entre os iguais."""
     if len(_ALVOS) > MAXIMO_ALVOS:
         _ALVOS.clear()
+        _ORDEM.clear()
+    vistos: dict[tuple[str, str], int] = {}
     for linha in arvore.split("\n"):
         if m := _ALVO.match(linha):
-            _ALVOS[m[3]] = (m[1], m[2] or "")
+            chave = (m[1], m[2] or "")
+            _ALVOS[m[3]] = chave
+            if inteira:
+                _ORDEM[m[3]] = vistos.get(chave, 0)
+                vistos[chave] = _ORDEM[m[3]] + 1
 
 
 def alvo(ref: Any) -> tuple[str, str] | None:
@@ -322,6 +332,21 @@ def _alvo_do_passo(ferramenta: str, ref: Any) -> tuple[str, str] | None:
     if achado is None and ferramenta == "browser_click":
         return pelo_seletor(ref)
     return achado
+
+
+def alvo_do_clique(ref: Any) -> tuple[str, str] | None:
+    """O elemento de um clique, para guardar a tarefa como roteiro (ADR 0147): a referência da
+    leitura, ou o seletor que diz o texto (papel "text") ou o papel e o nome."""
+    return _alvo_do_passo("browser_click", ref)
+
+
+def posicao(ref: Any) -> int:
+    """Entre os elementos de mesmo papel e nome, qual é o do passo (0: o primeiro): pela leitura
+    inteira da página, ou pelo `>> nth=N` do seletor."""
+    texto = str(ref or "")
+    if (m := _NTH.search(texto)) and (n := re.search(r"-?\d+", m[0])):
+        return max(0, int(n[0]))
+    return _ORDEM.get(texto, 0)
 
 
 def sem_efeito(nome: str, entrada: dict[str, Any]) -> bool:
@@ -386,12 +411,12 @@ def descrever_lote(entrada: dict[str, Any]) -> str:
 
 def roteiro_sem_efeito(passos: list[dict[str, Any]]) -> bool:
     """Nenhum passo do roteiro tem efeito fora da tela: nenhum elemento com nome de enviar,
-    emitir, pagar e afins, e o Enter só depois de digitar numa busca."""
+    emitir, pagar e afins, nenhum arquivo enviado e o Enter só depois de digitar numa busca."""
     papel, nome_campo = "", ""
     for passo in passos:
         alvo = passo.get("alvo") or {}
-        if EFEITO.search(str(alvo.get("nome", ""))):
-            return False
+        if passo.get("acao") == "enviar" or EFEITO.search(str(alvo.get("nome", ""))):
+            return False  # mandar um arquivo a um site é efeito (ADR 0147)
         enter = passo.get("acao") == "tecla" and passo.get("tecla") == "Enter"
         if enter and papel not in BUSCAS and not BUSCA.search(nome_campo):
             return False
@@ -417,7 +442,7 @@ def roteiro_livre(entrada: dict[str, Any]) -> bool:
         def nome(passo: dict[str, Any]) -> str:
             return str((passo.get("alvo") or {}).get("nome", ""))
 
-        cliques = " ".join(nome(p) for p in passos if p.get("acao") == "clicar")
+        cliques = " ".join(nome(p) for p in passos if p.get("acao") in ("clicar", "enviar"))
         digitados = [nome(p) for p in passos if p.get("acao") == "digitar"]
         return not grave_sem_pedido(cliques) and not any(SENHA.search(n) for n in digitados)
     return roteiro_sem_efeito(passos) and all(do_pedido(v) for v in valores.values())
@@ -711,7 +736,7 @@ def ajustar_texto(nome: str, texto: str, saida: Path = SAIDA) -> str:
     # cérebro não abre: ela serve à política (os alvos) e sai do disco.
     arvore = _snapshot_gravado(texto, saida)
     if arvore is not None:
-        lembrar_alvos(arvore)
+        lembrar_alvos(arvore, inteira=True)
     if nome == PREFIXO + "browser_navigate" and arvore:
         texto = _SNAPSHOT_ARQUIVO.sub("(esboço abaixo)", texto)
         texto += "\n### Esboço da página (títulos e o que dá para clicar ou preencher)\n"

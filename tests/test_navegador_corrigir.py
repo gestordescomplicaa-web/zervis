@@ -189,10 +189,11 @@ def test_sem_caminho_ou_parado_nao_ha_correcao() -> None:
     assert c.correcao is None
 
 
-def test_o_modelo_sabe_que_a_correcao_vai_ao_chat() -> None:
+def test_o_modelo_sabe_que_a_correcao_sai_quando_funcionar() -> None:
+    """ADR 0147: a correção é salva quando quem usa diz que funcionou, sem cartão a aprovar."""
     r = executor.Resultado(False, 5, feitos=1, motivo="nao_achou", n=2)
     texto = executor.para_o_modelo(r, {"pronto": "km"})
-    assert "não apareceu" in texto and "quem usa aprovar no chat" in texto
+    assert "não apareceu" in texto and "corrigido sozinho" in texto
 
 
 def test_a_ferramenta_marca_onde_o_roteiro_parou(

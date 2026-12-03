@@ -558,4 +558,10 @@ blockquote.trecho { margin: 8px 0 0; padding: 8px 12px; border-left: 2px solid v
 .consumo-rot strong { font-size: 18px; font-weight: 600; }
 .consumo-rot small { color: var(--suave); font-size: 12px; }
 .consumo-rot .bom strong { color: var(--bom); }
+.consumo-rot .antes strong { color: var(--suave); }
+/* O placar e a origem de cada roteiro (ADR 0147). */
+.meta-rot .placar-rot { color: var(--acento); }
+.meta-rot .placar-rot.ruim { color: var(--alerta); }
+.etiqueta.origem-rot { margin-left: 8px; font-weight: 500; vertical-align: 1px; }
+.obs-rot { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 @media (max-width: 720px) { .detalhe-rot dl { grid-template-columns: 1fr; gap: 4px; } .detalhe-rot dd { margin-bottom: 8px; } }

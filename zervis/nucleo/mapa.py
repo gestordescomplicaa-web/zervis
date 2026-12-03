@@ -37,8 +37,9 @@ PAGINAS: dict[str, Pagina] = {
         "a tela ao vivo dele (mini sobre o chat, lado a lado ou tela cheia), o passo atual e os "
         "botões Pausar, Assumir, Parar e Fechar (ADR 0143); Gravar passa o navegador a quem usa e "
         "grava a tarefa que ela faz, e o roteiro proposto vem num cartão no chat para salvar; "
-        'uma tarefa que o Zé fez sozinho também vira roteiro, por "Guardar como roteiro" '
-        "(ADR 0145); uma lista roda o roteiro uma vez por linha, com um cartão no chat que mostra "
+        'uma tarefa que o Zé fez sozinho tem "Funcionou?" embaixo da resposta (Sim, Em parte, '
+        "Não), e o Sim a guarda como roteiro (ADR 0145 e 0147); uma lista roda o roteiro uma vez "
+        "por linha, com um cartão no chat que mostra "
         "o lote, o progresso e o relatório",
         ("ze_sobre", "atividade_buscar", "historico_buscar", "navegador_estado"),
         ("navegador", "gravacao", "gravando"),
@@ -155,8 +156,9 @@ PAGINAS: dict[str, Pagina] = {
     "skills": Pagina(
         "Skills",
         "os procedimentos do jeito de quem usa e as sugestões; e os roteiros do navegador, "
-        "tarefas gravadas por quem usa que o Zé repete com outros valores, sem o modelo a cada "
-        "clique (ADR 0145)",
+        "tarefas aprendidas quando deram certo ou gravadas por quem usa, que o Zé repete com "
+        'outros valores, sem o modelo a cada clique, com o placar do "Funcionou?", as '
+        "observações e os tokens da primeira vez e por uso (ADR 0145 e 0147)",
         ("skills_ver", "sugestoes_listar", "roteiro_usar"),
         ("skill", "skills", "roteiro", "roteiros"),
     ),

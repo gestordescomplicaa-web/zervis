@@ -66,8 +66,7 @@ dados que mudam a cada vez e para listas: no fundo, RPA, com a IA só onde preci
   passo). Pede o "sim" uma vez só se tiver passo com efeito. Skills mostra o gasto ao gravar e a
   média por uso.
 - [x] **Corrigir roteiro** (ADR 0145, ponto 6c): um passo que não bate volta ao modelo, que
-  resolve; o caminho dele vira a correção no cartão "Corrigir roteiro", que mostra só os passos
-  que mudaram, com "Salvar correção" e "Manter como está".
+  resolve; o caminho dele vira a correção, salva quando quem usa diz que funcionou (ADR 0147).
 - [x] **O download na repetição:** o que um roteiro baixa sem o Playwright MCP também vai ao chat.
 - [x] **Lista** (imagens aprovadas em 01/12/2026): uma planilha em CSV anexada ou linhas coladas
   rodam o roteiro uma vez por linha, para qualquer tarefa. Um "sim" só para o lote, o progresso
@@ -76,9 +75,12 @@ dados que mudam a cada vez e para listas: no fundo, RPA, com a IA só onde preci
 - [x] **Baixar o que cada linha gera** (PDF, XML): o que um roteiro baixa vai ao chat ou à linha
   do lote, e "Baixar as notas" junta tudo num zip (ADR 0145, ponto 9).
 - [x] **A planilha em Excel** (`.xlsx`) como lista, além do CSV, e anexada ao chat.
-- [x] **Guardar como roteiro** uma tarefa que o Zé fez sozinho: ele navega por conta própria e,
-  quando dá certo, o caminho vira roteiro pelo cartão "Navegador" ou pela voz. Com cinco passos
-  ou mais, ele oferece guardar. É o jeito principal: gravar fica para o que ele não acha sozinho.
+- [x] **Aprender com o resultado** (ADR 0147, imagens aprovadas em 03/12/2026): toda tarefa que o
+  Zé faz no navegador guarda o caminho, com o clique pelo texto, o envio do anexo do pedido e a
+  espera; embaixo da resposta, "Funcionou?" (Sim, Em parte, Não). O Sim salva o roteiro sozinho,
+  Em parte guarda o que faltou, e o placar em Skills mostra "Funcionou 6 de 7" e os tokens da
+  primeira vez contra a média por uso. É o jeito principal: gravar fica para o que ele não acha
+  sozinho.
 - Pronto quando: a segunda vez da mesma tarefa gasta bem menos tokens que a primeira, medido no
   consumo (cada roteiro mostra o gasto ao gravar e o de cada uso), e uma lista de dez linhas roda
   com um "sim" só.

@@ -149,7 +149,7 @@ class Acoes:
             "navegador/cancelar": self.cancelar_gravacao,
             "navegador/roteiro/salvar": self.salvar_roteiro,
             "navegador/roteiro/descartar": self.descartar_roteiro,
-            "navegador/roteiro/guardar": self.guardar_tarefa,
+            "navegador/retorno": self.retorno_navegador,  # o "Funcionou?" (ADR 0147)
             # As listas: o mesmo roteiro, uma vez por linha (ADR 0145).
             "navegador/lote/rodar": self.rodar_lote,
             "navegador/lote/refazer": self.refazer_lote,

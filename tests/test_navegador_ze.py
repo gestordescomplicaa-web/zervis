@@ -211,6 +211,9 @@ def test_o_cerebro_recusa_e_registra_o_que_o_vigia_segura(tmp_path: Path) -> Non
         def novo_pedido(self, texto: str) -> None:
             self.pedidos += 1
 
+        def depois(self, nome: str, erro: bool) -> None:
+            pass
+
     cerebro = ClaudeBrain("m", [], tmp_path, livres=[P + "browser_navigate"], vigia=Vigia())
     entrada: Any = {"hook_event_name": "PreToolUse", "tool_name": P + "browser_navigate"}
     saida: Any = asyncio.run(cerebro._antes_da_ferramenta(entrada, None, {"signal": None}))

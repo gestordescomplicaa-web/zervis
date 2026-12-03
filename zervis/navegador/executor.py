@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from zervis import lugares
+from zervis.cerebro import navegador
 from zervis.navegador import arquivos, instalacao, tela
 from zervis.navegador import controle as controle_mod
 from zervis.navegador.gravacao import endereco_curto, frase
@@ -42,7 +43,8 @@ TEMPO_TOTAL_S = 15 * 60
 MARCA = re.compile(r"\{([a-z][a-z0-9_]{0,31})\}")
 GERUNDIO = {
     "Abrir": "Abrindo", "Clicar": "Clicando", "Digitar": "Digitando", "Apertar": "Apertando",
-    "Voltar": "Voltando", "Ir": "Indo",
+    "Voltar": "Voltando", "Ir": "Indo", "Escolher": "Escolhendo", "Enviar": "Enviando",
+    "Esperar": "Esperando",
 }  # fmt: skip
 _trava = threading.Lock()
 
@@ -160,6 +162,11 @@ def repetir(
     """Faz os passos do roteiro (a partir do passo `a_partir_de`, depois de um login ou captcha)
     com os valores, no ritmo de gente, e diz como terminou."""
     todos = preencher(list(roteiro.get("passos") or []), valores)
+    for passo in todos:
+        # Só vai a um site a cópia de um anexo preparada para isso (`roteiro_usar` prepara a do
+        # pedido): nunca um caminho escrito no roteiro.
+        if passo.get("acao") == "enviar" and not navegador.do_envio(passo.get("texto")):
+            raise ExecutorErro("O arquivo do roteiro não é um anexo do pedido.")
     total = len(todos)
     passos = todos[max(0, a_partir_de - 1) :]
     if not passos:
@@ -319,6 +326,6 @@ def para_o_modelo(r: Resultado, roteiro: dict[str, Any]) -> str:
     return (
         f"O roteiro parou {onde}: o elemento desse passo não apareceu. O site pode ter mudado. "
         "Continue a tarefa daqui com as ferramentas do navegador (leia a página antes) e, no fim, "
-        "conte em uma frase o que estava diferente. A correção do roteiro vai sozinha para quem "
-        "usa aprovar no chat: diga isso em meia frase."
+        "conte em uma frase o que estava diferente. Quando quem usa disser que funcionou, o "
+        "roteiro é corrigido sozinho com o caminho que você fez."
     )

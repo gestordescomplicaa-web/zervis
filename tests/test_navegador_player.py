@@ -560,63 +560,99 @@ def test_o_player_mostra_o_roteiro_rodando(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(CHROMIUM is None, reason="sem Chromium na máquina")
-def test_guardar_como_roteiro_pelo_cartao(tmp_path: Path) -> None:
-    """ADR 0145: a tarefa que o Zé fez sozinho tem "Guardar como roteiro" no cartão do chat; a
-    que veio de um roteiro, não."""
+def test_o_funcionou_embaixo_da_resposta(tmp_path: Path) -> None:
+    """ADR 0147: a tarefa que pergunta tem "Funcionou?" embaixo da resposta. Sim troca o cartão
+    pelo roteiro salvo; Não abre o campo, e Enviar manda o que deu errado. O cartão do navegador
+    não tem mais "Guardar como roteiro"."""
     pedidos: list[tuple[str, dict[str, Any]]] = []
 
-    def guardar(dados: dict[str, Any]) -> dict[str, Any]:
-        pedidos.append(("navegador/roteiro/guardar", dados))
-        return {"aviso": "Montando o roteiro."}
+    def retorno(dados: dict[str, Any]) -> dict[str, Any]:
+        pedidos.append(("navegador/retorno", dados))
+        tarefa = dados["tarefa"]
+        if dados["resultado"] == "sim":
+            detalhe = "Cadastro de cliente · 6 passos"
+            return {
+                "retorno": {"tarefa": tarefa, "estado": "salvo", "resultado": "sim",
+                            "nome": "cadastro-de-cliente", "detalhe": detalhe}
+            }  # fmt: skip
+        if "observacao" not in dados:
+            return {"retorno": {"tarefa": tarefa, "estado": "campo", "resultado": "nao"}}
+        estado = {"tarefa": tarefa, "estado": "anotado", "resultado": "nao"}
+        return {"retorno": {**estado, "detalhe": "Nada foi salvo."}}
 
     conversa = copy.deepcopy(json.loads(RESPOSTAS.read_text())["leituras"]["conversa"])
+    nav = {"passos": [p["frase"] for p in PASSOS], "total": 6}
+    pergunta = {"estado": "pergunta", "resultado": ""}
     conversa.setdefault("itens", []).extend(
         [
             {
                 "quando": "2026-12-01T10:43:00-03:00",
                 "tipo": "ze",
                 "texto": "Cadastrei a Ana Ribeiro.",
-                "navegador": {
-                    "passos": [p["frase"] for p in PASSOS],
-                    "total": 6,
-                    "tarefa": "a1b2c3d4e5f6",
-                },
+                "navegador": {**nav, "tarefa": "a1b2c3d4e5f6"},
+                "retorno": {"tarefa": "a1b2c3d4e5f6", **pergunta},
             },
             {
                 "quando": "2026-12-01T10:50:00-03:00",
                 "tipo": "ze",
                 "texto": "Cadastrei o Pedro Alves.",
-                "navegador": {
-                    "passos": [p["frase"] for p in PASSOS],
-                    "total": 6,
-                    "roteiro": "Cadastro",
-                },
+                "navegador": {**nav, "tarefa": "b1b2c3d4e5f6"},
+                "retorno": {"tarefa": "b1b2c3d4e5f6", **pergunta},
             },
         ]
     )
 
     async def conferir(depuracao: str, endereco: str) -> None:
         async with websockets.connect(depuracao, max_size=None) as ws:
-            nav = _Navegador(ws)
-            await _carregar(nav, endereco + "#inicio")
-            await _esperar(nav, "document.querySelectorAll('#fio .cartao-nav').length === 2")
+            nav_ = _Navegador(ws)
+            await _carregar(nav_, endereco + "#inicio")
+            await _esperar(nav_, "document.querySelectorAll('#fio .retorno-nav').length === 2")
             assert (
-                await nav.avaliar(
+                await nav_.avaliar(
                     "document.querySelectorAll('#fio [data-acao=nav-guardar]').length"
                 )
-                == 1
+                == 0
             )
-            await nav.avaliar("document.querySelector('#fio [data-acao=nav-guardar]').click()")
-            await _esperar_pedido(pedidos, "navegador/roteiro/guardar")
-            assert pedidos[0][1] == {"tarefa": "a1b2c3d4e5f6"}
-            assert await nav.avaliar(
-                "document.querySelector('#fio [data-acao=nav-guardar]').disabled"
+            sim = "#fio [data-retorno=a1b2c3d4e5f6] [data-resultado=sim]"
+            await nav_.avaliar(f"document.querySelector('{sim}').click()")
+            await _esperar_pedido(pedidos, "navegador/retorno")
+            assert pedidos[0][1] == {"tarefa": "a1b2c3d4e5f6", "resultado": "sim"}
+            feito = "#fio [data-retorno=a1b2c3d4e5f6].retorno-feito"
+            # o cartão passa por "Salvando o roteiro" antes da resposta: espera o estado final
+            final = (
+                f"(document.querySelector('{feito}')?.innerText || '').includes('Roteiro salvo')"
             )
-            assert not nav.erros, nav.erros
+            await _esperar(nav_, final)
+            texto = await nav_.avaliar(f"document.querySelector('{feito}').innerText")
+            assert "Roteiro salvo" in texto and "Cadastro de cliente · 6 passos" in texto
+            nao = "#fio [data-retorno=b1b2c3d4e5f6] [data-resultado=nao]"
+            await nav_.avaliar(f"document.querySelector('{nao}').click()")
+            campo = "#fio [data-retorno=b1b2c3d4e5f6].retorno-campo"
+            await _esperar(nav_, f"!!document.querySelector('{campo}')")
+            assert "O que deu errado?" in await nav_.avaliar(
+                f"document.querySelector('{campo}').innerText"
+            )
+            await nav_.avaliar(
+                f"document.querySelector('{campo} input').value = 'cadastrou no plano errado';"
+                f"document.querySelector('{campo} [data-acao=ret-enviar]').click()"
+            )
+            for _ in range(50):
+                if len(pedidos) == 3:
+                    break
+                await asyncio.sleep(0.1)
+            assert pedidos[2][1] == {
+                "tarefa": "b1b2c3d4e5f6",
+                "resultado": "nao",
+                "observacao": "cadastrou no plano errado",
+            }
+            anotado = "#fio [data-retorno=b1b2c3d4e5f6].retorno-feito"
+            final = f"(document.querySelector('{anotado}')?.innerText || '').includes('Anotado')"
+            await _esperar(nav_, final)
+            assert not nav_.erros, nav_.erros
 
     with _painel(
         tmp_path,
-        extras={"navegador/roteiro/guardar": guardar},
+        extras={"navegador/retorno": retorno},
         leituras_vivas={"conversa": lambda: copy.deepcopy(conversa)},
     ) as (depuracao, endereco):
         asyncio.run(conferir(depuracao, endereco))

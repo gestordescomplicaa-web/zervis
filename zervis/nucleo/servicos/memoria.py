@@ -25,7 +25,7 @@ from zervis.memoria.curta import Memoria
 from zervis.memoria.dias import SISTEMA as SISTEMA_DA_NOTA
 from zervis.memoria.dias import Dias
 from zervis.memoria.linha import LinhaDoTempo
-from zervis.navegador import roteiros
+from zervis.navegador import aprender, roteiros
 from zervis.nucleo import estados as e
 from zervis.nucleo.apoio import CURADORIA_S, DADOS, PASTA_S, foto_da_memoria, versoes_das_skills
 from zervis.oficina.sessoes import Sessoes
@@ -159,15 +159,38 @@ class ServicoMemoria:
         )
         if atividade.e_correcao(pedido):
             atividade.PADRAO.registrar("correcao", pedido)
+        tokens = int(da_atividade(gasto).get("consumo") or 0)
+        correcao_id = ""
+        if correcao := navegador_ze.CONTROLE.correcao_do_pedido():
+            # O roteiro parou num passo e o modelo terminou a tarefa: o caminho dele vira a
+            # correção, salva quando quem usa disser que funcionou (ADR 0145, 6c, e 0147).
+            try:
+                correcao_id = roteiros.propor_correcao(self.n.skills, **correcao) or ""
+            except (OSError, ValueError) as erro:
+                log.warning("roteiro: correção não proposta: %s", erro)
+        roteiro = navegador_ze.CONTROLE.roteiro_do_pedido
         if passos := navegador_ze.CONTROLE.do_pedido():
-            # Os passos do navegador vão com a resposta: o chat mostra o cartão (ADR 0143). A
-            # tarefa feita pelo Zé fica guardada para o "Guardar como roteiro" (ADR 0145).
-            if feitos := navegador_ze.CONTROLE.tarefa_guardavel():
-                try:
-                    passos["tarefa"] = roteiros.guardar_tarefa(feitos, turno["pessoa"])
+            # Os passos do navegador vão com a resposta: o chat mostra o cartão (ADR 0143), com o
+            # "Funcionou?" quando há o que aprender (ADR 0147): a tarefa que o Zé fez sozinho, e o
+            # roteiro que ainda não acertou três vezes seguidas ou que o modelo corrigiu.
+            try:
+                if feitos := navegador_ze.CONTROLE.tarefa_guardavel():
+                    passos["tarefa"] = roteiros.guardar_tarefa(
+                        feitos, turno["pessoa"], tokens=tokens
+                    )
+                elif roteiro and navegador_ze.CONTROLE.emocao != "tristeza":
+                    pergunta = bool(correcao_id) or aprender.pergunta_do_roteiro(
+                        self.n.skills, roteiro
+                    )
+                    if pergunta:
+                        passos["tarefa"] = roteiros.guardar_tarefa(
+                            [], turno["pessoa"], tokens=tokens, roteiro=roteiro,
+                            correcao=correcao_id,
+                        )  # fmt: skip
+                if passos.get("tarefa"):
                     navegador_ze.CONTROLE.ultima_tarefa = passos["tarefa"]
-                except OSError as erro:
-                    log.warning("roteiro: tarefa não guardada: %s", erro)
+            except OSError as erro:
+                log.warning("roteiro: tarefa não guardada: %s", erro)
             gasto = {**(gasto or {}), "navegador": passos}
         if baixados := navegador_ze.CONTROLE.baixados:
             gasto = {**(gasto or {}), "arquivos": list(baixados)}  # o que um site gerou
@@ -175,19 +198,10 @@ class ServicoMemoria:
         if lote_id := navegador_ze.CONTROLE.lote_do_pedido:
             gasto = {**(gasto or {}), "lote": lote_id}  # o cartão do lote (ADR 0145)
             navegador_ze.CONTROLE.lote_do_pedido = ""
-        if correcao := navegador_ze.CONTROLE.correcao_do_pedido():
-            # O roteiro parou num passo e o modelo terminou a tarefa: o caminho dele vira a
-            # correção, no cartão "Corrigir roteiro" junto da resposta (ADR 0145, ponto 6c).
-            try:
-                if proposta := roteiros.propor_correcao(self.n.skills, **correcao):
-                    gasto = {**(gasto or {}), "roteiro": proposta}
-            except (OSError, ValueError) as erro:
-                log.warning("roteiro: correção não proposta: %s", erro)
-        if roteiro := navegador_ze.CONTROLE.roteiro_do_pedido:
+        if roteiro:
             # O gasto do pedido que repetiu um roteiro: Skills mostra a média por uso (ADR 0145).
             navegador_ze.CONTROLE.roteiro_do_pedido = ""
             try:
-                tokens = int(da_atividade(gasto).get("consumo") or 0)
                 roteiros.registrar_uso(self.n.skills, roteiro, tokens)
             except (OSError, ValueError) as erro:
                 log.warning("roteiro: gasto por uso não guardado: %s", erro)

@@ -70,6 +70,8 @@ class Vigia(Protocol):
 
     def novo_pedido(self, texto: str) -> None: ...
 
+    def depois(self, nome: str, erro: bool) -> None: ...
+
 
 def carimbo(agora: datetime | None = None) -> str:
     """Data e hora no começo de cada pedido: o cérebro não tem relógio próprio."""
@@ -323,6 +325,7 @@ class ClaudeBrain:
                     HookMatcher(hooks=[self._antes_da_ferramenta], timeout=ESPERA_ANTES_S)
                 ],
                 "PostToolUse": [HookMatcher(hooks=[self._depois_da_ferramenta])],
+                "PostToolUseFailure": [HookMatcher(hooks=[self._ferramenta_falhou])],
             },
             permission_mode="default",
             setting_sources=[],
@@ -412,6 +415,15 @@ class ClaudeBrain:
         return {
             "hookSpecificOutput": {"hookEventName": "PostToolUse", "updatedMCPToolOutput": novo}
         }
+
+    async def _ferramenta_falhou(
+        self, entrada: HookInput, _id: str | None, _contexto: HookContext
+    ) -> SyncHookJSONOutput:
+        """A ferramenta voltou com erro (o PostToolUse não vem): para o vigia, ela não fez nada
+        (o clique do navegador em dois elementos iguais não vira passo de roteiro, ADR 0147)."""
+        if entrada["hook_event_name"] == "PostToolUseFailure" and self.vigia is not None:
+            self.vigia.depois(entrada["tool_name"], True)
+        return {}
 
     async def _pode_usar(
         self, nome: str, entrada: dict[str, Any], _ctx: ToolPermissionContext

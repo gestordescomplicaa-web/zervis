@@ -1,10 +1,10 @@
-"""Guardar como roteiro uma tarefa que o Zé fez sozinho (ADR 0145): ele navega por conta própria
-com o modelo, e o caminho que deu certo vira roteiro, para da próxima vez gastar menos. Cada
-ferramenta do navegador vira passo pelo papel e pelo nome do elemento da leitura da página."""
+"""Guardar como roteiro uma tarefa que o Zé fez sozinho (ADR 0145 e 0147): ele navega por conta
+própria com o modelo, e o caminho que deu certo vira roteiro quando quem usa diz que funcionou,
+para da próxima vez gastar menos. Cada ferramenta do navegador vira passo pelo papel e pelo nome
+do elemento da leitura da página."""
 
 import asyncio
 import json
-import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -13,6 +13,7 @@ import pytest
 
 from zervis import navegador as navegador_ze
 from zervis.cerebro import navegador
+from zervis.habilidades.skills import Skills
 from zervis.navegador import controle, roteiros
 from zervis.navegador.gravacao import frase
 from zervis.portal.acoes.navegador import AcoesNavegador
@@ -96,18 +97,17 @@ def test_tarefa_por_roteiro_ou_parada_nao_se_guarda(pastas: Path) -> None:
     assert c3.tarefa_guardavel() is None  # só abrir não é tarefa
 
 
-def test_guardar_pelo_cartao_vira_proposta_no_chat(
-    pastas: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_o_sim_no_funcionou_guarda_o_roteiro(pastas: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """ADR 0147: sem cartão para revisar, o Sim de quem usa salva o roteiro sozinho."""
     c = controle.Controle()
     monkeypatch.setattr(navegador_ze, "CONTROLE", c)
+    skills = Skills(pastas / "skills")
+    monkeypatch.setattr(navegador_ze, "SKILLS", skills)
     c.novo_pedido("cadastra a Ana Ribeiro no plano mensal")
     _tarefa(c)
     feitos = c.tarefa_guardavel()
     assert feitos is not None
     id_ = roteiros.guardar_tarefa(feitos, "cadastra a Ana Ribeiro no plano mensal")
-    chat: list[tuple[str, dict[str, Any]]] = []
-    monkeypatch.setattr(navegador_ze, "REGISTRAR", lambda texto, extra: chat.append((texto, extra)))
     prompts: list[str] = []
     resposta = {
         "titulo": "Cadastro de cliente",
@@ -123,18 +123,14 @@ def test_guardar_pelo_cartao_vira_proposta_no_chat(
 
     monkeypatch.setattr(roteiros, "_perguntar", perguntar)
     acoes = AcoesNavegador(SimpleNamespace(), Servicos({}))
-    assert acoes.guardar_tarefa({"tarefa": id_})["aviso"] == "Montando o roteiro."
-    for _ in range(50):
-        if chat:
-            break
-        time.sleep(0.05)
-    texto, extra = chat[0]
-    assert texto == "Montei o roteiro desta tarefa, com 5 passos. Confira antes de salvar."
+    cartao = acoes.retorno_navegador({"tarefa": id_, "resultado": "sim"})["retorno"]
+    assert (cartao["estado"], cartao["detalhe"]) == ("salvo", "Cadastro de cliente · 5 passos")
     assert "cadastra a" in prompts[0]  # o pedido de quem usa ajuda o modelo a nomear
-    cartao = roteiros.cartao(extra["roteiro"])
-    assert cartao is not None and cartao["passos"][2] == 'Digitar "{cliente}" em "Nome do cliente"'
+    roteiro = roteiros.ler(skills, cartao["nome"])
+    assert roteiro is not None
+    assert frase(roteiro["passos"][2]) == 'Digitar "{cliente}" em "Nome do cliente"'
     with pytest.raises(PedidoInvalido):
-        acoes.guardar_tarefa({"tarefa": "../../x"})
+        acoes.retorno_navegador({"tarefa": "../../x", "resultado": "sim"})
 
 
 def test_so_as_ultimas_tarefas_ficam(pastas: Path, monkeypatch: pytest.MonkeyPatch) -> None:

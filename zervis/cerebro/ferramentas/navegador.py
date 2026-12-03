@@ -5,7 +5,8 @@ leitura inteira, já mascarada, fica gravada aqui, e o cérebro não lê arquivo
 `navegador_estado` conta o que quem usa vê ao lado da conversa (ADR 0143), e
 `navegador_esconder` tira a janela da frente se ela escapar (ponto 14); `navegador_gravar` e
 `navegador_gravacao_concluir` gravam uma tarefa que quem usa faz, para virar roteiro, e
-`roteiro_usar` repete um roteiro salvo sem o modelo a cada clique (ADR 0145).
+`roteiro_usar` repete um roteiro salvo sem o modelo a cada clique (ADR 0145);
+`navegador_resultado` é o "Funcionou?" da última tarefa, pela voz (ADR 0147).
 """
 
 import asyncio
@@ -22,6 +23,14 @@ from zervis.memoria import anexos, planilha
 from zervis.navegador import arquivos, executor, janela, lote, roteiros, tela
 
 MODOS = {"ze": "com o Zé", "pausado": "pausado", "voce": "com quem usa (assumiu)"}
+RESULTADOS = {
+    "sim": "sim", "funcionou": "sim", "parte": "parte", "em parte": "parte", "nao": "nao",
+    "não": "nao",
+}  # fmt: skip
+ESTADOS = {
+    "salvo": "Roteiro salvo", "atualizado": "Roteiro atualizado", "confirmado": "Confirmado",
+    "anotado": "Anotado", "pausado": "Roteiro pausado", "erro": "Não deu para guardar",
+}  # fmt: skip
 
 
 def resumo(estado: dict[str, Any]) -> str:
@@ -48,6 +57,30 @@ def resumo(estado: dict[str, Any]) -> str:
     if passos and not estado.get("gravacao"):
         linhas.append("Passos da última tarefa: " + "; ".join(p["frase"] for p in passos[-8:]))
     return "\n".join(linhas)
+
+
+def _com_anexos(roteiro: dict[str, Any], valores: dict[str, Any]) -> dict[str, Any]:
+    """Os valores com a cópia preparada de cada anexo que um passo "Enviar" manda (ADR 0147),
+    pelas regras do `navegador_anexar`: só os anexos dos últimos pedidos, num pedido que manda
+    fazer. O nome do anexo (o valor) vira o caminho da cópia, que o executor confere."""
+    saida = dict(valores)
+    chaves = {
+        chave
+        for passo in roteiro.get("passos") or []
+        if passo.get("acao") == "enviar"
+        for chave in roteiros.MARCA.findall(str(passo.get("texto", "")))
+    }
+    for chave in sorted(chaves):
+        if not navegador.pedido_manda_fazer():
+            raise ValueError("O pedido de agora não manda enviar nada a um site.")
+        guardado = arquivos.achar_anexo(saida.get(chave), navegador.anexos_do_pedido())
+        if guardado is None:
+            raise ValueError(
+                f"O valor {chave} é o anexo que vai ao site: o nome de um anexo deste pedido "
+                "(do [anexos: ...])."
+            )
+        saida[chave] = str(arquivos.preparar_envio([guardado])[0])
+    return saida
 
 
 def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
@@ -172,30 +205,41 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
         )
 
     @tool(
-        "navegador_guardar_roteiro",
-        'Guarda como roteiro a última tarefa que você fez no navegador ("guarda isso", ou o '
-        "sim depois de você oferecer): os passos viram uma proposta no chat, para quem usa "
-        "conferir e salvar. Da próxima vez, roteiro_usar repete sem pensar a cada clique.",
-        {},
+        "navegador_resultado",
+        "O que quem usa disse pela voz sobre a última tarefa no navegador, como os botões "
+        '"Funcionou?" do chat: resultado = "sim" (funcionou, "guarda isso"), "parte" ou "nao". '
+        "observacao = o que faltou ou deu errado, nas palavras dela (vazio se não disse). O sim "
+        "numa tarefa nova a guarda como roteiro, para repetir sem pensar a cada clique.",
+        {"resultado": str, "observacao": str},
     )
-    async def navegador_guardar_roteiro(_args: dict[str, Any]) -> dict[str, Any]:
+    async def navegador_resultado(args: dict[str, Any]) -> dict[str, Any]:
         tarefa = navegador_ze.CONTROLE.ultima_tarefa
         if not tarefa:
-            return _erro(ValueError("Não há tarefa recente no navegador para guardar."))
+            return _erro(ValueError("Não há tarefa recente no navegador."))
+        resultado = RESULTADOS.get(str(args.get("resultado") or "").strip().lower(), "")
+        if not resultado:
+            return _erro(ValueError('resultado = "sim", "parte" ou "nao".'))
+        obs = " ".join(str(args.get("observacao") or "").split())
         try:
-            passos = navegador_ze.guardar_tarefa(tarefa)
+            cartao = await asyncio.to_thread(
+                navegador_ze.responder,
+                tarefa,
+                resultado,
+                obs if resultado != "sim" else None,
+                resultado != "sim" and not obs,
+            )
         except roteiros.RoteiroErro as erro:
             return _erro(erro)
-        return _texto(
-            f"Montando o roteiro ({passos} passos). A proposta aparece no chat em instantes; "
-            "diga que ela confere e salva por lá."
-        )
+        titulo = ESTADOS.get(str(cartao.get("estado")), "Anotado")
+        detalhe = cartao.get("detalhe")
+        return _texto(f"{titulo}{': ' + str(detalhe) if detalhe else ''}. Diga isso em uma frase.")
 
     @tool(
         "roteiro_usar",
         "Repete um roteiro do navegador (skill com roteiro: sim) com os valores do pedido, sem "
         "pensar a cada clique: o Zé faz os passos no ritmo de quem usa o site, e quem usa "
-        "assiste. valores = {chave: valor}, com as chaves da seção Valores do SKILL.md. "
+        "assiste. valores = {chave: valor}, com as chaves da seção Valores do SKILL.md (um "
+        "Arquivo é o nome do anexo do pedido, do [anexos: ...]). "
         "a_partir_de = o passo de onde continuar, depois de quem usa entrar no site ou resolver "
         "um captcha. Abra antes a página do primeiro passo se o navegador estiver fechado.",
         {
@@ -216,6 +260,11 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
         valores = args.get("valores") or {}
         if not isinstance(valores, dict):
             return _erro(ValueError("valores precisa ser {chave: valor}."))
+        originais = {str(k): v for k, v in valores.items()}
+        try:
+            para_rodar = await asyncio.to_thread(_com_anexos, roteiro, originais)
+        except (ValueError, arquivos.ArquivoErro, OSError) as erro:
+            return _erro(ValueError(str(erro)))
         with contextlib.suppress(SkillErro):
             skills.ver(nome)  # conta como um uso da skill
         navegador_ze.CONTROLE.roteiro_do_pedido = nome
@@ -223,7 +272,7 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
             resultado = await asyncio.to_thread(
                 executor.repetir,
                 roteiro,
-                {str(k): v for k, v in valores.items()},
+                para_rodar,
                 navegador_ze.CONTROLE,
                 max(1, int(args.get("a_partir_de") or 1)),
             )
@@ -231,9 +280,7 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
             return _erro(erro)
         navegador_ze.CONTROLE.baixados.extend(resultado.arquivos)  # vai ao chat, "Do site"
         if resultado.motivo == "nao_achou":  # o caminho que o modelo fizer dali vira a correção
-            navegador_ze.CONTROLE.roteiro_parou(
-                nome, resultado.n, {str(k): v for k, v in valores.items()}
-            )
+            navegador_ze.CONTROLE.roteiro_parou(nome, resultado.n, originais)
         return _texto(executor.para_o_modelo(resultado, roteiro))
 
     @tool(
@@ -345,7 +392,7 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
         navegador_comprovante,
         navegador_gravar,
         navegador_gravacao_concluir,
-        navegador_guardar_roteiro,
+        navegador_resultado,
         roteiro_usar,
         roteiro_lote,
         roteiro_lote_rodar,

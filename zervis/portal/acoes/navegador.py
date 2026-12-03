@@ -1,5 +1,6 @@
 """O navegador do Zé ao lado da conversa (ADR 0143): o estado, os botões e a tela ao vivo; e os
-roteiros (ADR 0145): gravar, o roteiro proposto no chat e a lista em Skills."""
+roteiros (ADR 0145): gravar, o roteiro proposto no chat, o "Funcionou?" (ADR 0147) e a lista em
+Skills."""
 
 from collections.abc import Iterator
 from typing import Any
@@ -97,13 +98,20 @@ class AcoesNavegador(Pagina):
         aviso = "Correção salva." if (cartao or {}).get("tipo") == "correcao" else "Roteiro salvo."
         return {"nome": nome, "roteiro": cartao, "aviso": aviso}
 
-    def guardar_tarefa(self, dados: dict[str, Any]) -> dict[str, Any]:
-        """ "Guardar como roteiro" no cartão do navegador: a tarefa que o Zé fez vira proposta."""
+    def retorno_navegador(self, dados: dict[str, Any]) -> dict[str, Any]:
+        """O "Funcionou?" no chat (ADR 0147): Sim, Em parte ou Não; os dois últimos voltam com o
+        campo, e a segunda chamada traz a `observacao` ou `pular`."""
+        observacao = dados.get("observacao")
         try:
-            navegador_ze.guardar_tarefa(str(dados.get("tarefa", "")))
+            cartao = navegador_ze.responder(
+                str(dados.get("tarefa", "")),
+                str(dados.get("resultado", "")),
+                str(observacao) if observacao is not None else None,
+                bool(dados.get("pular")),
+            )
         except roteiros.RoteiroErro as erro:
             raise PedidoInvalido(str(erro)) from None
-        return {"aviso": "Montando o roteiro."}
+        return {"retorno": cartao}
 
     def _rodada(self) -> Any:
         if navegador_ze.RODADA is None:

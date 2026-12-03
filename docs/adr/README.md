@@ -154,3 +154,4 @@ Os ADRs ficam como foram escritos, com a data. Os mais antigos chamam o Zé de J
 | [0144](0144-orquestracao-por-tarefas.md) | A orquestração por tarefas: o Zé coordena, não só dispara | Aceito |
 | [0145](0145-roteiros-do-navegador.md) | Roteiros do navegador: aprender fazendo e repetir com outros valores | Aceito |
 | [0146](0146-ciclo-agentic.md) | O ciclo agentic: delegar, conferir, corrigir e aprender | Aceito |
+| [0147](0147-aprender-com-o-resultado.md) | Aprender com o resultado: o que deu certo no navegador vira roteiro sozinho | Aceito |

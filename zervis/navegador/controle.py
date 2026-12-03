@@ -6,7 +6,9 @@ antes de rodar, até quem usa devolver ou continuar (no máximo `ESPERA_S`). Par
 próximo pedido: as ferramentas do navegador são recusadas e o turno é interrompido pelo painel.
 
 Cada ferramenta que passa vira um passo ("Digitando "Centro" em Destino"), que o painel mostra
-acima da tela e o `navegador_estado` conta pela voz.
+acima da tela e o `navegador_estado` conta pela voz. A tarefa feita pelo Zé fica guardada pelo
+papel e pelo nome de cada elemento, para virar roteiro quando quem usa disser que funcionou
+(ADR 0145 e 0147); a ferramenta que voltou com erro sai dela (`depois`).
 """
 
 import asyncio
@@ -18,14 +20,15 @@ from typing import Any
 
 from zervis.cerebro import navegador
 from zervis.cerebro.navegador import PREFIXO
-from zervis.navegador import janela
-from zervis.navegador.gravacao import Gravacao
+from zervis.navegador import arquivos, janela
+from zervis.navegador.gravacao import Gravacao, nome_do_anexo
 
 ZE, PAUSADO, VOCE = "ze", "pausado", "voce"
 SENHA = re.compile(r"senha|password|passcode|c[oó]digo de (verifica|seguran)", re.IGNORECASE)
 TECLAS_DO_ROTEIRO = {"Enter", "Tab", "Escape"}
 ESPERA_S = 600.0
 PASSOS = 30
+LIMITE_ESPERA = 120  # o texto de um passo "Esperar"
 PARADO = (
     "Parado por quem usa: não use mais o navegador neste pedido. Diga em uma frase o que fez até "
     "aqui e espere."
@@ -47,12 +50,17 @@ def _host(url: Any) -> str:
     return texto.split("/", 1)[0].removeprefix("www.") or "a página"
 
 
-def _alvo(ref: Any) -> dict[str, Any] | None:
-    achado = navegador.alvo(ref)
+def _alvo(ref: Any, clique: bool = False) -> dict[str, Any] | None:
+    """O papel e o nome do elemento da leitura; no clique, também o do seletor que diz o texto ou
+    o papel e o nome (`text=Selecionar arquivos`, ADR 0147)."""
+    achado = navegador.alvo_do_clique(ref) if clique else navegador.alvo(ref)
     if achado is None:
         return None
     papel, nome = achado
-    return {"papel": papel, "nome": nome, "segredo": bool(SENHA.search(nome))}
+    alvo: dict[str, Any] = {"papel": papel, "nome": nome, "segredo": bool(SENHA.search(nome))}
+    if n := navegador.posicao(ref):
+        alvo["n"] = n  # o segundo "Converter" da página, não o primeiro
+    return alvo
 
 
 def _digitar(alvo: dict[str, Any], texto: Any) -> dict[str, Any]:
@@ -72,8 +80,21 @@ def como_passos(nome: str, entrada: dict[str, Any]) -> list[dict[str, Any]] | No
         case "browser_navigate_back":
             return [{"acao": "voltar"}]
         case "browser_click":
-            alvo = _alvo(entrada.get("target"))
+            alvo = _alvo(entrada.get("target"), clique=True)
             return [{"acao": "clicar", "alvo": alvo}] if alvo else None
+        case "browser_file_upload":
+            # O anexo do pedido, pelo nome guardado (vira o valor {arquivo} do roteiro), nunca o
+            # caminho da cópia; um arquivo por envio.
+            enviados = [arquivos.anexo_da_copia(c) for c in entrada.get("paths") or []]
+            if len(enviados) != 1 or enviados[0] is None:
+                return None
+            return [{"acao": "enviar", "texto": enviados[0]}]
+        case "browser_wait_for":
+            if texto := " ".join(str(entrada.get("text") or "").split())[:LIMITE_ESPERA]:
+                return [{"acao": "esperar", "texto": texto}]
+            if texto := " ".join(str(entrada.get("textGone") or "").split())[:LIMITE_ESPERA]:
+                return [{"acao": "esperar", "texto": texto, "sumir": True}]
+            return []  # esperar um tempo fixo não vira passo
         case "browser_type":
             alvo = _alvo(entrada.get("target"))
             if alvo is None:
@@ -97,7 +118,7 @@ def como_passos(nome: str, entrada: dict[str, Any]) -> list[dict[str, Any]] | No
         case "browser_press_key":
             tecla = str(entrada.get("key", ""))
             return [{"acao": "tecla", "tecla": tecla}] if tecla in TECLAS_DO_ROTEIRO else []
-    return []  # ler, procurar, olhar, esperar: não viram passo
+    return []  # ler, procurar, olhar: não viram passo
 
 
 def rotulo(nome: str, entrada: dict[str, Any]) -> str:
@@ -131,7 +152,11 @@ def rotulo(nome: str, entrada: dict[str, Any]) -> str:
         case "browser_tabs":
             return "Trocando de aba"
         case "browser_wait_for":
-            return "Esperando a página"
+            texto = entrada.get("text") or entrada.get("textGone")
+            return f'Esperando "{_curto(texto, 30)}"' if texto else "Esperando a página"
+        case "browser_file_upload":
+            nomes = ", ".join(nome_do_anexo(str(c)) for c in entrada.get("paths") or [])
+            return f"Enviando {_curto(nomes, 40)}" if nomes else "Enviando o arquivo"
         case "browser_handle_dialog":
             return "Respondendo ao aviso da página"
         case "browser_drag":
@@ -171,6 +196,12 @@ class Controle:
         # O pedido como quem usa escreveu, sem a memória, os avisos e o foco que o núcleo junta
         # antes do cérebro: a política lê só o que veio dela (`novo_pedido`).
         self.pedido_cru = ""
+        # A marca de emoção da resposta de agora ([tristeza]: não deu para fazer): o Zé confere
+        # antes de perguntar "Funcionou?" (ADR 0147).
+        self.emocao = ""
+        # A última ferramenta e a tarefa de antes dela: se ela voltar com erro, nada aconteceu na
+        # página e a tarefa volta a ser a de antes (`depois`).
+        self._desfazer: tuple[str, list[dict[str, Any]] | None] | None = None
 
     def _mudar(self, modo: str) -> None:
         with self._trava:
@@ -215,6 +246,7 @@ class Controle:
         with self._trava:
             self.parado, self._novo, self.roteiro_do_pedido = False, True, ""
             self.lote_do_pedido, self.baixados, self.correcao = "", [], None
+            self.emocao, self._desfazer = "", None
             cru, self.pedido_cru = self.pedido_cru, ""
         # O cérebro recebe o pedido com o contexto junto (a memória que mudou, um aviso dado):
         # as palavras e os verbos desse contexto não são de quem usa.
@@ -290,12 +322,26 @@ class Controle:
         self._registrar(rotulo(nome, entrada))
         passos = como_passos(nome, entrada)
         with self._trava:
+            self._desfazer = (nome, None if self.feitos is None else list(self.feitos))
             if passos is None:
                 self.feitos = None
             elif self.feitos is not None:
+                # O clique que abriu a escolha de arquivo e o envio são um passo só: ao repetir, o
+                # executor clica nele se a página não tiver campo de arquivo.
+                abriu = bool(self.feitos) and self.feitos[-1].get("acao") == "clicar"
+                if passos and passos[0]["acao"] == "enviar" and abriu:
+                    passos[0] = {**passos[0], "alvo": self.feitos.pop()["alvo"]}
                 self.feitos.extend(passos)
         janela.guardar_em_breve()  # a janela que a ferramenta abrir vai para a área do Zé
         return None
+
+    def depois(self, nome: str, erro: bool) -> None:
+        """Depois de cada ferramenta do navegador: a que voltou com erro não fez nada na página
+        (o clique em dois elementos iguais), e a tarefa volta a ser a de antes dela."""
+        with self._trava:
+            desfazer, self._desfazer = self._desfazer, None
+            if erro and desfazer is not None and desfazer[0] == nome:
+                self.feitos = desfazer[1]
 
     def roteiro_parou(self, nome: str, n: int, valores: dict[str, Any]) -> None:
         """Um passo do roteiro não bateu: o modelo continua com as ferramentas do navegador, e o
@@ -323,10 +369,11 @@ class Controle:
 
     def tarefa_guardavel(self) -> list[dict[str, Any]] | None:
         """Os passos da tarefa de agora, se ela pode virar roteiro: feita pelo Zé (não por um
-        roteiro), com algum passo além de abrir, sem parar no meio."""
+        roteiro), com algum passo além de abrir, sem parar no meio e sem o Zé dizer que não deu
+        (a resposta marcada [tristeza])."""
         with self._trava:
             feitos = list(self.feitos or [])
-            if self.roteiro_do_pedido or self.parado or self._novo:
+            if self.roteiro_do_pedido or self.parado or self._novo or self.emocao == "tristeza":
                 return None
         return feitos if any(p.get("acao") != "abrir" for p in feitos) else None
 
