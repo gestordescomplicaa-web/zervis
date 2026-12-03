@@ -366,7 +366,16 @@ class ServicoOficina:
             texto = f"O pedido {sessao.nome} terminou, mas não consegui abrir o PR."
         if texto:
             titulo = f"o pedido {sessao.nome}"
-            self.n._aviso_da_oficina(f"{sessao.nome}: {texto}", "notificacao", sessao.id, titulo)
+            # Publicado, o pedido já saiu: o aviso não aponta para uma sessão que não existe.
+            id_ = sessao.id if self._existe(sessao.id) else ""
+            self.n._aviso_da_oficina(f"{sessao.nome}: {texto}", "notificacao", id_, titulo)
+
+    def _existe(self, id_: str) -> bool:
+        try:
+            self.n.sessoes.ler(id_)
+        except SessaoErro:
+            return False
+        return True
 
     def _sessao_pede(self, sessao: Sessao, mensagem: str) -> None:
         """O agente parou esperando a aprovação da pessoa. Com o pedido na fila de permissões, a

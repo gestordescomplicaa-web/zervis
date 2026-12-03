@@ -4,10 +4,21 @@ Funções da classe `Sessoes`, tiradas de `sessoes.py`; a classe repassa a chama
 
 import shutil
 import threading
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 from zervis.oficina import sessoes as ses
+from zervis.oficina.agentes import CORPO_PR
+
+# O que o projeto refaz sozinho não é trabalho a preservar: as dependências e os resultados de
+# build e de teste (03/12/2026: o `node_modules` e o `.next` de cada artigo do blog travavam a
+# exclusão). Qualquer outro arquivo ignorado, como um `.env` ou uma anotação, continua travando.
+REFEITOS = frozenset({
+    "node_modules", ".next", ".nuxt", ".svelte-kit", ".astro", ".turbo", ".vercel", ".vite",
+    ".cache", ".parcel-cache", "dist", "build", "out", "coverage", ".venv", "venv",
+    "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", "target", ".gradle",
+    "next-env.d.ts", ".eslintcache", ".DS_Store",
+})  # fmt: skip
 
 if TYPE_CHECKING:
     from zervis.oficina.sessoes import Sessoes
@@ -68,6 +79,25 @@ def _encerrar_agente(n: "Sessoes", id_: str, espera_s: float = 5.0) -> None:
         raise ses.SessaoErro("O agente ainda está encerrando. Tente excluir novamente.")
 
 
+def _pendencias(onde: Path) -> list[str]:
+    """O que a cópia tem fora dos commits e se perderia com ela: alterações, arquivos novos e
+    ignorados, menos o que o projeto refaz sozinho (`REFEITOS`)."""
+    # `matching`: o ignorado aparece pelo caminho que casa com o padrão (`app/__pycache__/`),
+    # não pela pasta que só tem ignorados (`app/`), e sem listar o que há dentro dele.
+    estado = ses._git(
+        onde, "status", "--porcelain", "-z", "--untracked-files=normal", "--ignored=matching"
+    )
+    if estado.returncode != 0:
+        raise ses.SessaoErro("Não foi possível verificar a cópia isolada.")
+    pendentes = []
+    for linha in filter(None, estado.stdout.split("\0")):
+        codigo, caminho = linha[:2], linha[3:]
+        if codigo == "!!" and REFEITOS & set(PurePosixPath(caminho.rstrip("/")).parts):
+            continue
+        pendentes.append(caminho)
+    return pendentes
+
+
 def _excluir(n: "Sessoes", id_: str) -> str:
     n.fallback.cancelar(id_)
     s = n.ler(id_)
@@ -79,15 +109,13 @@ def _excluir(n: "Sessoes", id_: str) -> str:
     # Espera o cancelamento e os callbacks antes de conferir o Git e remover os arquivos.
     n._encerrar_agente(id_)
     if s.worktree and Path(s.worktree).exists():
-        # Os atalhos `zervis-*` das skills são do próprio Zé, não trabalho: saem antes da
-        # conferência (26/10/2026: só eles, ignorados pelo Git, travavam a exclusão).
+        # Os atalhos `zervis-*` das skills e o corpo do PR são do próprio Zé, não trabalho:
+        # saem antes da conferência (26/10/2026: só eles, ignorados pelo Git, travavam a exclusão).
         ses.ligar_skills_no_projeto(Path(s.worktree), None)
-        estado = ses._git(
-            Path(s.worktree), "status", "--porcelain", "--untracked-files=all", "--ignored"
-        )
-        if estado.returncode != 0:
-            raise ses.SessaoErro("Não foi possível verificar a cópia isolada.")
-        if estado.stdout.strip():
+        corpo = Path(s.worktree) / CORPO_PR
+        if corpo.is_file() and not ses._git(Path(s.worktree), "ls-files", "--", CORPO_PR).stdout:
+            corpo.unlink()
+        if _pendencias(Path(s.worktree)):
             raise ses.SessaoErro(
                 "A cópia isolada tem alterações. Preserve o trabalho antes de excluir."
             )

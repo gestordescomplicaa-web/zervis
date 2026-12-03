@@ -274,6 +274,35 @@ def test_excluir_copia_com_os_atalhos_das_skills_do_ze(tmp_path: Path, raiz: Pat
     assert (tmp_path / "skills/deploy/SKILL.md").is_file()  # a skill do Zé continua
 
 
+def test_excluir_copia_com_dependencias_build_e_corpo_do_pr(tmp_path: Path, raiz: Path) -> None:
+    """O que o projeto refaz sozinho e o corpo do PR do Zé não são trabalho (03/12/2026: o
+    `node_modules` e o `.next` de cada artigo do blog travavam a exclusão). Um `.env` trava."""
+    projeto = raiz / "projetos/loja"
+    (projeto / ".gitignore").write_text("node_modules/\n.next/\n__pycache__/\n.env\n")
+    for args in (
+        ["init", "-q"],
+        ["config", "user.email", "t@t"],
+        ["config", "user.name", "t"],
+        ["add", "."],
+        ["commit", "-qm", "base"],
+    ):
+        assert _git(projeto, *args).returncode == 0
+    sessoes, _ = nova(tmp_path, raiz, lambda *args: None)
+    s = sessoes.criar("iso", str(projeto), isolada=True)
+    copia = Path(s.worktree)
+    for nome in ("node_modules/acorn/index.js", ".next/cache/a.pack", "app/__pycache__/x.pyc"):
+        (copia / nome).parent.mkdir(parents=True, exist_ok=True)
+        (copia / nome).write_text("refeito\n")
+    (copia / ".ze-pr.md").write_text("## O corpo do PR\n")  # fora do .gitignore do projeto
+    (copia / ".env").write_text("SEGREDO=1\n")
+    with pytest.raises(SessaoErro, match="alterações"):
+        sessoes.excluir(s.id)
+    assert (copia / ".env").read_text() == "SEGREDO=1\n"
+    (copia / ".env").unlink()
+    assert "branch" in sessoes.excluir(s.id)
+    assert not copia.exists()
+
+
 def test_excluir_copia_limpa_preserva_branch(tmp_path: Path, raiz: Path) -> None:
     projeto = raiz / "projetos/loja"
     for args in (
