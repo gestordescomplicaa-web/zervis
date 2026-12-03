@@ -99,6 +99,9 @@ ICONES_DO_PAINEL = [
     "chevron-down",
     "circle-dot",
     "route",
+    "layout-grid",  # Apps (ADR 0148)
+    "arrow-up-right",
+    "circle",
 ]
 
 # O macaco no logo (960 x 960): a caixa da tinta, sem o brilho, medida no próprio desenho.

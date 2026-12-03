@@ -162,6 +162,16 @@ PAGINAS: dict[str, Pagina] = {
         ("skills_ver", "sugestoes_listar", "roteiro_usar"),
         ("skill", "skills", "roteiro", "roteiros"),
     ),
+    "apps": Pagina(
+        "Apps",
+        "as contas de outros serviços que o Zé usa nas tarefas (Gmail, Notion, Google Calendar, "
+        "WhatsApp e mais de 2 mil), conectadas pelo Composio com a chave de projeto de quem usa: "
+        "o que está conectado, várias contas por app com nome (pessoal, trabalho), as expiradas "
+        "para reconectar e as permissões de cada app (Ler e Agir: livre, pede aprovação ou "
+        "bloqueada, também por ferramenta); conectar é pelo login do serviço, na página (ADR 0148)",
+        ("apps_listar", "app_ferramentas", "app_executar"),
+        ("app", "apps", "composio", "gmail", "notion"),
+    ),
     "conectores": Pagina(
         "Conectores",
         "as integrações com outros sistemas (n8n, navegador e outros)",

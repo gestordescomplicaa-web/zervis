@@ -2,6 +2,12 @@
 
 ## Não lançado
 
+- **Apps:** uma página nova para conectar Gmail, Notion, Google Calendar, WhatsApp e mais de 2 mil
+  serviços pelo Composio, com a sua própria chave de projeto (o plano grátis basta para uso
+  pessoal). Escolha o app no catálogo, dê um nome à conta (pessoal, trabalho) e faça o login no
+  site do serviço; o Zé passa a usar o app nas tarefas, pela voz e pelo chat. Por padrão, ler é
+  livre e agir (enviar, criar, apagar) pede o seu sim; dá para mudar por app e por ferramenta, ou
+  bloquear. Contas vencidas aparecem para reconectar (ADR 0148).
 - **O Zé aprende com o resultado:** no fim de uma tarefa no navegador, embaixo da resposta,
   "Funcionou?". Sim guarda o caminho como roteiro, sem nada para revisar: da próxima vez, o
   mesmo tipo de pedido roda sem a IA a cada clique e gasta bem menos. Em parte pergunta o que
