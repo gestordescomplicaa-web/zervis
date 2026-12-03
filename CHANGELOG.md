@@ -1,6 +1,6 @@
 # Mudanças
 
-## Não lançado
+## 0.6.0 (03/12/2026)
 
 - **Sessões do blog não se acumulam mais:** cada pedido de artigo ou de mudança no site deixava
   uma sessão para sempre, e a automação diária ia empilhando. Agora, publicado (ou com o PR
