@@ -75,6 +75,9 @@ def _resumo(escopo: str) -> dict[str, Any]:
             por_app.setdefault(conta["app"], []).append(
                 {"conta": conta["nome"], "estado": conta["estado"]}
             )
+    if not por_app:
+        return {"apps": [], "aviso": "Nenhum app conectado a este projeto. Conectar é na "
+                "página Apps do Zé, no projeto."}  # fmt: skip
     return {
         "apps": [
             {

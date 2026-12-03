@@ -24,9 +24,12 @@ e-mail de quem usa, e não veria as contas do cliente.
 2. **Na página Apps, um seletor:** Pessoal ou um projeto. O que se conecta, desconecta ou ajusta
    vale para o escolhido; o projeto vazio diz o que fazer. O painel só aceita projetos conhecidos
    (as pastas das sessões e das empresas).
-3. **Nas sessões, pela ponte dos conectores (ADR 0076).** O projeto com conta conectada ganha um
-   servidor `apps`, servido pelo próprio Zé na rota da ponte, com a chave da sessão: o agente não
-   leva segredo nenhum. As mesmas ferramentas da conversa, sem a escolha do escopo: a sessão só
+3. **Nas sessões, pela ponte dos conectores (ADR 0076).** Com o Composio configurado, toda sessão
+   de projeto ganha um servidor `apps`, servido pelo próprio Zé na rota da ponte, com a chave da
+   sessão: o agente não leva segredo nenhum. Ele vem mesmo antes da primeira conta, porque o
+   agente só lê os servidores ao abrir e as ferramentas leem as contas na hora (03/12/2026: o
+   primeiro app de um projeto só chegava a uma sessão aberta depois de reabri-la); sem conta, a
+   lista vem vazia, com onde conectar. As mesmas ferramentas da conversa, sem a escolha do escopo: a sessão só
    alcança o projeto dela (a pasta vem dos conectores do projeto, `Externos.projeto`).
 4. **A permissão do app decide antes da pessoa.** Listar e ver ferramentas vão livres ao agente;
    executar passa pelo gancho de permissão da sessão (ADR 0039), que agora consulta uma regra

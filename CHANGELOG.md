@@ -2,6 +2,10 @@
 
 ## Não lançado
 
+- **O primeiro app de um projeto chega à sessão aberta:** conectar o primeiro app de um projeto
+  com uma sessão do Claude já aberta não exigia mais fechar e reabrir a sessão para ela enxergar
+  o app. Com os Apps configurados, toda sessão de projeto já vem com as ferramentas de apps, e o
+  app novo aparece na hora (ADR 0149).
 - **Tarefas conferidas:** peça "corrige o checkout e depois revisa, me avisa no fim" e o Zé
   monta o plano, passa cada passo a uma sessão de código e confere com os testes do projeto
   (`make check`, `npm run build`), rodados na pasta da sessão, isolados e sem os seus segredos.

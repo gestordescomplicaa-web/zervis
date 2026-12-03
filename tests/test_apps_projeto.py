@@ -131,9 +131,11 @@ def test_o_servidor_apps_da_sessao_so_alcanca_o_projeto(
     assert apps_da_sessao.chamar("apps_listar", {}, "").is_error  # sessão sem projeto
 
 
-def test_a_ponte_leva_os_apps_so_ao_projeto_que_tem(
+def test_a_ponte_leva_os_apps_a_toda_sessao_de_projeto(
     ze: Apps, falso: ComposioFalso, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Mesmo sem conta no projeto: o agente só lê os servidores ao abrir, e o primeiro app
+    conectado depois tem de chegar à sessão aberta sem reabri-la (03/12/2026)."""
     monkeypatch.setattr(apps, "PADRAO", ze)
     ze.conectar("hubspot", "vendas", "livre", "pergunta", PADARIA)
     _ativar(falso)
@@ -150,7 +152,17 @@ def test_a_ponte_leva_os_apps_so_ao_projeto_que_tem(
     }
     assert set(apps_da_sessao.LIVRES) <= set(agente.livres)
     assert apps_da_sessao.EXECUTAR not in agente.livres  # executar passa pelo gancho
-    assert "apps" not in p.para_agente(loja, "chave-da-sessao").servidores
+    # A Loja ainda não tem conta: o servidor vem assim mesmo, e a lista diz onde conectar.
+    assert "apps" in p.para_agente(loja, "chave-da-sessao").servidores
+    vazia = json.loads(_texto(apps_da_sessao.chamar("apps_listar", {}, LOJA)))
+    assert vazia["apps"] == [] and "página Apps" in vazia["aviso"]
+    ze.conectar("gmail", "contato", "livre", "pergunta", LOJA)  # a sessão continua aberta
+    _ativar(falso)
+    lista = json.loads(_texto(apps_da_sessao.chamar("apps_listar", {}, LOJA)))
+    assert [a["app"] for a in lista["apps"]] == ["gmail"]
+    # Sem o Composio configurado, nada muda nas sessões.
+    monkeypatch.setattr(ze, "configurado", lambda: False)
+    assert "apps" not in p.para_agente(padaria, "chave-da-sessao").servidores
 
 
 @pytest.fixture
