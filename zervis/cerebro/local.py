@@ -22,9 +22,6 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
-from claude_agent_sdk import PermissionResultDeny, ToolPermissionContext
-
-from zervis import atividade
 from zervis.cerebro.base import Aprovar, EventoCerebro, Fim, Texto
 from zervis.cerebro.claude import ClaudeBrain, carimbo
 from zervis.cerebro.codex_mcp import FerramentasCodex
@@ -283,38 +280,15 @@ class LocalBrain(ClaudeBrain):
         resposta: dict[str, Any] = {"role": "tool", "tool_name": curto}
         if not nome or self.ponte_mcp is None or not isinstance(argumentos, dict):
             return {**resposta, "content": f"Ferramenta {curto!r} não existe. Use as da lista."}
-        # Marca antes de aprovar/executar: uma falha posterior não repete a ação na reserva.
-        self.ferramentas_usadas.append(nome)
-        if self.precisa_perguntar(nome):
-            decisao = await self._pode_usar(nome, argumentos, ToolPermissionContext())
-            if isinstance(decisao, PermissionResultDeny):
-                return {**resposta, "content": decisao.message}
-        try:
-            resultado = await self.ponte_mcp.chamar(nome, argumentos)
-        except Exception as erro:
-            return {**resposta, "content": f"Falhou: {type(erro).__name__}"}
-        bruto = resultado.model_dump(mode="json", by_alias=True)
-        self.viu(nome)
-        try:
-            atividade.registrar_externa(nome, argumentos, bruto)
-        except Exception:
-            log.exception("registro de %s na atividade falhou", nome)
-        if self.depois is not None and (novo := self.depois(nome, bruto)) is not None:
-            bruto = (
-                novo
-                if isinstance(novo, dict)
-                else {"content": [{"type": "text", "text": str(novo)}]}
-            )
+        ok, blocos = await self.executar(nome, argumentos)
         textos, imagens = [], []
-        for bloco in bruto.get("content", []):
+        for bloco in blocos:
             if bloco.get("type") == "text":
                 textos.append(str(bloco.get("text", "")))
             elif bloco.get("type") == "image" and bloco.get("data"):
                 imagens.append(str(bloco["data"]))  # o Gemma 4 vê imagens
-        conteudo = encurtar("\n".join(textos)) or (
-            "Feito." if not bruto.get("isError") else "Falhou."
-        )
-        if bruto.get("isError"):
+        conteudo = encurtar("\n".join(textos)) or ("Feito." if ok else "Falhou.")
+        if not ok:
             conteudo = f"[erro] {conteudo}"
         return {**resposta, "content": conteudo, **({"images": imagens} if imagens else {})}
 

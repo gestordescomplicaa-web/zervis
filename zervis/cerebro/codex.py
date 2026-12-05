@@ -7,9 +7,6 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
-from claude_agent_sdk import PermissionResultDeny, ToolPermissionContext
-
-from zervis import atividade
 from zervis.cerebro import contas
 from zervis.cerebro.base import Aprovar, EventoCerebro, Fim, Texto
 from zervis.cerebro.claude import ClaudeBrain, carimbo
@@ -118,38 +115,6 @@ class CodexBrain(ClaudeBrain):
                     }
                 )
         return {"success": ok, "contentItems": itens}
-
-    async def executar(
-        self, nome: str, argumentos: dict[str, Any]
-    ) -> tuple[bool, list[dict[str, Any]]]:
-        """Uma ferramenta do Zé que o modelo pediu (`mcp__servidor__ferramenta`): segura, pergunta
-        quando precisa, chama e registra na Atividade. Devolve se deu certo e os blocos do MCP."""
-        if self.ponte_mcp is None:
-            return False, [{"type": "text", "text": "Ferramenta indisponível."}]
-        # Marca antes de aprovar/executar: uma falha posterior não pode repetir uma ação na reserva.
-        self.ferramentas_usadas.append(nome)
-        if motivo := await self.segurar(nome, argumentos):
-            return False, [{"type": "text", "text": motivo}]
-        if self.precisa_perguntar(nome):
-            decisao = await self._pode_usar(nome, argumentos, ToolPermissionContext())
-            if isinstance(decisao, PermissionResultDeny):
-                return False, [{"type": "text", "text": decisao.message}]
-        resultado = await self.ponte_mcp.chamar(nome, argumentos)
-        bruto = resultado.model_dump(mode="json", by_alias=True)
-        self.viu(nome)
-        try:
-            atividade.registrar_externa(nome, argumentos, bruto)
-        except Exception:
-            log.exception("registro de %s na atividade falhou", nome)
-        if self.depois is not None:
-            novo = self.depois(nome, bruto)
-            if novo is not None:
-                bruto = (
-                    novo
-                    if isinstance(novo, dict)
-                    else {"content": [{"type": "text", "text": str(novo)}]}
-                )
-        return not bool(bruto.get("isError", False)), list(bruto.get("content", []))
 
     async def ask(self, texto: str) -> AsyncIterator[EventoCerebro]:
         self.uso, self.ferramentas_usadas = None, []
