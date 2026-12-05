@@ -5,7 +5,6 @@ import os
 import sqlite3
 import threading
 import time
-import weakref
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -13,22 +12,16 @@ from pathlib import Path
 Migracao = Callable[[sqlite3.Connection], None]
 
 
-def _fechar_todas(conexoes: set[sqlite3.Connection], trava: threading.Lock) -> None:
-    with trava:
-        abertas = list(conexoes)
-        conexoes.clear()
-    for db in abertas:
-        with contextlib.suppress(sqlite3.Error):
-            db.close()
-
-
 class Banco:
     def __init__(self, arquivo: Path, migracoes: tuple[Migracao, ...] = ()) -> None:
         self.arquivo = arquivo
+        # Uma conexão por thread, reaproveitada enquanto a thread vive. O painel atende cada pedido
+        # numa thread nova (ThreadingHTTPServer): a conexão de uma thread que terminou fecha no
+        # próximo uso do banco (`_varrer`). Sem isso, elas ficavam abertas para sempre: visto em
+        # 05/12/2026, ~9 mil arquivos abertos por hora, a caminho do limite do sistema.
         self._local = threading.local()
         self._trava = threading.Lock()
-        self._conexoes: set[sqlite3.Connection] = set()
-        self._finalizador = weakref.finalize(self, _fechar_todas, self._conexoes, self._trava)
+        self._abertas: dict[sqlite3.Connection, threading.Thread] = {}
         arquivo.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         # O arquivo nasce privado; WAL e SHM herdam a permissão do banco.
         descritor = os.open(arquivo, os.O_CREAT | os.O_WRONLY, 0o600)
@@ -75,7 +68,8 @@ class Banco:
             return db
         if db is not None:
             self._descartar_local(db)
-        db = sqlite3.connect(self.arquivo, timeout=30)
+        # Fechada aqui ou na varredura, de outra thread, quando a dona já terminou: nunca em uso.
+        db = sqlite3.connect(self.arquivo, timeout=30, check_same_thread=False)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=30000")
@@ -83,25 +77,36 @@ class Banco:
         db.execute("PRAGMA synchronous=NORMAL")
         db.execute("PRAGMA temp_store=MEMORY")
         with self._trava:
-            self._conexoes.add(db)
+            self._abertas[db] = threading.current_thread()
         self._local.conexao = db
         self._local.inode = inode_atual
         return db
 
     def _descartar_local(self, db: sqlite3.Connection) -> None:
-        with self._trava:
-            self._conexoes.discard(db)
         self._local.conexao = None
         self._local.inode = None
+        with self._trava:
+            self._abertas.pop(db, None)
         with contextlib.suppress(sqlite3.Error):
             db.close()
 
+    def _varrer(self) -> None:
+        """Fecha as conexões das threads que já terminaram."""
+        with self._trava:
+            mortas = [db for db, dona in self._abertas.items() if not dona.is_alive()]
+            for db in mortas:
+                del self._abertas[db]
+        for db in mortas:
+            with contextlib.suppress(sqlite3.Error):
+                db.close()
+
     def fechar(self) -> None:
-        """Fecha as conexões abertas por este banco (útil em encerramento limpo e testes)."""
-        self._local.conexao = None
-        self._local.inode = None
+        """Fecha a conexão desta thread e as das threads que já terminaram."""
+        db: sqlite3.Connection | None = getattr(self._local, "conexao", None)
         self._local.profundidade = 0
-        _fechar_todas(self._conexoes, self._trava)
+        if db is not None:
+            self._descartar_local(db)
+        self._varrer()
 
     @contextmanager
     def conexao(self) -> Iterator[sqlite3.Connection]:
@@ -114,6 +119,7 @@ class Banco:
             finally:
                 self._local.profundidade = profundidade
             return
+        self._varrer()
         db = self._abrir_local()
         self._local.profundidade = 1
         try:
