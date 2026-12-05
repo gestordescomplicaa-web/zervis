@@ -480,12 +480,21 @@
    "conta/adicionar(agente,chave,provedor)"
   ],
   "Automático": [],
+  "Automático (2)": [
+   "sessoes/agente(agente)"
+  ],
   "Codex": [],
   "Exemplo": [
    "cerebro/escolher(agente)"
   ],
   "Exemplo (2)": [
    "cerebro/escolher(agente)"
+  ],
+  "Exemplo (3)": [
+   "sessoes/agente(agente)"
+  ],
+  "Exemplo (4)": [
+   "sessoes/agente(agente)"
   ],
   "Remover": [],
   "Remover conta": [],

@@ -114,6 +114,7 @@
     "conta/adicionar",
     "conta/remover",
     "conta/usar",
+    "sessoes/agente",
     "conta/entrar",
     "conta/login/ler",
     "conta/login/codigo",
