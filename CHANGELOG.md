@@ -2,6 +2,10 @@
 
 ## Não lançado
 
+- **O mesmo Zé em todo cérebro:** as regras de cada ferramenta (o vigia do navegador, a aprovação
+  pela voz, a Atividade) agora passam por um caminho só no Claude, no Codex, no Antigravity e no
+  modelo local, e um teste confere que todos se comportam igual. O cérebro local ganhou o vigia
+  antes da ferramenta, e todos avisam o vigia quando uma ferramenta cai no meio (ADR 0154).
 - **O Antigravity nas sessões, nas respostas rápidas e no fundo:**
   - Em Modelos → Sessões de código, escolha o agente das sessões novas: Automático, Claude, Codex
     ou Antigravity. Vale também para as que você abre pela voz.

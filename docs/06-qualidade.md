@@ -60,6 +60,17 @@ Data: 06/10/2026. Regras para evitar falhas. Valem para qualquer pessoa ou agent
   os modelos de som, a prova some sem aviso. Lição de 16/10/2026: numa máquina sem Chromium, os
   testes do painel foram pulados e o `make check` passou assim mesmo.
 
+## Os cérebros (ADR 0154)
+
+- O Zé é um só; o cérebro é só o modelo. Persona, ferramentas, ambiente, aprovação, Atividade e
+  vigia vêm da mesma política em todo cérebro (Claude, Codex, Antigravity, local, OmniRoute).
+- Capacidade nova do cérebro entra na política comum (`ClaudeBrain.executar` e os ganchos do
+  Claude), nunca num adaptador. O adaptador só traduz o transporte.
+- `tests/test_paridade_dos_cerebros.py` passa o mesmo pedido por todos e exige o mesmo rastro.
+  Cérebro novo entra na lista dele; regra nova entra no rastro.
+- A persona cita a ferramenta pelo nome dela e do servidor, nunca pelo prefixo de um cérebro
+  (`mcp__`, `ze__`). Lição de 05/12/2026: "abre o navegador" só funcionava no cérebro do Claude.
+
 ## Publicar uma versão
 
 Num branch `versao/X.Y.Z`, um PR só:

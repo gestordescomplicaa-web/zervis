@@ -41,6 +41,7 @@ from claude_agent_sdk.types import CanUseToolShadowedWarning, HookInput, SyncHoo
 from zervis import atividade, fuso
 from zervis.cerebro import carga
 from zervis.cerebro.base import Aprovar, EventoCerebro, Fim, Texto
+from zervis.cerebro.codex_mcp import FerramentasCodex
 from zervis.sistema.politica import frase_confere
 
 log = logging.getLogger(__name__)
@@ -291,6 +292,9 @@ class ClaudeBrain:
         self.uso: dict[str, Any] | None = None
         self._erro_resposta: str | None = None
         self.modelo_usado: str | None = None  # o que respondeu de fato (o OmniRoute escolhe)
+        # As ferramentas do Zé nos cérebros que não são o Claude Code (Codex, Antigravity, local):
+        # a ponte as abre, e `executar` passa cada chamada pela mesma política dos ganchos daqui.
+        self.ponte_mcp: FerramentasCodex | None = None
 
     async def start(self, persona: str, aprovar: Aprovar | None = None) -> None:
         self.persona, self.aprovar = persona, aprovar
@@ -424,6 +428,52 @@ class ClaudeBrain:
         if entrada["hook_event_name"] == "PostToolUseFailure" and self.vigia is not None:
             self.vigia.depois(entrada["tool_name"], True)
         return {}
+
+    async def executar(
+        self, nome: str, argumentos: dict[str, Any]
+    ) -> tuple[bool, list[dict[str, Any]]]:
+        """Uma ferramenta do Zé que o modelo pediu (`mcp__servidor__ferramenta`), nos cérebros
+        que não são o Claude Code: o mesmo caminho dos ganchos dele (`_antes_da_ferramenta`,
+        `_pode_usar`, `_depois_da_ferramenta`, `_ferramenta_falhou`), na mesma ordem. Devolve
+        se deu certo e os blocos do MCP. `tests/test_paridade_dos_cerebros.py` vigia os dois."""
+        if self.ponte_mcp is None:
+            return False, [{"type": "text", "text": "Ferramenta indisponível."}]
+        # Marca antes de aprovar/executar: uma falha posterior não pode repetir uma ação na reserva.
+        self.ferramentas_usadas.append(nome)
+        if motivo := await self.segurar(nome, argumentos):
+            return False, [{"type": "text", "text": motivo}]
+        if self.precisa_perguntar(nome):
+            decisao = await self._pode_usar(nome, argumentos, ToolPermissionContext())
+            if isinstance(decisao, PermissionResultDeny):
+                return False, [{"type": "text", "text": decisao.message}]
+        try:
+            resultado = await self.ponte_mcp.chamar(nome, argumentos)
+        except Exception as erro:
+            # A chamada caiu (tempo, servidor fechado): para o vigia, a ferramenta não fez nada,
+            # como no PostToolUseFailure do Claude Code (ADR 0147).
+            log.warning("ferramenta %s caiu: %s", nome, type(erro).__name__)
+            if self.vigia is not None:
+                self.vigia.depois(nome, True)
+            return False, [{"type": "text", "text": f"Falhou: {type(erro).__name__}"}]
+        bruto = resultado.model_dump(mode="json", by_alias=True)
+        self.viu(nome)
+        try:
+            atividade.registrar_externa(nome, argumentos, bruto)
+        except Exception:
+            log.exception("registro de %s na atividade falhou", nome)
+        if self.depois is not None:
+            try:
+                novo = self.depois(nome, bruto)
+            except Exception:
+                log.exception("ajuste da resposta de %s falhou; vai a original", nome)
+                novo = None
+            if novo is not None:
+                bruto = (
+                    novo
+                    if isinstance(novo, dict)
+                    else {"content": [{"type": "text", "text": str(novo)}]}
+                )
+        return not bool(bruto.get("isError", False)), list(bruto.get("content", []))
 
     async def _pode_usar(
         self, nome: str, entrada: dict[str, Any], _ctx: ToolPermissionContext
