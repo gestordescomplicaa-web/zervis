@@ -2,6 +2,10 @@
 
 ## Não lançado
 
+- **O navegador do Zé abre no cérebro do Antigravity e no do Codex:** "abre o navegador" falhava
+  nesses cérebros ("não conseguiu se conectar à tela") e só funcionava no do Claude. As
+  ferramentas que rodam como programa à parte, como o navegador, agora recebem o ambiente do Zé
+  com a tela, como no cérebro do Claude.
 - **O Antigravity como cérebro:** em Modelos → Cérebro, escolha Antigravity ao lado do Claude e do
   Codex, ou diga "muda para o Antigravity". O Zé passa a entender os pedidos e a usar as
   ferramentas pela sua conta Google AI Pro, com o modelo que você escolher entre os da conta,
