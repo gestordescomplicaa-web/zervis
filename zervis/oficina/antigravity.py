@@ -1,0 +1,255 @@
+"""O Antigravity CLI (`agy`) como agente das sessões (ADR 0151): a assinatura Google AI Pro de quem
+usa, pelo programa oficial do Google, sem modificar e sem tocar no login dele.
+
+Os termos do Antigravity (seção 6) permitem rodar o CLI oficial chamado por outra ferramenta e
+proíbem usar o token de login dele dentro de software de terceiros: o Zé só abre o `agy` num
+terminal, como faz com o Claude Code e o Codex, e nunca lê o login (que fica no chaveiro do
+sistema). Por isso a sessão do Antigravity não é protegida: o isolamento esconde o chaveiro.
+
+O `agy` só lê ganchos do `~/.gemini/config/hooks.json` (ou do projeto). O Zé põe ali um grupo
+`zervis` que não faz nada fora das sessões dele: sem a variável `ZE_EVENTOS` no ambiente, cada
+evento responde o neutro na hora (o mesmo jeito do Orca). Dentro de uma sessão do Zé:
+
+- `PreInvocation` (o primeiro de um pedido), `PostToolUse` e `Stop` vão para os eventos da sessão:
+  o começo e o fim do turno, as ações e o id da conversa, para retomar;
+- `PreToolUse` pergunta ao Zé pela mesma rota das outras sessões (ADR 0039): o comando e a
+  ferramenta de MCP passam pela voz e pelo painel; o resto segue a regra do próprio `agy`.
+
+Provado em 05/12/2026 com o `agy` 1.5.25: os campos dos eventos, o `--settings` de uma sessão só e
+o `auto_approve` do `PreToolUse`.
+"""
+
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+MOTOR = "antigravity"
+NOME = "Antigravity"
+GRUPO = "zervis"  # o grupo do Zé no hooks.json do agy; os outros (o do Orca) ficam como estão
+HOOKS = Path.home() / ".gemini" / "config" / "hooks.json"
+PRAZO_GANCHO_S = 330  # o gancho espera a decisão (até `permissoes.PRAZO_S`) e um pouco mais
+EVENTOS = ("SessionStart", "PreInvocation", "PreToolUse", "PostToolUse", "Stop")
+# O que responde cada evento quando o gancho não tem nada a dizer (fora do Zé, ou sem resposta).
+NEUTRO = {"PreToolUse": '{"decision":"allow"}', "Stop": '{"decision":""}'}
+# O que passa pela voz e pelo painel: rodar comando e usar ferramenta de MCP. Arquivos dentro do
+# projeto o modo `accept-edits` já libera; ler e buscar não pedem nada.
+PERGUNTAR = ("run_command", "call_mcp_tool")
+SINAL_DE_MCP = "mcp_"
+SINAL = "toolCall"  # o pedido de permissão do agy (o do Claude e o do Codex trazem `tool_name`)
+
+# O gancho, só com a biblioteca padrão: roda com o Python do Zé, que a sessão põe no ambiente.
+GANCHO = (
+    "import json,os,sys,urllib.request as u\n"
+    "ev=sys.argv[1]\n"
+    "dados=sys.stdin.buffer.read()\n"
+    "saida={'PreToolUse':'{\"decision\":\"allow\"}','Stop':'{\"decision\":\"\"}'}.get(ev,'{}')\n"
+    "try:\n"
+    " if ev=='PreToolUse' and os.environ.get('ZE_PERMISSAO'):\n"
+    "  p=u.Request(os.environ['ZE_PERMISSAO_URL'],data=dados,headers={'Authorization':"
+    "'Bearer '+os.environ['ZE_PERMISSAO'],'Content-Type':'application/json'})\n"
+    "  t=float(os.environ.get('ZE_PERMISSAO_PRAZO','320'))\n"
+    "  r=u.build_opener(u.ProxyHandler({})).open(p,timeout=t).read().decode()\n"
+    "  if json.loads(r).get('decision'): saida=r\n"
+    " elif ev!='PreToolUse':\n"
+    "  e=json.loads(dados or b'{}')\n"
+    "  e.pop('result',None)\n"  # a saída da ferramenta: grande e pode ter dados de clientes
+    "  with open(os.environ['ZE_EVENTOS'],'a') as f: f.write(json.dumps(e)+'\\n')\n"
+    "except Exception:\n"
+    " pass\n"
+    "sys.stdout.write(saida)\n"
+)
+
+
+def _comando_do_gancho(evento: str) -> str:
+    """O comando do grupo `zervis`: dentro de uma sessão do Zé, o gancho; fora, o neutro na hora,
+    lendo a entrada para o agy não esperar."""
+    neutro = NEUTRO.get(evento, "{}").replace('"', '\\"')
+    script = (  # sem aspas simples: vai inteiro dentro das do `sh -c`, como o do Orca
+        'if [ -n "${ZE_EVENTOS:-}" ] && [ -n "${ZE_PYTHON:-}" ]; then '
+        f'exec "$ZE_PYTHON" -c "$ZE_GANCHO_AGY" {evento}; fi; '
+        f'cat >/dev/null 2>&1; printf "%s\\n" "{neutro}"'
+    )
+    return f"/bin/sh -c '{script}'"
+
+
+def grupo() -> dict[str, Any]:
+    """O grupo `zervis` do hooks.json: o PreToolUse e o PostToolUse com filtro; o resto, direto."""
+    entradas: dict[str, Any] = {}
+    for evento in EVENTOS:
+        tempo = PRAZO_GANCHO_S if evento == "PreToolUse" else 10
+        gancho = {"type": "command", "command": _comando_do_gancho(evento), "timeout": tempo}
+        if evento in ("PreToolUse", "PostToolUse"):
+            entradas[evento] = [{"matcher": "*", "hooks": [gancho]}]
+        else:
+            entradas[evento] = [gancho]
+    return entradas
+
+
+def instalar_ganchos(arquivo: Path = HOOKS) -> None:
+    """Põe (ou atualiza) o grupo do Zé no hooks.json do agy, sem mexer nos outros grupos. Um
+    arquivo ilegível não é sobrescrito: é de quem usa."""
+    atual: dict[str, Any] = {}
+    if arquivo.is_file():
+        texto = arquivo.read_text()
+        if texto.strip():
+            dados = json.loads(texto)  # ValueError sobe: não apaga o que a pessoa escreveu
+            if not isinstance(dados, dict):
+                raise ValueError("hooks.json do Antigravity não é um objeto")
+            atual = dados
+    novo = grupo()
+    if atual.get(GRUPO) == novo:
+        return
+    arquivo.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        "w", dir=arquivo.parent, prefix=".hooks-", suffix=".json", delete=False
+    ) as f:
+        json.dump({**atual, GRUPO: novo}, f, ensure_ascii=False, indent=1)
+        temporario = Path(f.name)
+    os.chmod(temporario, 0o600)
+    temporario.replace(arquivo)
+
+
+def ambiente(eventos: Path, chave: str, endereco: str) -> dict[str, str]:
+    """O que o terminal da sessão leva para o gancho: os eventos, o Python do Zé e, com a rota de
+    permissão, a chave da sessão (no ambiente, nunca na linha de comando)."""
+    variaveis = {"ZE_EVENTOS": str(eventos), "ZE_PYTHON": sys.executable, "ZE_GANCHO_AGY": GANCHO}
+    if chave and endereco:
+        variaveis |= {
+            "ZE_PERMISSAO": chave,
+            "ZE_PERMISSAO_URL": endereco,
+            "ZE_PERMISSAO_PRAZO": str(PRAZO_GANCHO_S - 10),
+        }
+    return variaveis
+
+
+def comando(s: Any, pedido: str) -> list[str]:
+    """O `agy` interativo da sessão: edições dentro do projeto liberadas (os comandos passam pelo
+    Zé), a pasta confiada só nesta sessão e a conversa retomada pelo id."""
+    ajustes = {"trustedWorkspaces": [str(Path(s.onde))]}
+    cmd = ["agy", "--mode", "accept-edits", "--settings", json.dumps(ajustes)]
+    if s.sdk_sessao:
+        cmd += ["--conversation", s.sdk_sessao]
+    if s.modelo:
+        cmd += ["--model", s.modelo]
+    if s.esforco:
+        cmd += ["--effort", s.esforco]
+    return [*cmd, *(["-i", pedido] if pedido else [])]
+
+
+# --- a permissão ----------------------------------------------------------------------------
+
+
+def objeto(valor: Any) -> dict[str, Any]:
+    """Um objeto do JSON do agy, ou vazio: o que vem de fora nunca é confiado no formato."""
+    return valor if isinstance(valor, dict) else {}
+
+
+def precisa_do_ze(nome: str) -> bool:
+    return nome in PERGUNTAR or nome.startswith(SINAL_DE_MCP)
+
+
+def traduzir(entrada: dict[str, Any]) -> tuple[str, dict[str, Any], str]:
+    """O pedido do agy no formato das outras sessões: a ferramenta, os argumentos e o turno."""
+    chamada = objeto(entrada.get("toolCall"))
+    nome = str(chamada.get("name", ""))
+    args = objeto(chamada.get("args"))
+    turno = str(entrada.get("conversationId", ""))
+    if nome == "run_command":
+        return "Bash", {"command": str(args.get("CommandLine", ""))}, turno
+    resumo = " ".join(str(args.get("toolSummary", "")).split())
+    return (resumo or nome), {k: v for k, v in args.items() if k != "toolSummary"}, turno
+
+
+def livre(comando: str, regras: list[str]) -> bool:
+    """O comando cabe numa regra livre do Zé (`Bash(make check)`, `Bash(npm test:*)`)."""
+    comando = " ".join(comando.split())
+    for regra in regras:
+        if not (regra.startswith("Bash(") and regra.endswith(")")):
+            continue
+        corpo = regra[5:-1]
+        if corpo.endswith(":*"):
+            base = corpo[:-2]
+            if comando == base or comando.startswith(base + " "):
+                return True
+        elif comando == corpo:
+            return True
+    return False
+
+
+def decisao(resposta: dict[str, Any]) -> dict[str, Any]:
+    """A resposta das outras sessões (`behavior` allow ou deny) no formato do agy. Sem decisão (o
+    prazo passou), o agy pergunta no próprio terminal."""
+    escolha = (resposta.get("hookSpecificOutput") or {}).get("decision") or {}
+    if escolha.get("behavior") == "allow":
+        return {"decision": "auto_approve"}
+    if escolha.get("behavior") == "deny":
+        return {"decision": "deny", "reason": str(escolha.get("message", ""))}
+    return {"decision": "ask"}
+
+
+# --- os eventos -----------------------------------------------------------------------------
+
+
+def ultima_resposta(transcricao: str) -> str:
+    """A última resposta do modelo na transcrição do agy (o passo de planejamento com texto)."""
+    caminho = Path(transcricao) if transcricao else None
+    if caminho is None or not caminho.is_file():
+        return ""
+    ultima = ""
+    with caminho.open(errors="replace") as f:
+        for linha in f:
+            try:
+                passo = json.loads(linha)
+            except ValueError:
+                continue
+            if (
+                passo.get("source") == "MODEL"
+                and passo.get("type") == "PLANNER_RESPONSE"
+                and passo.get("content")
+            ):
+                ultima = str(passo["content"])
+    return ultima
+
+
+def acao(e: dict[str, Any]) -> str:
+    """A ação que fica na conversa da sessão: o comando que rodou ou o resumo do que mexeu."""
+    chamada = objeto(e.get("toolCall"))
+    args = objeto(chamada.get("args"))
+    if chamada.get("name") == "run_command":
+        return f"$ {' '.join(str(args.get('CommandLine', '')).split())}"[:300]
+    nome = str(chamada.get("name", ""))
+    if any(p in nome for p in ("write", "edit", "replace", "create", "delete")):
+        return " ".join(str(args.get("toolSummary") or nome).split())[:300]
+    return ""
+
+
+def evento(n: Any, id_: str, e: dict[str, Any]) -> None:
+    """O que o agy conta pelos ganchos (os nomes em camelCase o distinguem dos do Claude)."""
+    nome = str(e.get("hookEventName", ""))
+    conversa = str(e.get("conversationId") or "")
+    if nome == "SessionStart":
+        if conversa and Path(str(e.get("transcriptPath") or "")).is_file():
+            n._mudar(id_, sdk_sessao=conversa)
+    elif nome == "PreInvocation" and int(e.get("invocationNum") or 0) == 0:
+        # Um pedido novo (pelo Zé ou digitado no terminal): o turno começa aqui.
+        n.retomada_pendente.discard(id_)
+        n.permissoes.retirar(id_, fora_do_turno=conversa)
+        pedido = n._pedido(id_, str(e.get("lastUserInput") or ""))
+        mudar: dict[str, Any] = {"estado": "trabalhando", "limite": False, "interrompida": ""}
+        if pedido:
+            mudar["ultimo_pedido"] = pedido
+        if conversa:
+            mudar["sdk_sessao"] = conversa
+        n._limite_visto.discard(id_)
+        n._mudar(id_, **mudar)
+    elif nome == "PostToolUse":
+        if texto := acao(e):
+            n.anotar(id_, "ferramenta", texto)
+    elif nome == "Stop":
+        n.permissoes.retirar(id_, do_turno=conversa)
+        if conversa:
+            n._mudar(id_, sdk_sessao=conversa)
+        n._fim_do_turno(id_, ultima_resposta(str(e.get("transcriptPath") or "")))

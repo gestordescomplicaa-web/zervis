@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 from zervis import caminhos
 from zervis.cerebro import contas, mcp_externo
 from zervis.memoria import aimemory
-from zervis.oficina import isolamento
+from zervis.oficina import antigravity, isolamento
 from zervis.oficina.permissoes import PRAZO_CODEX_S, PRAZO_S
 
 if TYPE_CHECKING:
@@ -134,7 +134,7 @@ def _comando_codex(s: "Sessao", texto: str, conectores: list[str] | None = None)
     return ["codex", "exec", *comum, texto]
 
 
-NOMES_MOTORES = {"claude": "Claude", "codex": "Codex"}
+NOMES_MOTORES = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity"}
 
 
 def _nome_da_conta(s: "Sessao") -> str:
@@ -594,6 +594,8 @@ def comando_terminal(
     configuração do Codex, com os segredos no ambiente (`conectores_codex`). Com `permissao` (a
     rota do painel), os pedidos de permissão do Claude vão também ao Zé (ADR 0039)."""
     externos = externos or mcp_externo.Externos()
+    if s.motor == antigravity.MOTOR:  # ADR 0151: ganchos no hooks.json do agy, sem conectores
+        return antigravity.comando(s, pedido)
     if s.motor == "codex":
         avisar = ["sh", "-c", 'printf "%s\\n" "$1" >> "$0"', str(eventos)]  # + o JSON do Codex
         cmd = [

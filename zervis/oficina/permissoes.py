@@ -414,6 +414,10 @@ class Permissoes:
         sessao = self.sessao_da_chave(chave)
         if sessao is None:
             raise ChaveInvalida("chave de sessão inválida")
+        from zervis.oficina import antigravity  # importa agentes, que importa este módulo
+
+        if antigravity.SINAL in entrada:
+            return self._pedir_antigravity(chave, entrada)
         ferramenta = str(entrada.get("tool_name", ""))
         bruto = entrada.get("tool_input")
         argumentos: dict[str, Any] = bruto if isinstance(bruto, dict) else {}
@@ -474,6 +478,22 @@ class Permissoes:
         elif p.decisao == "aprovado" and p.tipo == "plano":
             final = dict(argumentos)
         return resposta(p.decisao, p.por, final)
+
+    def _pedir_antigravity(self, chave: str, entrada: dict[str, Any]) -> dict[str, Any]:
+        """O `PreToolUse` do Antigravity (ADR 0151): comando e MCP passam pela voz e pelo painel,
+        como nas outras sessões; os comandos de teste vão liberados; o resto segue a regra do
+        próprio agy. A resposta volta no formato dele."""
+        from zervis.oficina import antigravity
+        from zervis.oficina.agentes import COMANDOS_LIVRES
+
+        chamada = antigravity.objeto(entrada.get("toolCall"))
+        if not antigravity.precisa_do_ze(str(chamada.get("name", ""))):
+            return {"decision": "allow"}
+        ferramenta, argumentos, turno = antigravity.traduzir(entrada)
+        if ferramenta == "Bash" and antigravity.livre(argumentos["command"], COMANDOS_LIVRES):
+            return {"decision": "auto_approve"}
+        pedido = {"tool_name": ferramenta, "tool_input": argumentos, "turn_id": turno}
+        return antigravity.decisao(self.pedir(chave, pedido))
 
     def decidir(self, sessao: str, pedido: str, aprovado: bool, por: str) -> Pedido:
         """Aprovar ou negar. Uma pergunta não se aprova (responde-se com `responder`): negar a

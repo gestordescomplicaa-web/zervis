@@ -158,3 +158,4 @@ Os ADRs ficam como foram escritos, com a data. Os mais antigos chamam o Zé de J
 | [0148](0148-apps-pelo-composio.md) | Apps pelo Composio, com a chave de quem usa | Aceito |
 | [0149](0149-apps-por-projeto.md) | Apps por projeto: as contas do cliente nas sessões de código dele | Aceito |
 | [0150](0150-tarefas-conferidas.md) | Tarefas conferidas: o Zé planeja, o motor executa e confere | Aceito |
+| [0151](0151-antigravity-nas-sessoes.md) | O Antigravity nas sessões: a assinatura Google AI Pro pelo programa oficial | Aceito |

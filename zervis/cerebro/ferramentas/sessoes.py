@@ -106,7 +106,7 @@ def _pasta(sessoes: Sessoes, args: dict[str, Any]) -> str:
 
 def motor_conectado() -> str:
     """O primeiro agente com conta conectada; o Claude também vale pela chave da Anthropic."""
-    for motor in MOTORES:
+    for motor in contas.NOMES:  # o Antigravity só por escolha: o login dele não passa pelo Zé
         if motor == "claude" and os.environ.get("ANTHROPIC_API_KEY"):
             return motor
         if contas.Contas().em_uso(motor).login.is_file():
@@ -149,7 +149,12 @@ def ferramentas(sessoes: Sessoes | None) -> list[SdkMcpTool[Any]]:
                 },
                 "projeto_novo": {"type": "string", "description": "Nome de um projeto novo"},
                 "tarefa": {"type": "string", "description": "A primeira tarefa (opcional)"},
-                "motor": {"type": "string", "enum": list(MOTORES)},
+                "motor": {
+                    "type": "string",
+                    "enum": list(MOTORES),
+                    "description": "antigravity: o Gemini pela assinatura Google AI Pro de quem "
+                    "usa (sessão sem a proteção do Zé)",
+                },
                 "isolada": {
                     "type": "boolean",
                     "description": "Cópia isolada: mexe no projeto só com aprovação",
