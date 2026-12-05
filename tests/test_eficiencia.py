@@ -1,7 +1,9 @@
 """Regressões de eficiência em repouso (ADR 0156): Live e LiveKit sob demanda, pool SQLite
 por thread e redução de escritas 1 Hz no disco."""
 
+import gc
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -70,6 +72,39 @@ def test_banco_reaproveita_conexao_na_thread_e_detecta_troca_de_arquivo(tmp_path
         with banco.conexao() as reaberta:
             assert id(reaberta) != id_primeira
             assert reaberta.execute("SELECT valor FROM itens").fetchone()[0] == "substituido"
+    finally:
+        banco.fechar()
+
+
+def test_thread_que_termina_fecha_a_conexao_dela(tmp_path: Path) -> None:
+    """O painel atende cada pedido numa thread nova. Em 05/12/2026, com uma lista de todas as
+    conexões, as das threads mortas ficavam abertas: o Zé passou de 1.300 arquivos abertos em 8
+    minutos, a caminho do limite do sistema."""
+    arquivo = tmp_path / "consumo.db"
+
+    def esquema(db: sqlite3.Connection) -> None:
+        db.execute("CREATE TABLE t (v TEXT)")
+
+    banco = Banco(arquivo, (esquema,))
+
+    def abertos() -> int:
+        pasta = Path("/proc/self/fd")
+        return sum(1 for fd in pasta.iterdir() if str(arquivo) in str(os.path.realpath(fd)))
+
+    def pedido() -> None:
+        with banco.conexao() as db:
+            db.execute("INSERT INTO t VALUES ('x')")
+
+    try:
+        antes = abertos()
+        for _ in range(40):
+            fio = threading.Thread(target=pedido)
+            fio.start()
+            fio.join(5)
+        gc.collect()
+        with banco.conexao() as db:  # o próximo uso fecha as das threads que terminaram
+            assert db.execute("SELECT count(*) FROM t").fetchone()[0] == 40
+        assert abertos() <= antes + 2  # só sobra o que a thread principal já tinha
     finally:
         banco.fechar()
 
