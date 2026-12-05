@@ -58,6 +58,8 @@ class ContextoRemoto(Protocol):
 class ServicoRemoto:
     def __init__(self, contexto: ContextoRemoto) -> None:
         self.n = contexto
+        self._trava_remota = threading.Lock()
+        self._rede_remota: tuple[str, str] = ("", "")
 
     def _no_proprio_pc(self) -> bool:
         """O pedido em curso veio do microfone do próprio PC (não do celular nem digitado)."""
@@ -73,21 +75,31 @@ class ServicoRemoto:
         return "voz remota" if isinstance(getattr(self.n, "_fonte", None), VozNavegador) else "voz"
 
     def _ligar_voz_remota(self) -> None:
-        """Sobe a sala da voz remota e põe o Zé nela (plano da voz remota, etapa 1)."""
+        """Prepara a rede do acesso remoto sem subir o LiveKit nem a sala WebRTC à toa: eles sobem
+        sob demanda no primeiro pedido de token (`token_voz_remota`), economizando o processo
+        `livekit-server`, as threads Tokio/WebRTC e o driver de vídeo em repouso."""
         rede = remoto.rede(self.n.portal.porta) if self.n.portal is not None else remoto.Rede()
         if rede.ativo and self.n.portal is not None:
             self.n.portal.permitir(rede.nome)  # o celular já alcançava o painel antes do reinício
-        if not self.n.livekit.iniciar(*((rede.ip, rede.casa) if rede.ativo else ("", ""))):
-            return
-        chave, segredo = servidor_livekit.credenciais()
-        self.n.remota = SalaRemota(
-            self.n.livekit.url,
-            lambda: servidor_livekit.token(chave, segredo, "ze", "Zé", validade_s=3600),
-            lambda quadro: self.n._quadro_remoto(self.n.remota, quadro),
-            lambda conectada: self.n._fonte_remota(self.n.remota, conectada),
-            pronto=lambda: porta_ocupada(self.n.livekit.porta),
-        )
-        self.n.remota.iniciar()
+        self._rede_remota = (rede.ip, rede.casa) if rede.ativo else ("", "")
+
+    def _garantir_voz_remota(self) -> bool:
+        """Sobe o LiveKit e põe o Zé na sala na primeira vez que alguém pede a voz remota."""
+        with self._trava_remota:
+            if self.n.remota is not None:
+                return True
+            if not self.n.livekit.iniciar(*self._rede_remota):
+                return False
+            chave, segredo = servidor_livekit.credenciais()
+            self.n.remota = SalaRemota(
+                self.n.livekit.url,
+                lambda: servidor_livekit.token(chave, segredo, "ze", "Zé", validade_s=3600),
+                lambda quadro: self.n._quadro_remoto(self.n.remota, quadro),
+                lambda conectada: self.n._fonte_remota(self.n.remota, conectada),
+                pronto=lambda: porta_ocupada(self.n.livekit.porta),
+            )
+            self.n.remota.iniciar()
+            return True
 
     def _fonte_remota(self, fonte: Any, conectada: bool) -> None:
         """Uma voz remota (o navegador pelo HTTPS do painel ou a sala LiveKit) conectou ou saiu:
@@ -408,7 +420,9 @@ class ServicoRemoto:
             raise remoto.RemotoErro("Tailscale desconectado neste computador.")
         remoto.ativar(self.n.portal.porta, self.n.livekit.porta)
         self.n.portal.permitir(rede.nome)
-        self.n.livekit.reiniciar(rede.ip, rede.casa)
+        self._rede_remota = (rede.ip, rede.casa)
+        if self.n.remota is not None:
+            self.n.livekit.reiniciar(rede.ip, rede.casa)
         log.info("acesso pelo celular: %s", rede.endereco)
         return "Acesso pelo celular ativo."
 
@@ -417,12 +431,14 @@ class ServicoRemoto:
         remoto.desativar()
         if self.n.portal is not None and rede.nome:
             self.n.portal.proibir(rede.nome)
-        self.n.livekit.reiniciar("")
+        self._rede_remota = ("", "")
+        if self.n.remota is not None:
+            self.n.livekit.reiniciar("")
         return "Acesso pelo celular desativado."
 
     def token_voz_remota(self) -> dict[str, str]:
         """Um token curto para o navegador entrar na sala e falar com o Zé."""
-        if self.n.remota is None:
+        if not self._garantir_voz_remota() or self.n.remota is None:
             raise ValueError("Voz remota indisponível.")
         chave, segredo = servidor_livekit.credenciais()
         identidade = f"pessoa-{secrets.token_hex(4)}"

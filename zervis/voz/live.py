@@ -171,6 +171,8 @@ class Live:
         self.erro: str | None = None
         self._laco: asyncio.AbstractEventLoop | None = None
         self._pronto = threading.Event()
+        self._trava_subida = threading.Lock()
+        self._iniciado = False
         self._sessao: Any = None
         self._entrada: Any = None
         self._turno: _Turno | None = None
@@ -188,12 +190,12 @@ class Live:
 
     def preparar(self) -> bool:
         """Na thread principal (o detector exige registrar o modelo nela): importa o LiveKit
-        Agents e sobe o laço do Live, que carrega os modelos em segundo plano. False se faltar o
-        pacote ou o modelo. A chave do Deepgram é conferida a cada conexão: colada depois no
-        painel, já vale."""
+        Agents sem subir o laço nem carregar os modelos ONNX ainda. O aquecimento (~500 MB de RAM
+        entre Silero e o detector multilíngue) fica sob demanda na primeira conexão (`ligar`).
+        False se faltar o pacote ou o modelo. A chave do Deepgram é conferida a cada conexão:
+        colada depois no painel, já vale."""
         if self.pecas is not None:
             self._modulos = {"pecas": self.pecas}
-            threading.Thread(target=self._rodar, name="live", daemon=True).start()
             return True
         if not modelo_pronto():
             self.erro = "sem o detector de fim de fala (rode `python -m zervis.preparar`)"
@@ -207,8 +209,15 @@ class Live:
             log.warning("Live: %s", self.erro)
             return False
         self._modulos = {"deepgram": deepgram, "silero": silero, "detector": multilingual}
-        threading.Thread(target=self._rodar, name="live", daemon=True).start()
         return True
+
+    def _garantir_laco(self) -> None:
+        """Sobe o laço e carrega os modelos na primeira vez que a voz ao vivo realmente liga."""
+        with self._trava_subida:
+            if self._iniciado or not self._modulos:
+                return
+            self._iniciado = True
+            threading.Thread(target=self._rodar, name="live", daemon=True).start()
 
     @property
     def disponivel(self) -> bool:
@@ -251,7 +260,9 @@ class Live:
     # --- conexão --------------------------------------------------------------------------------
 
     def ligar(self, fonte: Any) -> bool:
-        """A voz ao vivo conectou: abre a sessão para ela (fecha a anterior, se houver)."""
+        """A voz ao vivo conectou: sobe o laço se ainda não subiu e abre a sessão (fecha a
+        anterior, se houver)."""
+        self._garantir_laco()
         if not self._pronto.wait(PRAZO_LIGAR_S) or self._laco is None:
             self.erro = "o Live não terminou de carregar"
             return False

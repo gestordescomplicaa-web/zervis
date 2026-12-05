@@ -3,12 +3,13 @@ vez por segundo, o status, o painel, a decisão na tela e a vigia das fontes. Fu
 núcleo, tiradas de `laco.py`."""
 
 import contextlib
+import json
 import logging
 import os
 import queue
 import threading
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from zervis.atendimento import whatsapp
 from zervis.avisos import mensagens
@@ -53,6 +54,11 @@ from zervis.transporte.navegador import VozNavegador
 # O mesmo nome de antes: o registro do serviço continua igual.
 log = logging.getLogger("zervis.nucleo.laco")
 VIGIA_ESPERA_S = 600.0  # a primeira checagem das fontes, depois de o Zé assentar
+# Sem mudança de estado, evita regravar status.json e presenca.json a cada segundo no SSD (Btrfs):
+# `reinicio-seguro.sh` aguarda até 40 s pelo batimento novo (e no boot grava na hora), e a página
+# da Imersão (`jarvis-cerebro.js`) considera a presença viva enquanto o batimento tiver < 10 s.
+STATUS_RENOVAR_S = 10.0
+PRESENCA_RENOVAR_S = 5.0
 
 if TYPE_CHECKING:
     from zervis.nucleo.laco import Nucleo
@@ -99,40 +105,51 @@ def _mostrar_decisao(n: "Nucleo", agora: float) -> None:
 
 
 def _gravar_status(n: "Nucleo", agora: float) -> None:
-    n.hud.gravar(
-        "presenca",
-        {
-            "batimento": agora,
-            "estado": n.maquina.estado.value,
-            "microfone_aberto": n.captura.aberta,
-        },
-        agora,
+    alvo: Any = n
+    estado_presenca: dict[str, object] = {
+        "estado": n.maquina.estado.value,
+        "microfone_aberto": n.captura.aberta,
+    }
+    ultima_presenca: tuple[dict[str, object], float] | None = getattr(
+        alvo, "_presenca_gravada", None
     )
-    gravar_json(
-        ESTADO / "status.json",
-        {
-            "pid": os.getpid(),
-            "batimento": agora,
-            "estado": n.maquina.estado.value,
-            "microfone_aberto": n.captura.aberta,
-            "provedor": n.provedor,
-            "ativacoes": n.status.ativacoes,
-            "pedidos": n.status.pedidos,
-            "transcricao_por": n.status.meio_transcricao,
-            "modelo": getattr(n.cerebro, "modelo", None),
-            "limite_assinatura": n.limite_claude,
-            "consumo_hoje": n.consumo.hoje,
-            "ultimo_erro": n.status.ultimo_erro,
-            "tempos": {**n.status.tempos, "primeira_fala_s": n.voz.primeira_fala_s},
-            "engasgos_de_voz": n.voz.engasgos,
-            "erro_de_voz": n.voz.ultimo_erro,
-            "latencia": {
-                "ultimo_turno": n.latencias.ultimo,
-                "descartados": n.latencias.descartados,
-                "erro_gravacao": n.latencias.erro,
-            },
+    if (
+        ultima_presenca is None
+        or ultima_presenca[0] != estado_presenca
+        or agora - ultima_presenca[1] >= PRESENCA_RENOVAR_S
+    ):
+        n.hud.gravar("presenca", {"batimento": agora, **estado_presenca}, agora)
+        alvo._presenca_gravada = (estado_presenca, agora)
+    corpo: dict[str, object] = {
+        "pid": os.getpid(),
+        "estado": n.maquina.estado.value,
+        "microfone_aberto": n.captura.aberta,
+        "provedor": n.provedor,
+        "ativacoes": n.status.ativacoes,
+        "pedidos": n.status.pedidos,
+        "transcricao_por": n.status.meio_transcricao,
+        "modelo": getattr(n.cerebro, "modelo", None),
+        "limite_assinatura": n.limite_claude,
+        "consumo_hoje": n.consumo.hoje,
+        "ultimo_erro": n.status.ultimo_erro,
+        "tempos": {**n.status.tempos, "primeira_fala_s": n.voz.primeira_fala_s},
+        "engasgos_de_voz": n.voz.engasgos,
+        "erro_de_voz": n.voz.ultimo_erro,
+        "latencia": {
+            "ultimo_turno": n.latencias.ultimo,
+            "descartados": n.latencias.descartados,
+            "erro_gravacao": n.latencias.erro,
         },
-    )
+    }
+    assinatura = json.dumps(corpo, ensure_ascii=False, sort_keys=True)
+    ultimo_status: tuple[str, float] | None = getattr(alvo, "_status_gravado", None)
+    if (
+        ultimo_status is None
+        or ultimo_status[0] != assinatura
+        or agora - ultimo_status[1] >= STATUS_RENOVAR_S
+    ):
+        gravar_json(ESTADO / "status.json", {"batimento": agora, **corpo})
+        alvo._status_gravado = (assinatura, agora)
 
 
 def rodar(n: "Nucleo") -> None:
