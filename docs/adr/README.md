@@ -162,3 +162,4 @@ Os ADRs ficam como foram escritos, com a data. Os mais antigos chamam o Zé de J
 | [0152](0152-antigravity-como-cerebro.md) | O Antigravity como cérebro: a conta Google pelo `agy acp` | Aceito |
 | [0153](0153-antigravity-em-todo-lugar.md) | O Antigravity nas sessões, nas respostas rápidas e nas tarefas de fundo | Aceito |
 | [0154](0154-paridade-dos-cerebros.md) | A paridade dos cérebros: o Zé é um só, o cérebro é só o modelo | Aceito |
+| [0155](0155-ferramentas-e-pesquisa-fora-do-claude.md) | Ferramentas e pesquisa fora do Claude: o que o Antigravity já faz, e o que faltava | Aceito |

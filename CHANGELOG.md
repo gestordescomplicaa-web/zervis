@@ -2,6 +2,9 @@
 
 ## Não lançado
 
+- **A pesquisa do próprio Antigravity com a mesma proteção do Claude:** se o modelo usar a busca
+  do Antigravity em vez da do Zé, o que ele leu conta como texto de fora, e uma ação depois disso
+  pede a sua aprovação pela voz, como no cérebro do Claude (ADR 0155).
 - **O mesmo Zé em todo cérebro:** as regras de cada ferramenta (o vigia do navegador, a aprovação
   pela voz, a Atividade) agora passam por um caminho só no Claude, no Codex, no Antigravity e no
   modelo local, e um teste confere que todos se comportam igual. O cérebro local ganhou o vigia
