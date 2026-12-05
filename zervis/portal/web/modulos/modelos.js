@@ -150,7 +150,8 @@ function linhaConta(ag, c) {
     : `Entre pelo ${esc(ag.nome)}: <code>${esc(c.comando)}</code>`;
   const dados = `data-id="${esc(c.id)}"`;
   const acoes = (c.logado && !emUso ? botao("Usar", "conta-usar", dados) : "")
-    + botao(c.logado ? "Trocar login" : "Entrar", "conta-entrar", dados, c.logado ? "discreta" : "principal")
+    // Uma conta só (o Antigravity): trocar a conta Google é dentro do próprio agente.
+    + (c.logado && ag.varias === false ? "" : botao(c.logado ? "Trocar login" : "Entrar", "conta-entrar", dados, c.logado ? "discreta" : "principal"))
     + (c.padrao ? "" : xis("conta-remover", dados, "Remover conta"));
   return item(esc(c.nome), detalhe, estado + acoes);
 }
@@ -211,7 +212,7 @@ export function desenharContas() {
     ${sub("Contas dos agentes nesta máquina. O login é feito no próprio agente; o Zé só usa.")}
     ${compartilhado.contasTela.agentes.map((ag) => `<h3 class="subtitulo">${esc(ag.nome)}${ag.instalado ? "" : ' <span class="etiqueta">Não instalado</span>'}</h3>
       <div class="itens">${ag.contas.map((c) => linhaConta(ag, c) + caixaLogin(c)).join("")}</div>
-      <div class="add"><input data-nova-conta="${esc(ag.id)}" placeholder="Nome de outra conta do ${esc(ag.nome)}" maxlength="40" autocomplete="off">${botao("Adicionar", "conta-adicionar", `data-agente="${esc(ag.id)}"`)}</div>
+      ${ag.varias === false ? "" : `<div class="add"><input data-nova-conta="${esc(ag.id)}" placeholder="Nome de outra conta do ${esc(ag.nome)}" maxlength="40" autocomplete="off">${botao("Adicionar", "conta-adicionar", `data-agente="${esc(ag.id)}"`)}</div>`}
       ${(ag.provedores || []).map(adicionarProvedor).join("")}`).join("")}
     <p class="resultado" id="resultado-contas"></p>`;
 }

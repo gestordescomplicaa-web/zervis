@@ -8,6 +8,11 @@
   permitem: os comandos pedem a sua aprovação pela voz ou pelo painel, e o fim de cada pedido vira
   aviso. A sessão do Antigravity não é protegida, porque o login dele fica no chaveiro do sistema
   (ADR 0151).
+- **A conta do Antigravity no painel:** em Ajustes → Modelos → Contas, o Antigravity aparece como
+  o Claude e o Codex, com a sua conta Google, se está conectada e quanto resta da cota do Gemini na
+  semana e nas 5 horas. A sessão mostra "Antigravity · Conta Google" no seletor de agente e conta,
+  e o modelo se escolhe ali mesmo, entre os da sua conta. Sem login, "Entrar" mostra o link do
+  Google e um campo para colar o código, como no Claude e no Codex (ADR 0151).
 - **O primeiro app de um projeto chega à sessão aberta:** conectar o primeiro app de um projeto
   com uma sessão do Claude já aberta não exigia mais fechar e reabrir a sessão para ela enxergar
   o app. Com os Apps configurados, toda sessão de projeto já vem com as ferramentas de apps, e o

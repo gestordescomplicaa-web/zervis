@@ -56,7 +56,9 @@ def ambiente_da_conta(s: "Sessao") -> dict[str, str]:
         conta = contas.Contas().achar(s.conta)
     except contas.ContaErro:
         return {}
-    variavel = contas.VARIAVEIS[conta.agente]
+    variavel = contas.VARIAVEIS.get(conta.agente)
+    if variavel is None:  # o Antigravity: a conta é o login do próprio agy, sem pasta
+        return {}
     if conta.pasta:
         return {variavel: conta.pasta, **conta.ambiente_do_provedor()}
     # A conta padrão quando o processo aponta para outra: de volta para a padrão.

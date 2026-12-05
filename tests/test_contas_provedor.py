@@ -62,7 +62,7 @@ def test_chave_recusada_ou_errada_nao_cria_nada(cs: contas.Contas) -> None:
             cs.adicionar_provedor("deepseek", errada, consultar)
     with pytest.raises(contas.ContaErro):
         cs.adicionar_provedor("outro", CHAVE, consultar)
-    assert [c.id for c in cs.listar()] == ["claude:padrao", "codex:padrao"]
+    assert [c.id for c in cs.listar()] == ["claude:padrao", "codex:padrao", "antigravity:padrao"]
     assert not cs.pasta.exists() or not any(cs.pasta.iterdir())
 
 
@@ -103,7 +103,7 @@ def test_remover_apaga_a_chave(cs: contas.Contas) -> None:
     conta = cs.adicionar_provedor("deepseek", CHAVE, consultar)
     cs.remover(conta.id)
     assert not conta.login.exists() and not Path(conta.pasta).exists()
-    assert [c.id for c in cs.listar()] == ["claude:padrao", "codex:padrao"]
+    assert [c.id for c in cs.listar()] == ["claude:padrao", "codex:padrao", "antigravity:padrao"]
 
 
 class _Provedor(BaseHTTPRequestHandler):

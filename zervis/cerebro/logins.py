@@ -7,6 +7,9 @@ links, com um campo para colar o código:
 
 - Claude Code: `claude auth login` mostra o link e pede o código ("Paste code here").
 - Codex: `codex login --device-auth` mostra o link e o código de uso único, e espera.
+- Antigravity (ADR 0151): o `agy` abre num menu de login; o Zé escolhe o Google, o link aparece, e a
+  página do Google mostra o código para colar. O `agy` não fecha depois de entrar: o login vale
+  quando ele mesmo passa a responder a cota (`agy usage`).
 
 O agente grava o próprio login na pasta da conta, como faria no terminal; o Zé não vê a senha nem
 guarda o código.
@@ -15,6 +18,7 @@ guarda o código.
 import re
 import shutil
 import threading
+import time
 from pathlib import Path
 
 from zervis.cerebro import contas
@@ -24,6 +28,7 @@ from zervis.oficina.terminal import Terminal
 _CONTROLE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[@-_]|\r")
 _LINK = re.compile(r"https://[^\s\x1b\x07\"'<>]+")
 TEXTO_MAX = 4000  # o fim do que o agente escreveu: o link e o pedido do código cabem com folga
+MENU_DO_GOOGLE = "login method"  # o menu do primeiro login do agy: Enter escolhe o Google OAuth
 
 
 def limpar(bruto: bytes) -> str:
@@ -39,7 +44,10 @@ def links(texto: str) -> list[str]:
 
 def comando(conta: contas.Conta) -> list[str]:
     """O login do próprio agente, na pasta da conta."""
-    agente = ["claude", "auth", "login"] if conta.agente == "claude" else ["codex", "login"]
+    if conta.agente == "antigravity":  # o Google pede o login dentro do próprio agy
+        agente = ["agy"]
+    else:
+        agente = ["claude", "auth", "login"] if conta.agente == "claude" else ["codex", "login"]
     if conta.agente == "codex":
         agente.append("--device-auth")  # o link e o código na tela, sem navegador na máquina
     if shutil.which(agente[0]) is None:
@@ -53,6 +61,7 @@ class Logins:
     def __init__(self) -> None:
         self._terminais: dict[str, Terminal] = {}
         self._trava = threading.Lock()
+        self._codigo_enviado: set[str] = set()  # o Antigravity: só então vale conferir o login
 
     def abrir(self, conta: contas.Conta) -> None:
         conta.onde.mkdir(parents=True, exist_ok=True, mode=0o700)  # o Codex recusa pasta que falta
@@ -60,9 +69,28 @@ class Logins:
         with self._trava:
             if (antigo := self._terminais.pop(conta.id, None)) is not None:
                 antigo.encerrar(espera_s=2)
+            # O link do Google passa de 600 caracteres: numa linha só, para o painel achá-lo.
+            largura = 2000 if conta.agente == "antigravity" else 200
             self._terminais[conta.id] = Terminal(
-                comando(conta), Path.home(), ambiente, colunas=200, linhas=40
+                comando(conta), Path.home(), ambiente, colunas=largura, linhas=40
             )
+            self._codigo_enviado.discard(conta.id)
+        if conta.agente == "antigravity":
+            threading.Thread(
+                target=self._escolher_o_google, args=(conta.id,), name="login-agy", daemon=True
+            ).start()
+
+    def _escolher_o_google(self, id_: str, prazo_s: float = 30.0) -> None:
+        """O menu do agy ("Select login method"): Enter escolhe o Google, a primeira opção."""
+        fim = time.monotonic() + prazo_s
+        while time.monotonic() < fim:
+            t = self._terminais.get(id_)
+            if t is None or not t.vivo:
+                return
+            if MENU_DO_GOOGLE in limpar(t.ler(t.inicio, 0)[1]).lower():
+                t.escrever(b"\r")
+                return
+            time.sleep(0.3)
 
     def ler(self, id_: str, espera_s: float = 2.0) -> dict[str, object]:
         t = self._terminais.get(id_)
@@ -71,7 +99,14 @@ class Logins:
         _, _, vivo = t.ler(t.fim, espera_s if t.vivo else 0)
         _, bruto, _ = t.ler(t.inicio, 0)
         texto = limpar(bruto)[-TEXTO_MAX:]
-        return {"ativo": vivo, "texto": texto, "links": links(texto), "codigo": t.codigo}
+        codigo = t.codigo
+        if vivo and id_ in self._codigo_enviado and id_.startswith("antigravity:"):
+            from zervis.oficina import antigravity
+
+            antigravity.esquecer()
+            if antigravity.cota() is not None:  # entrou: o agy já responde a cota da conta
+                codigo = 0
+        return {"ativo": vivo, "texto": texto, "links": links(texto), "codigo": codigo}
 
     def escrever(self, id_: str, texto: str) -> None:
         t = self._terminais.get(id_)
@@ -80,6 +115,7 @@ class Logins:
         if len(texto) > 2000 or "\n" in texto or "\r" in texto:
             raise contas.ContaErro("Código inválido.")
         t.escrever(texto.strip().encode() + b"\r")
+        self._codigo_enviado.add(id_)
 
     def fechar(self, id_: str) -> None:
         with self._trava:

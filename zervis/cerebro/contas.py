@@ -31,7 +31,10 @@ from zervis import lugares
 
 ARQUIVO = lugares.CONFIG / "contas.json"
 PASTA = lugares.DADOS / "contas"
-NOMES = {"claude": "Claude", "codex": "Codex"}
+NOMES = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity"}
+# O Antigravity (ADR 0151) tem uma conta só: a do Google em que quem usa entrou no próprio agy, com
+# o login no chaveiro do sistema, que o Zé não lê. A cota e os modelos vêm do agy.
+UMA_CONTA = frozenset({"antigravity"})
 VARIAVEIS = {"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}
 ORIGINAL = {v: os.environ.get(v, "") for v in VARIAVEIS.values()}
 PADRAO = "padrao"
@@ -79,6 +82,8 @@ class Conta:
             return Path(self.pasta)
         if self.agente == "claude":
             return Path(ORIGINAL["CLAUDE_CONFIG_DIR"] or "~/.claude").expanduser()
+        if self.agente == "antigravity":
+            return Path.home() / ".gemini"
         return Path(ORIGINAL["CODEX_HOME"] or "~/.codex").expanduser()
 
     @property
@@ -117,6 +122,8 @@ class Conta:
         return {VARIAVEIS[self.agente]: self.pasta} if self.pasta else {}
 
     def comando_login(self) -> list[str]:
+        if self.agente == "antigravity":  # o login do Google acontece dentro do próprio agy
+            return ["env", "agy"]
         variavel = [f"{VARIAVEIS[self.agente]}={self.pasta}"] if self.pasta else []
         agente = (
             ["claude", "auth", "login"]
@@ -138,6 +145,12 @@ def quem(conta: Conta) -> dict[str, Any]:
     if conta.provedor:
         nome = PROVEDORES[conta.provedor].nome if conta.provedor in PROVEDORES else conta.provedor
         return {"logado": conta.login.is_file(), "email": "", "plano": f"{nome} · chave de API"}
+    if conta.agente == "antigravity":
+        from zervis.oficina import antigravity
+
+        linhas = antigravity.cota()
+        resumo = antigravity.resumo_da_cota(linhas or [])
+        return {"logado": linhas is not None, "email": "", "plano": resumo}
     if not conta.login.is_file():
         return {"logado": False, "email": "", "plano": ""}
     email = plano = ""
@@ -178,7 +191,9 @@ class Contas:
         temporario.replace(self.arquivo)
 
     def listar(self, agente: str | None = None) -> list[Conta]:
-        contas = [Conta(f"{a}:{PADRAO}", a, "Padrão") for a in NOMES]
+        contas = [
+            Conta(f"{a}:{PADRAO}", a, "Conta Google" if a in UMA_CONTA else "Padrão") for a in NOMES
+        ]
         for c in self._ler().get("contas", []):
             campos = {k: str(c.get(k, "")) for k in ("id", "agente", "nome", "pasta", "provedor")}
             modelos = tuple(
@@ -197,6 +212,8 @@ class Contas:
         return conta
 
     def adicionar(self, agente: str, nome: str) -> Conta:
+        if agente in UMA_CONTA:
+            raise ContaErro("O Antigravity usa a conta Google em que você entrou nele.")
         nome = " ".join(nome.split())[:40]
         if agente not in NOMES:
             raise ContaErro("agente desconhecido")

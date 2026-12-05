@@ -58,6 +58,10 @@ def do_codex(conta: Conta) -> list[dict[str, Any]]:
 def da_conta(conta: Conta) -> list[dict[str, Any]]:
     if conta.provedor:  # os do provedor, lidos ao guardar a chave
         return [{"id": i, "nome": n, "esforcos": [], "padrao": ""} for i, n in conta.modelos]
+    if conta.agente == "antigravity":  # os da conta Google, pelo próprio agy (ADR 0151)
+        from zervis.oficina import antigravity
+
+        return [{**m, "esforcos": [], "padrao": ""} for m in antigravity.modelos()]
     return do_codex(conta) if conta.agente == "codex" else list(CLAUDE)
 
 
