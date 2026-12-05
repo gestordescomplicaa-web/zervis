@@ -80,6 +80,7 @@ MOTORES = [
 AGENTES = [
     {"id": "claude", "nome": "Claude", "disponivel": True},
     {"id": "codex", "nome": "Codex", "disponivel": True},
+    {"id": "antigravity", "nome": "Antigravity", "disponivel": True},  # a conta Google (ADR 0152)
     {"id": "omniroute", "nome": "OmniRoute", "disponivel": True},
     {"id": "local", "nome": "Local", "disponivel": True},  # o Ollama desta máquina (ADR 0063)
 ]

@@ -105,17 +105,35 @@ class CodexBrain(ClaudeBrain):
             or nome not in self.ponte_mcp.alvos
         ):
             return {"success": False, "contentItems": [{"type": "inputText", "text": erro}]}
+        ok, blocos = await self.executar(nome, argumentos)
+        itens = []
+        for bloco in blocos:
+            if bloco.get("type") == "text":
+                itens.append({"type": "inputText", "text": str(bloco.get("text", ""))})
+            elif bloco.get("type") == "image":
+                itens.append(
+                    {
+                        "type": "inputImage",
+                        "imageUrl": f"data:{bloco['mimeType']};base64,{bloco['data']}",
+                    }
+                )
+        return {"success": ok, "contentItems": itens}
+
+    async def executar(
+        self, nome: str, argumentos: dict[str, Any]
+    ) -> tuple[bool, list[dict[str, Any]]]:
+        """Uma ferramenta do Zé que o modelo pediu (`mcp__servidor__ferramenta`): segura, pergunta
+        quando precisa, chama e registra na Atividade. Devolve se deu certo e os blocos do MCP."""
+        if self.ponte_mcp is None:
+            return False, [{"type": "text", "text": "Ferramenta indisponível."}]
         # Marca antes de aprovar/executar: uma falha posterior não pode repetir uma ação na reserva.
         self.ferramentas_usadas.append(nome)
         if motivo := await self.segurar(nome, argumentos):
-            return {"success": False, "contentItems": [{"type": "inputText", "text": motivo}]}
+            return False, [{"type": "text", "text": motivo}]
         if self.precisa_perguntar(nome):
             decisao = await self._pode_usar(nome, argumentos, ToolPermissionContext())
             if isinstance(decisao, PermissionResultDeny):
-                return {
-                    "success": False,
-                    "contentItems": [{"type": "inputText", "text": decisao.message}],
-                }
+                return False, [{"type": "text", "text": decisao.message}]
         resultado = await self.ponte_mcp.chamar(nome, argumentos)
         bruto = resultado.model_dump(mode="json", by_alias=True)
         self.viu(nome)
@@ -131,18 +149,7 @@ class CodexBrain(ClaudeBrain):
                     if isinstance(novo, dict)
                     else {"content": [{"type": "text", "text": str(novo)}]}
                 )
-        itens = []
-        for bloco in bruto.get("content", []):
-            if bloco.get("type") == "text":
-                itens.append({"type": "inputText", "text": str(bloco.get("text", ""))})
-            elif bloco.get("type") == "image":
-                itens.append(
-                    {
-                        "type": "inputImage",
-                        "imageUrl": f"data:{bloco['mimeType']};base64,{bloco['data']}",
-                    }
-                )
-        return {"success": not bool(bruto.get("isError", False)), "contentItems": itens}
+        return not bool(bruto.get("isError", False)), list(bruto.get("content", []))
 
     async def ask(self, texto: str) -> AsyncIterator[EventoCerebro]:
         self.uso, self.ferramentas_usadas = None, []

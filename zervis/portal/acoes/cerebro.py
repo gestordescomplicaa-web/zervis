@@ -4,7 +4,7 @@ import asyncio
 import logging
 from typing import Any
 
-from zervis.cerebro import local, modelos, rapido
+from zervis.cerebro import catalogo, local, modelos, rapido
 from zervis.portal.acoes.apoio import (
     AGENTES,
     AGENTES_SESSOES,
@@ -93,10 +93,11 @@ class AcoesCerebro(Pagina):
                     "preparando": not getattr(cerebro, "pronto", True),
                 },
             }
-        lista = modelos.do_cerebro(provedor) if provedor in ("claude", "codex") else []
+        com_lista = ("claude", "codex", "antigravity")
+        lista = modelos.do_cerebro(provedor) if provedor in com_lista else []
         return {
             "provedor": provedor,
-            "modelo": c["modelo_codex" if provedor == "codex" else "modelo"],
+            "modelo": c[catalogo.CHAVE_DO_MODELO.get(provedor, "modelo")],
             "modelos": [{"id": m["id"], "nome": m["nome"]} for m in lista],
             "omniroute": omni,
         }
@@ -120,7 +121,7 @@ class AcoesCerebro(Pagina):
 
     def escolher_cerebro(self, dados: dict[str, Any]) -> dict[str, Any]:
         agente = str(dados.get("agente", ""))
-        if agente not in ("claude", "codex", "omniroute", "local"):
+        if agente not in ("claude", "codex", "antigravity", "omniroute", "local"):
             raise PedidoInvalido("Agente desconhecido.")
         aviso = self.n.trocar_cerebro(catalogo_provedor(agente))
         return {**self.painel.cerebro(), "aviso": aviso}
