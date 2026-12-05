@@ -1,9 +1,11 @@
 """Codex: protocolo, cotas e mesmas autorizações das ferramentas do Zérvis."""
 
 import asyncio
+import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
 from claude_agent_sdk import create_sdk_mcp_server, tool
 
 from zervis.cerebro.base import Fim, Texto
@@ -65,6 +67,37 @@ def test_ferramenta_real_mcp_exige_aprovacao_e_respeita_bloqueio(tmp_path: Path)
             await bloqueada.fechar()
 
     asyncio.run(rodar())
+
+
+def test_servidor_stdio_do_cerebro_recebe_o_ambiente_do_ze(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # O Chromium do navegador do Zé precisa da tela: sem WAYLAND_DISPLAY, não abria no cérebro do
+    # Codex nem no do Antigravity (05/12/2026). O env da config vale por cima.
+    script = tmp_path / "servidor.py"
+    script.write_text(
+        "import os\n"
+        "from mcp.server.mcpserver import MCPServer\n"
+        "app = MCPServer('t')\n"
+        "@app.tool()\n"
+        "def tela() -> str:\n"
+        "    return os.environ.get('WAYLAND_DISPLAY', '') + '|' + os.environ.get('EXTRA', '')\n"
+        "app.run()\n"
+    )
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-teste")
+    servidor: dict[str, Any] = {"type": "stdio", "command": sys.executable, "args": [str(script)]}
+    cfg = {"t": {**servidor, "env": {"EXTRA": "da-config"}}}
+
+    async def rodar() -> str:
+        ponte = FerramentasCodex(cfg, [])
+        try:
+            await ponte.iniciar()
+            resultado = await ponte.chamar("mcp__t__tela", {})
+            return str(resultado.content[0].text)
+        finally:
+            await ponte.fechar()
+
+    assert asyncio.run(rodar()) == "wayland-teste|da-config"
 
 
 class RpcFluxo:

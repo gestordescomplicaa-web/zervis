@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import os
 from contextlib import AsyncExitStack
 from typing import Any
 
@@ -14,13 +15,19 @@ from mcp.shared.memory import create_client_server_memory_streams
 
 
 async def abrir_transporte(
-    recursos: AsyncExitStack, cfg: dict[str, Any], pasta: str | None = None
+    recursos: AsyncExitStack, cfg: dict[str, Any], pasta: str | None = None, herdar: bool = False
 ) -> tuple[Any, Any]:
     """O caminho até um servidor MCP de fora (stdio, sse ou http), aberto dentro de `recursos`.
-    `pasta`: onde roda um servidor stdio (o projeto da sessão, na ponte dos conectores)."""
+    `pasta`: onde roda um servidor stdio (o projeto da sessão, na ponte dos conectores).
+
+    `herdar`: o servidor stdio recebe o ambiente do Zé, como o Claude Code faz no cérebro dele.
+    Sem isso, a biblioteca MCP passa só HOME, PATH, SHELL, TERM, USER e LOGNAME, e o Chromium do
+    navegador do Zé não alcança a tela (sem WAYLAND_DISPLAY nem DISPLAY): no cérebro do Codex e no
+    do Antigravity, "abre o navegador" falhava (visto em 05/12/2026)."""
     if cfg["type"] == "stdio":
+        ambiente = {**os.environ, **(cfg.get("env") or {})} if herdar else cfg.get("env")
         parametros = StdioServerParameters(
-            command=cfg["command"], args=cfg.get("args", []), env=cfg.get("env"), cwd=pasta
+            command=cfg["command"], args=cfg.get("args", []), env=ambiente, cwd=pasta
         )
         return await recursos.enter_async_context(stdio_client(parametros))
     if cfg["type"] == "sse":
@@ -68,7 +75,8 @@ class FerramentasCodex:
                         recursos.push_async_callback(self._parar, tarefa)
                         leitura, escrita = cliente
                     else:
-                        leitura, escrita = await abrir_transporte(recursos, cfg)
+                        # As ferramentas do cérebro, com o ambiente do Zé, como no do Claude.
+                        leitura, escrita = await abrir_transporte(recursos, cfg, herdar=True)
                     sessao = await recursos.enter_async_context(
                         ClientSession(leitura, escrita, read_timeout_seconds=120)
                     )
