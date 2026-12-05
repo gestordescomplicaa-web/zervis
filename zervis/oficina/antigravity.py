@@ -212,6 +212,13 @@ def resumo_da_cota(linhas: list[dict[str, str]]) -> str:
     return f"Gemini: {texto}" if texto else ""
 
 
+def esgotada(linhas: list[dict[str, str]], modelo: str) -> bool:
+    """A cota do grupo do modelo zerou, em 5 horas ou na semana ("Gemini Models", "Claude and GPT
+    models"). Sem modelo (o padrão da conta), qualquer grupo zerado."""
+    grupo = "" if not modelo else "gemini" if modelo.startswith("gemini") else "claude"
+    return any(x["resta"] == "0%" and x["grupo"].lower().startswith(grupo) for x in linhas)
+
+
 def modelos() -> list[dict[str, str]]:
     """Os modelos da conta (`agy models`): o id, que o `--model` aceita, e o nome."""
 

@@ -294,6 +294,7 @@ class Acoes:
             "conta/adicionar": self.adicionar_conta,
             "conta/remover": self.remover_conta,
             "conta/usar": self.usar_conta,
+            "sessoes/agente": self.agente_das_sessoes,  # o agente das sessões novas (ADR 0153)
             "conta/entrar": self.entrar_conta,
             "conta/login/ler": self.ler_login,
             "conta/login/codigo": self.codigo_login,

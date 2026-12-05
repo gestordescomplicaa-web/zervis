@@ -287,6 +287,18 @@ class Contas:
             raise ContaErro(f"o {agente} não tem contas no Zé")
         return next((c for c in todas if c.id == escolhida), todas[0])
 
+    def agente_das_sessoes(self) -> str:
+        """O agente das sessões novas escolhido em Modelos (ADR 0153); vazio: o que tem conta."""
+        agente = str(self._ler().get("sessoes", ""))
+        return agente if agente in NOMES else ""
+
+    def escolher_agente_das_sessoes(self, agente: str) -> None:
+        if agente and agente not in NOMES:
+            raise ContaErro("agente desconhecido")
+        dados = self._ler()
+        dados["sessoes"] = agente
+        self._gravar(dados)
+
     def usar(self, id_: str) -> Conta:
         conta = self.achar(id_)
         if conta.provedor:

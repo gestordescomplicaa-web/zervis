@@ -26,6 +26,7 @@ PAGINAS.modelos = async function() {
       <section class="cartao" id="cartao-contas"></section>
       ${cartao("", `<div class="cabeca"><h2>Sessões de código</h2><span class="etiqueta">${sessoes} ${sessoes === 1 ? "sessão" : "sessões"}</span><a class="externo" href="#sessoes">Abrir sessões</a></div>
         ${sub("Agentes que trabalham nos seus projetos e continuam de onde pararam.")}
-        <p class="nota">Agentes: ${c.sessoes.agentes.filter((a) => a.disponivel).map((a) => esc(a.nome)).join(" e ")}. Você escolhe o agente ao criar a sessão; a conta é a que está em uso em Contas.</p>`)}
+        <div class="segmentos" role="group" aria-label="Agente padrão">${[{ id: "", nome: "Automático" }, ...c.sessoes.agentes.filter((a) => a.disponivel)].map((a) => `<button type="button" data-acao="sessoes-agente" data-agente="${esc(a.id)}" aria-pressed="${a.id === (ct.sessoes || "")}">${esc(a.nome)}</button>`).join("")}</div>
+        <p class="nota">Agente das sessões novas, também as abertas pela voz. Automático: o primeiro com conta conectada. A conta é a que está em uso em Contas.</p>`)}
       <section class="cartao" id="cartao-escuta"></section>`;
   };

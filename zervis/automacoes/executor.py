@@ -44,10 +44,19 @@ async def executar(
         )
         texto, uso = "", None
         async for msg in query(prompt=f"{data_hora} {pedido}", options=opcoes):
+            acesso.conferir(msg)
             if isinstance(msg, AssistantMessage):
                 texto = "".join(b.text for b in msg.content if isinstance(b, TextBlock)) or texto
             elif isinstance(msg, ResultMessage):
                 uso = msg.usage
         return " ".join(texto.split()), uso
 
-    return await acesso.com_reserva(consultar, "as automações")
+    async def pela_conta_google() -> tuple[str, dict[str, Any] | None]:
+        from zervis.cerebro import agy
+
+        texto, uso = await agy.consultar(
+            f"{data_hora} {pedido}", PERSONA, pasta / "antigravity", busca=True
+        )
+        return " ".join(texto.split()), uso
+
+    return await acesso.com_reserva(consultar, "as automações", reserva=pela_conta_google)

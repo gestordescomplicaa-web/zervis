@@ -221,7 +221,58 @@ def ambiente_das_consultas() -> dict[str, str]:
     return {CHAVE: ""} if _pela_assinatura else {}
 
 
-async def com_reserva[T](consultar: Callable[[dict[str, str]], Awaitable[T]], uso: str) -> T:
+class ConsultaErro(RuntimeError):
+    """A consulta de fundo voltou com um erro do Claude dentro da resposta (o limite da assinatura
+    vem assim, não como exceção), e não com o texto pedido."""
+
+
+def conferir(msg: Any) -> None:
+    """Acusa o erro de uma mensagem do SDK. Antes, o aviso de limite virava a nota do dia; o
+    fim por número de turnos segue com o que já veio, como antes."""
+    from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock
+
+    if isinstance(msg, AssistantMessage) and msg.error:
+        texto = " ".join(b.text for b in msg.content if isinstance(b, TextBlock))
+        raise ConsultaErro(f"{msg.error}: {texto}"[:300])
+    if isinstance(msg, ResultMessage) and msg.is_error and msg.subtype != "error_max_turns":
+        raise ConsultaErro(f"{msg.subtype}: {msg.result or ''}"[:300])
+
+
+_pelo_antigravity: set[str] = set()  # os usos que já foram pela conta Google (Atividade uma vez)
+
+
+async def com_reserva[T](
+    consultar: Callable[[dict[str, str]], Awaitable[T]],
+    uso: str,
+    reserva: Callable[[], Awaitable[T]] | None = None,
+) -> T:
+    """Roda a consulta pelo Claude (com a chave recusada, de novo pela assinatura). Se o Claude
+    não responder e houver o Antigravity, `reserva` responde pela conta Google (ADR 0153); se ela
+    também falhar, o erro do Claude segue."""
+    try:
+        return await _pelo_claude(consultar, uso)
+    except Exception as erro:
+        from zervis.cerebro import agy
+
+        if reserva is None or not agy.instalado():
+            raise
+        log.warning("%s: o Claude não respondeu (%s); seguindo pelo Antigravity", uso, erro)
+        try:
+            resultado = await reserva()
+        except Exception as outro:
+            log.warning("%s: o Antigravity também não respondeu (%s)", uso, outro)
+            raise erro from None
+    if uso not in _pelo_antigravity:
+        _pelo_antigravity.add(uso)
+        from zervis import atividade
+
+        atividade.PADRAO.registrar(
+            "falha", "O Claude não respondeu: usando o Antigravity", origem="acesso", uso=uso
+        )
+    return resultado
+
+
+async def _pelo_claude[T](consultar: Callable[[dict[str, str]], Awaitable[T]], uso: str) -> T:
     """Roda a consulta; se a chave do painel for recusada e houver o login da assinatura, roda
     de novo por ele, deixa isso na Atividade uma vez e segue por ele até o Zé reiniciar."""
     global _pela_assinatura

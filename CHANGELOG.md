@@ -2,6 +2,17 @@
 
 ## Não lançado
 
+- **O Antigravity nas sessões, nas respostas rápidas e no fundo:**
+  - Em Modelos → Sessões de código, escolha o agente das sessões novas: Automático, Claude, Codex
+    ou Antigravity. Vale também para as que você abre pela voz.
+  - Quando uma sessão do Claude ou do Codex chega ao limite e não há outra conta, ela continua
+    sozinha no Antigravity, com o mesmo Claude pela cota do Google quando for o caso. A do
+    Antigravity no limite volta para o Claude. O aviso diz para onde foi.
+  - As respostas rápidas ganham o Antigravity, com o Claude Sonnet da sua conta Google, quase tão
+    rápido quanto o Claude pela assinatura.
+  - Se o Claude não responder, a nota do dia, a revisão, as automações e a pesquisa na internet
+    seguem pela conta Google.
+  - A nota do dia não sai mais com o aviso de limite do Claude no lugar do texto (ADR 0153).
 - **O navegador do Zé abre no cérebro do Antigravity e no do Codex:** "abre o navegador" falhava
   nesses cérebros ("não conseguiu se conectar à tela") e só funcionava no do Claude. As
   ferramentas que rodam como programa à parte, como o navegador, agora recebem o ambiente do Zé

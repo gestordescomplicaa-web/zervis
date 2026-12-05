@@ -11,7 +11,7 @@ export function desenharChave() {
   if (!k.usa) {
     area.innerHTML = compartilhado.modelo.motor === "contas" ? '<p class="nota">Usa as contas configuradas em Contas.</p>'
       : compartilhado.modelo.motor === "omniroute" ? '<p class="nota">Usa a conexão do OmniRoute configurada no Cérebro.</p>'
-      : contaEmUso(compartilhado.modelo.motor === "codex" ? "codex" : "claude");
+      : contaEmUso(["codex", "antigravity"].includes(compartilhado.modelo.motor) ? compartilhado.modelo.motor : "claude");
     return;
   }
   const estado = k.tem ? `<span class="etiqueta bom">chave guardada · …${esc(k.fim)}</span>` : '<span class="etiqueta alerta">sem chave</span>';
@@ -55,7 +55,7 @@ export function campoModelo(motor, atual) {
   if (!lista?.length) return `<input id="modelo" class="mono" value="${esc(atual || "")}" placeholder="Padrão da conta" autocomplete="off" spellcheck="false">`;
   const escolhido = lista.find((m) => m.id === atual || m.id.includes(`-${atual}-`))?.id || atual || "";
   const opcoes = [...(lista.some((m) => m.id === escolhido) || !escolhido ? [] : [{ id: escolhido, nome: escolhido }]), ...lista];
-  return `<select id="modelo">${motor === "codex" ? `<option value="" ${escolhido ? "" : "selected"}>Padrão da conta</option>` : ""}${opcoes.map((m) => `<option value="${esc(m.id)}" ${m.id === escolhido ? "selected" : ""}>${esc(m.nome)}</option>`).join("")}</select>`;
+  return `<select id="modelo">${["codex", "antigravity"].includes(motor) ? `<option value="" ${escolhido ? "" : "selected"}>Padrão da conta</option>` : ""}${opcoes.map((m) => `<option value="${esc(m.id)}" ${m.id === escolhido ? "selected" : ""}>${esc(m.nome)}</option>`).join("")}</select>`;
 }
 
 // O modelo do cérebro, da mesma lista das sessões; o atual entra mesmo se não estiver nela.

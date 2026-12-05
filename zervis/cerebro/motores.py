@@ -393,6 +393,27 @@ class MotorCodex(MotorPlano):
         self.cerebro = CodexBrain(modelo, [], pasta, tempo_limite_s=20.0, foto=foto, conta=conta)
 
 
+class MotorAntigravity(MotorPlano):
+    """A conta Google pelo agy oficial (ADR 0153). Sem modelo, o Claude Sonnet mais leve da conta:
+    a primeira palavra em 1,0 a 1,4 s, perto do Claude pela assinatura (0,7 a 1,6 s); o Gemini
+    levou de 3 a 4 s (medido em 05/12/2026)."""
+
+    nome = "antigravity"
+
+    def __init__(self, modelo: str, pasta: Path, foto: Callable[[], str] | None = None) -> None:
+        from zervis.cerebro.agy import AntigravityBrain
+
+        self._modelo = modelo
+        self.cerebro = AntigravityBrain(modelo, [], pasta, tempo_limite_s=20.0, foto=foto)
+
+    async def iniciar(self, sistema: str) -> None:
+        if not self.cerebro.modelo:
+            from zervis.cerebro.agy import modelo_da_familia
+
+            self.cerebro.modelo = await asyncio.to_thread(modelo_da_familia, "claude-sonnet")
+        await super().iniciar(sistema)
+
+
 class MotorContas:
     """Contas cadastradas com alternativa antes da primeira palavra; conserva a conversa."""
 

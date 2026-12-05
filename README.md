@@ -81,7 +81,7 @@ Tudo isto é pela voz: no microfone do PC, no navegador ou no celular bloqueado,
 ### Oficina de código e integrações
 | Função | Estado |
 |---|---|
-| **Sessões com Claude Code e Codex** num terminal real, por projeto, com as suas contas. Cópia isolada (Git worktree) com prévia, aplicar e descartar. Aprovar pela voz ou pelo painel. | Pronto |
+| **Sessões com Claude Code, Codex e Antigravity** num terminal real, por projeto, com as suas contas. Cópia isolada (Git worktree) com prévia, aplicar e descartar. Aprovar pela voz ou pelo painel. No limite de uma assinatura, a sessão continua na outra. | Pronto |
 | **Conectores MCP**: cole o JSON ou o `curl` que o serviço fornece. Login OAuth com renovação, permissão por ferramenta, e um cliente nunca aparece no projeto de outro. | Pronto |
 | **Apps**: Gmail, Notion, Google Calendar, WhatsApp e mais de 2 mil serviços pelo Composio, com a sua chave de projeto (o plano grátis basta para uso pessoal). Várias contas por app, com nome; ler é livre e agir pede o seu sim, ajustável por app e por ferramenta. Por projeto, as contas do cliente valem só nas sessões de código dele. | Pronto |
 | **Integrar qualquer sistema** (skill `integrar-sistema`) e **fluxos no n8n** (skill `fluxos-n8n`): o Zé constrói e testa; o n8n executa; o vigia avisa se um n8n cai. | Pronto |
@@ -98,7 +98,7 @@ Tudo isto é pela voz: no microfone do PC, no navegador ou no celular bloqueado,
 | Função | Estado |
 |---|---|
 | **Claude** pela assinatura, **Codex** pela conta, **Antigravity** pela conta Google (Gemini, ou Claude pela cota do Google) ou qualquer rota do **OmniRoute**. Troca pela voz ("muda para o GPT"), com reserva automática entre contas e assinaturas. | Pronto |
-| **Respostas rápidas**: um modelo enxuto responde o que é curto, e o resto vai ao cérebro completo. | Pronto |
+| **Respostas rápidas**: um modelo enxuto responde o que é curto, e o resto vai ao cérebro completo; inclusive pela conta Google, com o Claude Sonnet do Antigravity. | Pronto |
 | **Cérebro local** pelo Ollama (Gemma 4 E4B): as mesmas ferramentas e o mesmo "sim" falado, sem gastar os planos. Medido num Ryzen 5 8500G: acerta a ferramenta certa em 10 de 10 pedidos, com respostas em segundos depois de uma leitura inicial de uns 2 minutos e meio. | Em validação |
 
 ### O dia a dia
@@ -139,7 +139,7 @@ oficial de cada um, em outubro de 2026; detalhes na [matriz comparativa](docs/ma
 | Conversar com o assistente pelos mensageiros | ● Telegram, Discord, Slack, WhatsApp e outros | ● mais de 25 canais | ◐ pela voz e pelo painel; no WhatsApp, o atendente automático em teste |
 | Cuidar do seu WhatsApp | — | — | ● caixa, arquivo com busca, leads, responder e iniciar conversas pela voz, com o seu sim |
 | Voz no próprio computador | ◐ provedores de voz | ◐ Talk Mode e apps | ● ativação treinada, Live, interrupção, fim de turno e voz local |
-| Sessões de código Claude e Codex | — | — | ● terminal real, cópia isolada, aprovação antes de juntar |
+| Sessões de código Claude, Codex e Antigravity | — | — | ● terminal real, cópia isolada, aprovação antes de juntar |
 | Conectores MCP | ● stdio e HTTP | ● stdio, SSE e HTTP | ● colar JSON ou curl, OAuth, permissão por ferramenta |
 | Separação por cliente | ◐ perfis separados | ◐ agentes e gateways isolados | ● conectores por projeto, fora da conversa |
 | Skills | ● cria e melhora sozinho | ● ClawHub | ● cria com aprovação |

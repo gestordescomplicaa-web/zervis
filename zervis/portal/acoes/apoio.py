@@ -37,6 +37,7 @@ def linhas_do_registro() -> list[str] | None:
 MOTORES = [
     {"id": "contas", "nome": "Automático", "detalhe": "Usa as contas dos agentes.", "modelo": ""},
     {"id": "codex", "nome": "Codex", "detalhe": "Conta do Codex.", "modelo": ""},
+    {"id": "antigravity", "nome": "Antigravity", "detalhe": "Conta Google.", "modelo": ""},
     {
         "id": "plano",
         "nome": "Claude pelo plano",
@@ -87,6 +88,7 @@ AGENTES = [
 AGENTES_SESSOES = [
     {"id": "claude", "nome": "Claude", "disponivel": True},
     {"id": "codex", "nome": "Codex", "disponivel": True},
+    {"id": "antigravity", "nome": "Antigravity", "disponivel": True},  # ADR 0151
 ]
 
 
