@@ -2,6 +2,11 @@
 
 ## Não lançado
 
+- **Menos memória e menos escrita em disco em repouso:** o modo Live e a sala do LiveKit passaram
+  a subir sob demanda na primeira conexão (reduzindo a memória do processo principal em ~712 MB e
+  eliminando 37 threads ociosas no boot), o SQLite reutiliza conexões por thread em WAL, e o laço
+  só regrava `status.json`, `presenca.json` e `agenda-avisada.json` quando mudam ou ao renovar o
+  batimento (-98% de chamadas de escrita em repouso, ADR 0156).
 - **A pesquisa do próprio Antigravity com a mesma proteção do Claude:** se o modelo usar a busca
   do Antigravity em vez da do Zé, o que ele leu conta como texto de fora, e uma ação depois disso
   pede a sua aprovação pela voz, como no cérebro do Claude (ADR 0155).

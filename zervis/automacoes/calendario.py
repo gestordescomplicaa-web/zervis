@@ -69,7 +69,8 @@ class Calendario:
     def vencidos(self, agora: float | None = None) -> list[tuple[str, float]]:
         """(texto do aviso, quando expira) dos lembretes que chegaram na hora; cada um uma vez."""
         agora = time.time() if agora is None else agora
-        enviados = {k: v for k, v in self._carregar().items() if v > agora - 7 * 86400}
+        originais = self._carregar()
+        enviados = {k: v for k, v in originais.items() if v > agora - 7 * 86400}
         avisos = []
         for e in eventos(self.cache, agora):
             inicio = float(e["inicio"])  # type: ignore[arg-type]
@@ -83,7 +84,8 @@ class Calendario:
             enviados[chave] = inicio
             minutos = max(1, math.ceil(faltam / 60))
             avisos.append((f"Daqui a {minutos} minutos: {e['titulo']}.", inicio))
-        temporario = self.enviados.with_suffix(".next")
-        temporario.write_text(json.dumps(enviados))
-        temporario.replace(self.enviados)
+        if enviados != originais:
+            temporario = self.enviados.with_suffix(".next")
+            temporario.write_text(json.dumps(enviados))
+            temporario.replace(self.enviados)
         return avisos
