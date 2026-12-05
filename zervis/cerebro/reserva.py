@@ -13,6 +13,7 @@ RECUPERAVEIS = {
     "acesso_invalido",
     "tempo_esgotado",
     "falha_codex",
+    "falha_antigravity",
     "falha_claude",
     "sem_resposta",
     "transporte_encerrado",

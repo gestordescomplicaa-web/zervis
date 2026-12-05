@@ -97,7 +97,7 @@ Tudo isto é pela voz: no microfone do PC, no navegador ou no celular bloqueado,
 ### Cérebros: os seus modelos, inclusive locais
 | Função | Estado |
 |---|---|
-| **Claude** pela assinatura, **Codex** pela conta, ou qualquer rota do **OmniRoute**. Troca pela voz ("muda para o GPT"), com reserva automática entre contas. | Pronto |
+| **Claude** pela assinatura, **Codex** pela conta, **Antigravity** pela conta Google (Gemini, ou Claude pela cota do Google) ou qualquer rota do **OmniRoute**. Troca pela voz ("muda para o GPT"), com reserva automática entre contas e assinaturas. | Pronto |
 | **Respostas rápidas**: um modelo enxuto responde o que é curto, e o resto vai ao cérebro completo. | Pronto |
 | **Cérebro local** pelo Ollama (Gemma 4 E4B): as mesmas ferramentas e o mesmo "sim" falado, sem gastar os planos. Medido num Ryzen 5 8500G: acerta a ferramenta certa em 10 de 10 pedidos, com respostas em segundos depois de uma leitura inicial de uns 2 minutos e meio. | Em validação |
 

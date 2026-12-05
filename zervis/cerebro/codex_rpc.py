@@ -89,6 +89,9 @@ def comando(conta: Conta, busca: bool = False) -> list[str]:
 
 
 class ClienteCodex:
+    # O código de um erro do servidor; o do Antigravity (ACP) tem outro texto de cota e login.
+    classificar = staticmethod(codigo_erro)
+
     def __init__(
         self,
         conta: Conta,
@@ -178,7 +181,7 @@ class ClienteCodex:
                         self.ao_evento(mensagem["method"], mensagem.get("params", {}))
                 elif (futuro := self.pendentes.get(mensagem.get("id", -1))) and not futuro.done():
                     if "error" in mensagem:
-                        futuro.set_exception(CodexErro(codigo_erro(mensagem["error"])))
+                        futuro.set_exception(CodexErro(self.classificar(mensagem["error"])))
                     else:
                         futuro.set_result(mensagem.get("result", {}))
         finally:

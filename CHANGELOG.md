@@ -2,6 +2,12 @@
 
 ## Não lançado
 
+- **O Antigravity como cérebro:** em Modelos → Cérebro, escolha Antigravity ao lado do Claude e do
+  Codex, ou diga "muda para o Antigravity". O Zé passa a entender os pedidos e a usar as
+  ferramentas pela sua conta Google AI Pro, com o modelo que você escolher entre os da conta,
+  inclusive o Claude Sonnet e o Opus pela cota do Google. As aprovações pela voz e a Atividade são
+  as mesmas. Quando o Claude chega ao limite, o Antigravity assume a resposta, e o contrário
+  também. As conversas do cérebro não aparecem na sua lista do Antigravity (ADR 0152).
 - **Antigravity nas sessões:** com a assinatura Google AI Pro, abra uma sessão de código com o
   Antigravity, o agente do Google, ao lado do Claude Code e do Codex ("abre uma sessão com o
   Antigravity na loja"). O Zé usa o programa oficial com o seu login, como os termos do Google

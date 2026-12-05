@@ -27,6 +27,13 @@ for _variavel in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
 collect_ignore = [] if os.environ.get("ZE_TESTES_IMERSIVO") else ["imersivo"]
 
 
+@pytest.fixture(autouse=True)
+def _sem_o_agy_desta_maquina(monkeypatch: pytest.MonkeyPatch) -> None:
+    """O login do Antigravity fica no chaveiro do sistema, que os testes não isolam: o catálogo e a
+    reserva dos cérebros (ADR 0152) não veem o agy desta máquina. Quem testa o Antigravity liga."""
+    monkeypatch.setattr("zervis.cerebro.agy.instalado", lambda: False)
+
+
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     """Com `ZE_SEM_PULOS=1` (a CI), teste pulado é falha. Sem Chromium ou sem os modelos de som,
     a prova que o teste daria some sem aviso e o `make check` passaria assim mesmo (lição de

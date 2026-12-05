@@ -64,7 +64,7 @@ function seletorModelo(a) {
   const atual = lista.find((m) => m.id === a.modelo || m.id.includes(`-${a.modelo}-`))?.id || a.modelo || "";
   const opcoes = [...(lista.some((m) => m.id === atual) || !atual ? [] : [{ id: atual, nome: atual }]), ...lista];
   if (!opcoes.length) return `<p class="nota">Modelo: padrão da conta</p>`;
-  const padrao = a.cerebro === "codex" ? `<option value="" ${atual ? "" : "selected"}>Padrão da conta</option>` : "";
+  const padrao = ["codex", "antigravity"].includes(a.cerebro) ? `<option value="" ${atual ? "" : "selected"}>Padrão da conta</option>` : "";
   return `<label>Modelo<select data-mudar="cerebro-modelo">${padrao}${opcoes.map((m) => `<option value="${esc(m.id)}" ${m.id === atual ? "selected" : ""}>${esc(m.nome)}</option>`).join("")}</select></label>`;
 }
 
@@ -101,9 +101,10 @@ export function desenharAcesso() {
   const a = compartilhado.acessoTela, cerebro = area.dataset.contexto === "cerebro";
   if (cerebro && a.cerebro === "omniroute") { area.innerHTML = cartaoOmni(a); return; }
   if (cerebro && a.cerebro === "local") { area.innerHTML = cartaoLocal(a); return; }
-  const agente = cerebro && a.cerebro === "codex" ? "codex" : "claude";
+  // O Codex e o Antigravity (ADR 0152) usam a conta em uso; o Claude também aceita a chave de API.
+  const agente = cerebro && ["codex", "antigravity"].includes(a.cerebro) ? a.cerebro : "claude";
   const cs = compartilhado.contasTela.agentes.find((x) => x.id === agente);
-  const pronto = agente === "codex" ? Boolean(cs?.contas.find((x) => x.id === cs.em_uso)?.logado) : Boolean(a.metodo);
+  const pronto = agente === "claude" ? Boolean(a.metodo) : Boolean(cs?.contas.find((x) => x.id === cs.em_uso)?.logado);
   const estado = pronto ? '<span class="etiqueta bom">Configurado</span>' : '<span class="etiqueta alerta">Não configurado</span>';
   const temChave = a.metodo === "chave" && a.origem === "painel";
   const topo = cerebro
@@ -119,7 +120,7 @@ export function desenharAcesso() {
       <div class="linha"><input id="segredo-acesso" type="password" class="mono" placeholder="${temChave ? "•••• " + esc(a.fim) : "Chave de API"}" autocomplete="off" spellcheck="false" aria-label="Chave de API da Anthropic">
         ${botao("Salvar", "acesso-salvar", "", "principal")}${temChave ? botao("Remover", "acesso-remover", "", "discreta") : ""}</div>
       <p class="nota"><a href="${esc(a.link)}" target="_blank" rel="noopener">Obter chave de API ↗</a> Pago por uso; vence o login quando preenchida.</p>
-    </details>` : `<details class="alternativa"><summary>Usar chave de API da OpenAI</summary>
+    </details>` : agente === "antigravity" ? "" : `<details class="alternativa"><summary>Usar chave de API da OpenAI</summary>
       <div class="linha"><input id="segredo-codex" type="password" class="mono" placeholder="Chave de API" autocomplete="off" spellcheck="false" aria-label="Chave de API da OpenAI">
         ${botao("Salvar", "codex-chave-salvar", "", "principal")}${a.openaiSalva ? botao("Usar a das Respostas rápidas", "codex-chave-reusar") : ""}</div>
       <p class="nota"><a href="${esc(a.linkOpenai || "")}" target="_blank" rel="noopener">Obter chave de API ↗</a> Pago por uso; substitui o login da conta no Codex.</p>

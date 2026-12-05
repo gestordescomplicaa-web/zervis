@@ -98,6 +98,7 @@ PADRAO: dict[str, dict[str, Any]] = {
         "provedor": "claude",
         "modelo": "claude-sonnet-5-5",
         "modelo_codex": "",  # vazio: o padrão da conta do Codex, sem lista fixa
+        "modelo_antigravity": "",  # vazio: o padrão da conta Google do agy (ADR 0152)
         "ferramentas": ["WebSearch", "WebFetch"],
         "tempo_limite_s": 30.0,
         # Conversa parada há tanto tempo recomeça do zero (a memória fica): o histórico longo é

@@ -424,6 +424,9 @@ TROCAR_NOMES = {
     "gemini": "gemini",
     "jemini": "gemini",
     "geminai": "gemini",
+    "antigravity": "antigravity",  # a conta Google pelo agy (ADR 0152)
+    "antigravidade": "antigravity",
+    "antigraviti": "antigravity",
     "automatico": "auto",
     "auto": "auto",
     "omniroute": "auto",

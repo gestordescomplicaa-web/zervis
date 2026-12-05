@@ -96,6 +96,16 @@ class AcoesConfiguracao(Pagina):
                 testar(self.n.cfg["cerebro"]["modelo_codex"], self.painel.pasta_teste / "codex")
             )
             return {"ok": ok, "mensagem": mensagem}
+        if self.n.provedor == "antigravity":
+            from zervis.cerebro import agy
+
+            ok, mensagem = asyncio.run(
+                agy.testar(
+                    self.n.cfg["cerebro"]["modelo_antigravity"],
+                    self.painel.pasta_teste / "antigravity",
+                )
+            )
+            return {"ok": ok, "mensagem": mensagem}
         if not acesso.situacao()["metodo"]:
             return {"ok": False, "mensagem": "Acesso não configurado."}
         modelo = self.n.cfg["cerebro"]["modelo"]

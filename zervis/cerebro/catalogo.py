@@ -1,7 +1,8 @@
 """Os cérebros que o usuário escolhe por voz ou no Barehands (ADR 0010).
 
-Claude usa o Agent SDK; Codex usa o app-server oficial; as rotas do OmniRoute usam o SDK
-(ADR 0008). A escolha vale até a próxima troca, inclusive depois de reiniciar.
+Claude usa o Agent SDK; Codex usa o app-server oficial; Antigravity usa o `agy acp` oficial
+(ADR 0152); as rotas do OmniRoute usam o SDK (ADR 0008). A escolha vale até a próxima troca,
+inclusive depois de reiniciar.
 """
 
 import json
@@ -13,7 +14,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from zervis.cerebro import contas, local, omniroute
+from zervis.cerebro import agy, contas, local, omniroute
 from zervis.cerebro.base import Brain
 from zervis.cerebro.claude import ClaudeBrain, Vigia
 from zervis.cerebro.codex import CodexBrain
@@ -35,6 +36,8 @@ class Opcao:
 OPCOES = {
     "claude": Opcao("claude", "Claude", "claude", None),
     "codex": Opcao("codex", "Codex", "gpt", None),
+    # A conta Google do agy (ADR 0152): Gemini, ou Claude pela cota do Google.
+    "antigravity": Opcao("antigravity", "Antigravity", "antigravity", None),
     "gpt": Opcao("gpt", "GPT", "gpt", "cx/gpt-6-luna"),
     "gemini": Opcao("gemini", "Gemini", "gemini", "agy/gemini-3.1-pro-high"),
     "auto": Opcao("auto", "Automático", None, ""),  # rota da config (omniroute_rota)
@@ -72,9 +75,13 @@ def rotulo(modelo: str) -> str:
 
 def inicial(cfg: Config) -> str:
     """O cérebro da config: `provedor = "omniroute"` é o automático."""
-    return {"claude": "claude", "codex": "codex", "omniroute": "auto", "local": "local"}.get(
-        cfg["cerebro"]["provedor"], "eco"
-    )
+    return {
+        "claude": "claude",
+        "codex": "codex",
+        "antigravity": "antigravity",
+        "omniroute": "auto",
+        "local": "local",
+    }.get(cfg["cerebro"]["provedor"], "eco")
 
 
 @dataclass(frozen=True)
@@ -142,6 +149,12 @@ def criar(
             if shutil.which("codex") is None:
                 raise Indisponivel("Codex não está instalado")
             return CodexBrain(c["modelo_codex"], [], pasta / "codex", conta=conta, **comum)
+        if id_ == "antigravity":
+            if not agy.instalado():
+                raise Indisponivel("o Antigravity não está instalado")
+            return agy.AntigravityBrain(
+                c["modelo_antigravity"], [], pasta / "antigravity", conta=conta, **comum
+            )
         conta = conta or contas.Contas().em_uso("claude")
         return ClaudeBrain(
             c["modelo"],
@@ -177,6 +190,7 @@ def ler_escolha(arquivo: Path) -> str | None:
 CHAVE_DO_MODELO = {
     "claude": "modelo",
     "codex": "modelo_codex",
+    "antigravity": "modelo_antigravity",
     "omniroute": "omniroute_rota",
     "local": "modelo_local",
 }
@@ -229,6 +243,9 @@ def montar(
 
 
 def com_reserva(id_: str, cfg: Config, pasta: Path, extras: Extras | None = None) -> Brain:
+    """O cérebro com as alternativas, na ordem: no Claude, o Antigravity primeiro (a outra
+    assinatura que quem usa escolheu para o Zé, ADR 0152), depois o Codex e as outras contas do
+    Claude; no Antigravity, as contas do Claude e do Codex; nos outros, o Antigravity por último."""
     cerebro = criar(id_, cfg, pasta, extras)
     cs = contas.Contas()
     alternativas: list[tuple[str, Callable[[], Brain]]] = []
@@ -241,4 +258,8 @@ def com_reserva(id_: str, cfg: Config, pasta: Path, extras: Extras | None = None
             if not conta.login.is_file() or (agente == id_ and conta.id == atual.id):
                 continue
             alternativas.append((conta.id, partial(criar, agente, cfg, pasta, extras, conta)))
+    if id_ != "antigravity" and agy.instalado():
+        # Sem login no agy, a sessão não abre e a reserva segue para a próxima.
+        reserva = ("antigravity", partial(criar, "antigravity", cfg, pasta, extras))
+        alternativas.insert(0 if id_ == "claude" else len(alternativas), reserva)
     return ComReserva(cerebro, alternativas) if alternativas else cerebro

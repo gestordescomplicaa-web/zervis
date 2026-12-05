@@ -381,7 +381,8 @@ class ServicoCerebro:
         depois de reiniciar."""
         if agente not in catalogo.CHAVE_DO_MODELO:
             raise ValueError("Agente desconhecido.")
-        padrao = agente == "codex" and not modelo  # o Codex pode usar o padrão da conta
+        # O Codex e o Antigravity podem usar o padrão da conta.
+        padrao = agente in ("codex", "antigravity") and not modelo
         if agente == "local":
             if modelo not in local.FUNCIONAM:
                 raise ValueError("Esse modelo não funciona como cérebro do Zé (ADR 0063).")
@@ -463,6 +464,7 @@ class ServicoCerebro:
         modelos = {
             "claude": catalogo.rotulo(c["modelo"]),
             "codex": catalogo.rotulo(c["modelo_codex"]) or "Padrão da conta",
+            "antigravity": catalogo.rotulo(c["modelo_antigravity"]) or "Padrão da conta",
             "gpt": catalogo.rotulo(catalogo.OPCOES["gpt"].rota or ""),
             "gemini": catalogo.rotulo(catalogo.OPCOES["gemini"].rota or ""),
             "auto": self.n.modelo_auto or "OmniRoute escolhe",
