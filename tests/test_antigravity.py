@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from zervis.cerebro import contas
+from zervis.cerebro import contas, logins, modelos
 from zervis.cerebro.ferramentas.sessoes import motor_conectado
 from zervis.oficina import antigravity, sessoes_eventos
 from zervis.oficina.permissoes import Permissoes
@@ -194,7 +194,7 @@ def test_um_turno_pelos_eventos_do_agy(sessoes: Sessoes, tmp_path: Path) -> None
     fim: list[tuple[str, str]] = []
     sessoes.ao_terminar = lambda s, resumo: fim.append((s.estado, resumo))
     s = sessoes.criar("Loja", str(tmp_path / "casa/projetos/loja"), motor="antigravity")
-    assert not s.protegida and s.conta == ""
+    assert not s.protegida and s.conta == "antigravity:padrao"
     sessoes_eventos._evento(sessoes, s.id, _payload("PreInvocation", invocationNum=0))
     agora = sessoes.ler(s.id)
     assert agora.estado == "trabalhando" and agora.sdk_sessao == CONVERSA
@@ -226,17 +226,97 @@ def test_um_turno_pelos_eventos_do_agy(sessoes: Sessoes, tmp_path: Path) -> None
     ]
 
 
-def test_sem_protecao_e_sem_conta_no_ze(sessoes: Sessoes, tmp_path: Path) -> None:
+USAGE = (
+    "Gemini Models\tWeekly Limit Remaining\t99%\t2026-12-12T13:51:24Z\n"
+    "Gemini Models\tFive Hour Limit Remaining\t98%\t2026-12-05T18:51:24Z\n"
+    "Claude and GPT models\tWeekly Limit Remaining\t100%\t1970-01-01T00:00:00Z\n"
+)
+MODELS = "Fetching available models...\ngemini-4-neon-high\tGemini 4 Neon (High)\n"
+
+
+@pytest.fixture
+def agy(monkeypatch: pytest.MonkeyPatch) -> dict[str, str | None]:
+    """O agy de mentira: o que `usage` e `models` respondem (None: sem login)."""
+    saidas: dict[str, str | None] = {"usage": USAGE, "models": MODELS}
+    monkeypatch.setattr(antigravity, "_agy", lambda *args: saidas[args[0]])
+    monkeypatch.setattr(antigravity, "_lidos", {})
+    return saidas
+
+
+def test_a_conta_google_aparece_como_as_outras(
+    agy: dict[str, str | None], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cs = contas.Contas(tmp_path / "contas.json", tmp_path / "contas")
+    conta = cs.em_uso("antigravity")
+    assert (conta.id, conta.nome) == ("antigravity:padrao", "Conta Google")
+    assert contas.quem(conta) == {
+        "logado": True, "email": "", "plano": "Gemini: 99% da semana, 98% em 5 horas"
+    }  # fmt: skip
+    assert modelos.da_conta(conta) == [
+        {"id": "gemini-4-neon-high", "nome": "Gemini 4 Neon (High)", "esforcos": [], "padrao": ""}
+    ]
+    with pytest.raises(contas.ContaErro, match="conta Google"):
+        cs.adicionar("antigravity", "Trabalho")
+    monkeypatch.setattr("shutil.which", lambda _p: "/usr/bin/agy")
+    assert logins.comando(conta) == ["agy"]  # o login do Google é dentro do próprio agy
+    monkeypatch.setattr(antigravity, "_lidos", {})
+    agy["usage"] = None  # sem login no agy
+    assert contas.quem(conta)["logado"] is False
+
+
+def test_sem_protecao_e_so_por_escolha(
+    sessoes: Sessoes, tmp_path: Path, agy: dict[str, str | None]
+) -> None:
     pasta = str(tmp_path / "casa/projetos/loja")
     with pytest.raises(SessaoErro, match="protegida indisponível no Antigravity"):
         sessoes.criar("Loja", pasta, motor="antigravity", protegida=True)
-    with pytest.raises(contas.ContaErro):
-        contas.Contas(tmp_path / "contas.json").em_uso("antigravity")
     assert motor_conectado() != "antigravity"  # só por escolha de quem usa
     claude = sessoes.criar("Loja", pasta)
     s, aviso = sessoes.trocar(claude.id, "antigravity")
-    assert (
-        s.motor == "antigravity" and s.conta == "" and aviso.startswith("Agora com o Antigravity:")
-    )
-    with pytest.raises(SessaoErro, match="/model"):
-        sessoes.ajustar_modelo(s.id, "Gemini 4")
+    assert s.motor == "antigravity" and s.conta == "antigravity:padrao"
+    assert aviso.startswith("Agora com o Antigravity · Conta Google:")
+    assert sessoes.ajustar_modelo(s.id, "gemini-4-neon-high").modelo == "gemini-4-neon-high"
+    with pytest.raises(SessaoErro, match="não está disponível"):
+        sessoes.ajustar_modelo(s.id, "gemini-inventado")
+
+
+AGY_FALSO = """#!/bin/sh
+printf 'Welcome to the Antigravity CLI. You are currently not signed in.\\nSelect login method:\\n'
+read escolha
+printf 'Signing in...Your browser should open automatically. If not:\\n'
+printf 'https://accounts.google.com/o/oauth2/auth?redirect_uri=https%%3A%%2F%%2Fantigravity.google'
+printf '%%2Foauth-callback&state=abc\\nPaste the authorization code:\\n'
+read codigo
+[ "$codigo" = "4/codigo-do-google" ] && touch "$ENTROU"
+sleep 30
+"""
+
+
+def test_o_login_do_google_pelo_painel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agy: dict[str, str | None]
+) -> None:
+    """Como o primeiro login do agy aparece no painel (provado com o agy 1.5.25 numa casa sem
+    login): o menu, o link do Google e o código colado; o agy não fecha, o login vale quando ele
+    responde a cota."""
+    falso = tmp_path / "agy"
+    falso.write_text(AGY_FALSO)
+    falso.chmod(0o755)
+    entrou = tmp_path / "entrou"
+    monkeypatch.setenv("ENTROU", str(entrou))
+    monkeypatch.setattr(logins, "comando", lambda _conta: [str(falso)])
+    agy["usage"] = None
+    monkeypatch.setattr(antigravity, "_agy", lambda *a: USAGE if entrou.exists() else None)
+    conta = contas.Contas(tmp_path / "contas.json", tmp_path / "contas").em_uso("antigravity")
+    lista = logins.Logins()
+    lista.abrir(conta)
+    try:
+        esperar(lambda: lista.ler(conta.id, 0.2)["links"], prazo=10)  # o Zé escolheu o Google
+        r = lista.ler(conta.id, 0.2)
+        link = r["links"]
+        assert isinstance(link, list)
+        assert str(link[0]).startswith("https://accounts.google.com/o/oauth2/auth?")
+        assert r["codigo"] is None  # ainda sem login
+        lista.escrever(conta.id, "4/codigo-do-google")
+        esperar(lambda: lista.ler(conta.id, 0.2)["codigo"] == 0, prazo=10)
+    finally:
+        lista.fechar(conta.id)

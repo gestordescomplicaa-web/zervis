@@ -21,13 +21,19 @@ o `auto_approve` do `PreToolUse`.
 
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
 MOTOR = "antigravity"
 NOME = "Antigravity"
+CONTA = "Conta Google"  # a única: a do Google em que quem usa entrou no próprio agy
+CACHE_S = 300.0  # a cota e os modelos, lidos do agy no máximo a cada 5 minutos
 GRUPO = "zervis"  # o grupo do Zé no hooks.json do agy; os outros (o do Orca) ficam como estão
 HOOKS = Path.home() / ".gemini" / "config" / "hooks.json"
 PRAZO_GANCHO_S = 330  # o gancho espera a decisão (até `permissoes.PRAZO_S`) e um pouco mais
@@ -137,6 +143,89 @@ def comando(s: Any, pedido: str) -> list[str]:
     if s.esforco:
         cmd += ["--effort", s.esforco]
     return [*cmd, *(["-i", pedido] if pedido else [])]
+
+
+# --- a conta: o que o próprio agy diz, sem tocar no login ----------------------------------
+
+_lidos: dict[str, tuple[float, Any]] = {}
+_trava = threading.Lock()
+
+
+def _agy(*args: str) -> str | None:
+    """A saída de um comando do agy que só lê (cota, modelos), ou None sem ele ou sem login."""
+    programa = shutil.which("agy")
+    if programa is None:
+        return None
+    try:
+        feito = subprocess.run(  # noqa: S603 (o agy oficial, argumentos fixos)
+            [programa, *args], capture_output=True, text=True, timeout=30, check=False,
+            cwd=Path.home(),
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return feito.stdout if feito.returncode == 0 else None
+
+
+def _guardado(nome: str, ler: Any) -> Any:
+    with _trava:
+        quando, valor = _lidos.get(nome, (0.0, None))
+        if time.monotonic() - quando < CACHE_S and quando:
+            return valor
+    valor = ler()
+    with _trava:
+        _lidos[nome] = (time.monotonic(), valor)
+    return valor
+
+
+def esquecer() -> None:
+    """Esquece a cota e os modelos lidos: depois de um login, vale ler de novo na hora."""
+    with _trava:
+        _lidos.clear()
+
+
+def cota() -> list[dict[str, str]] | None:
+    """A cota da conta (`agy usage`): por grupo de modelos e janela, quanto resta. None: sem o agy
+    ou sem login."""
+
+    def ler() -> list[dict[str, str]] | None:
+        saida = _agy("usage")
+        if saida is None:
+            return None
+        linhas = []
+        for linha in saida.splitlines():
+            partes = [x.strip() for x in linha.split("\t")]
+            if len(partes) >= 3 and partes[2].endswith("%"):
+                linhas.append({"grupo": partes[0], "janela": partes[1], "resta": partes[2]})
+        return linhas or None
+
+    resultado: list[dict[str, str]] | None = _guardado("cota", ler)
+    return resultado
+
+
+def resumo_da_cota(linhas: list[dict[str, str]]) -> str:
+    """ "Gemini: 100% da semana, 100% em 5 horas", para a tela de Contas."""
+    gemini = [x for x in linhas if x["grupo"].lower().startswith("gemini")]
+    semana = next((x["resta"] for x in gemini if "week" in x["janela"].lower()), "")
+    horas = next((x["resta"] for x in gemini if "hour" in x["janela"].lower()), "")
+    partes = [f"{semana} da semana" if semana else "", f"{horas} em 5 horas" if horas else ""]
+    texto = ", ".join(p for p in partes if p)
+    return f"Gemini: {texto}" if texto else ""
+
+
+def modelos() -> list[dict[str, str]]:
+    """Os modelos da conta (`agy models`): o id, que o `--model` aceita, e o nome."""
+
+    def ler() -> list[dict[str, str]]:
+        saida = _agy("models") or ""
+        lista = []
+        for linha in saida.splitlines():
+            partes = [x.strip() for x in linha.split("\t")]
+            if len(partes) == 2 and partes[0] and " " not in partes[0]:
+                lista.append({"id": partes[0], "nome": partes[1]})
+        return lista
+
+    resultado: list[dict[str, str]] = _guardado("modelos", ler)
+    return resultado
 
 
 # --- a permissão ----------------------------------------------------------------------------

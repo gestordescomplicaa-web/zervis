@@ -106,7 +106,9 @@ def _pasta(sessoes: Sessoes, args: dict[str, Any]) -> str:
 
 def motor_conectado() -> str:
     """O primeiro agente com conta conectada; o Claude também vale pela chave da Anthropic."""
-    for motor in contas.NOMES:  # o Antigravity só por escolha: o login dele não passa pelo Zé
+    for motor in contas.NOMES:
+        if motor in contas.UMA_CONTA:  # o Antigravity só por escolha de quem usa
+            continue
         if motor == "claude" and os.environ.get("ANTHROPIC_API_KEY"):
             return motor
         if contas.Contas().em_uso(motor).login.is_file():

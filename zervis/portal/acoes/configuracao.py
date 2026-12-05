@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import shutil
 from typing import Any
 
 from zervis import fuso, usuario
@@ -105,6 +106,7 @@ class AcoesConfiguracao(Pagina):
     def contas(self) -> dict[str, Any]:
         cs = contas.Contas()
         instalados = {a["id"]: a["instalado"] for a in acesso.agentes()}
+        instalados.setdefault("antigravity", shutil.which("agy") is not None)
         return {
             "agentes": [
                 {
@@ -112,6 +114,7 @@ class AcoesConfiguracao(Pagina):
                     "nome": nome,
                     "instalado": instalados.get(agente, False),
                     "em_uso": cs.em_uso(agente).id,
+                    "varias": agente not in contas.UMA_CONTA,  # o Antigravity: só a conta Google
                     "contas": [
                         {
                             "id": c.id,

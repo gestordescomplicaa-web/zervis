@@ -38,9 +38,16 @@ como está nesta decisão, a pedido de quem usa, mas não deve ser usada com a a
    isolamento das sessões (ADR 0074) esconde de propósito; abrir o chaveiro ao agente exporia todas
    as senhas de quem usa. O painel diz "Indisponível no Antigravity"; a voz e o painel pedem a
    aprovação dos comandos.
-5. **Sem conta no Zé.** O Antigravity não entra nas contas (ADR 0016) nem na escolha automática do
-   agente: só por escolha de quem usa. A troca para ele leva a passagem; o modelo se escolhe no
-   terminal (`/model`).
+5. **Uma conta: a Google** (revisto em 05/12/2026, a pedido de quem usa: "igual ao Claude e ao
+   Codex"). O Antigravity aparece em Ajustes → Modelos → Contas e no seletor de agente e conta da
+   sessão, com a "Conta Google": conectada ou não e a cota do Gemini, pelo `agy usage`; os modelos
+   da sessão, pelo `agy models`. "Entrar" usa o login do painel (ADR 0035): o Zé abre o `agy` num
+   pseudo-terminal largo, escolhe "Google OAuth" no menu, mostra o link do Google e recebe o código
+   que a página `antigravity.google/oauth-callback` dá; o login vale quando o `agy` passa a
+   responder a cota, porque ele não fecha depois de entrar. Funciona numa máquina nova. Não há
+   segunda conta nem "Trocar login": trocar de conta Google é dentro do Antigravity, e o login
+   fica no chaveiro, que o Zé não lê. Ele fica fora da escolha automática do agente: só por escolha
+   de quem usa.
 
 ## Consequências
 

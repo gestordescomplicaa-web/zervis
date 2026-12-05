@@ -99,7 +99,7 @@ def _criar(
         nome=nome or caminho.name,
         pasta=str(caminho),
         motor=motor,
-        conta="" if motor == "antigravity" else contas.Contas().em_uso(motor).id,
+        conta=contas.Contas().em_uso(motor).id,
         modelo=modelo.strip(),
         isolada=isolada,
         origem=origem,
@@ -277,35 +277,34 @@ def _trocar(n: "Sessoes", id_: str, motor: str, conta_id: str) -> tuple[ses.Sess
     if motor not in ses.MOTORES:
         raise ses.SessaoErro(f"agente desconhecido: {motor}")
     cs = contas.Contas()
-    nova: contas.Conta | None = None  # o Antigravity: o login fica no chaveiro, sem conta no Zé
-    if motor == "antigravity" and s.protegida:
+    if motor == "antigravity" and s.protegida:  # o login dele fica no chaveiro (ADR 0151)
         raise ses.SessaoErro("Sessão protegida indisponível no Antigravity.")
-    if motor != "antigravity":
-        try:
-            nova = cs.achar(conta_id) if conta_id else cs.em_uso(motor)
-        except contas.ContaErro as erro:
-            raise ses.SessaoErro(str(erro)) from None
-        if nova.agente != motor:
-            raise ses.SessaoErro("essa conta é de outro agente")
+    try:
+        nova = cs.achar(conta_id) if conta_id else cs.em_uso(motor)
+    except contas.ContaErro as erro:
+        raise ses.SessaoErro(str(erro)) from None
+    if nova.agente != motor:
+        raise ses.SessaoErro("essa conta é de outro agente")
     if (terminal := n.terminais.pop(id_, None)) is not None:
         terminal.encerrar()  # reabre na conta (ou no agente) novo, com resume
     fios = {**s.fios, **({s.motor: s.sdk_sessao} if s.sdk_sessao else {})}
     fio = fios.get(motor, "")
-    if fio and nova is not None and not ses.copiar_conversa(motor, fio, cs.listar(motor), nova):
+    # O Antigravity tem uma conta só: a conversa dele já está no lugar.
+    if (
+        fio
+        and motor != "antigravity"
+        and not ses.copiar_conversa(motor, fio, cs.listar(motor), nova)
+    ):
         fio = ""  # a conversa nativa sumiu: segue pela passagem
     passagem = s.passagem if motor == s.motor else ""
     if motor != s.motor or not fio:
         passagem = n.passagem(s, motor)
     # O modelo escolhido só segue se a conta nova também o oferece.
-    mantem = (
-        motor == s.motor
-        and nova is not None
-        and any(m["id"] == s.modelo for m in modelos.da_conta(nova))
-    )
+    mantem = motor == s.motor and any(m["id"] == s.modelo for m in modelos.da_conta(nova))
     s = n._mudar(
         id_,
         motor=motor,
-        conta=nova.id if nova is not None else "",
+        conta=nova.id,
         sdk_sessao=fio,
         fios=fios,
         passagem=passagem,
@@ -324,8 +323,7 @@ def _trocar(n: "Sessoes", id_: str, motor: str, conta_id: str) -> tuple[ses.Sess
         if fio
         else "recebe a passagem do que já foi feito"
     )
-    conta = f" · {nova.nome}" if nova is not None else ""
-    aviso = f"Agora com o {ses.NOMES_MOTORES[motor]}{conta}: {como}."
+    aviso = f"Agora com o {ses.NOMES_MOTORES[motor]} · {nova.nome}: {como}."
     n.anotar(id_, "sistema", aviso)
     return s, aviso
 
@@ -338,8 +336,6 @@ def ajustar_modelo(n: "Sessoes", id_: str, modelo: str, esforco: str = "") -> se
         s = n.ler(id_)
         if id_ in n.trabalhando():
             raise ses.SessaoErro("essa sessão está trabalhando; espere para trocar o modelo")
-        if s.motor == "antigravity":
-            raise ses.SessaoErro("No Antigravity, escolha o modelo no terminal da sessão: /model.")
         try:
             conta = contas.Contas().achar(s.conta) if s.conta else contas.Contas().em_uso(s.motor)
         except contas.ContaErro:

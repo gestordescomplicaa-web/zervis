@@ -28,7 +28,7 @@ def jwt(claims: dict[str, Any]) -> str:
 
 
 def test_a_padrao_vem_sempre_e_a_nova_ganha_uma_pasta_so_dela(cs: contas.Contas) -> None:
-    assert [c.id for c in cs.listar()] == ["claude:padrao", "codex:padrao"]
+    assert [c.id for c in cs.listar()] == ["claude:padrao", "codex:padrao", "antigravity:padrao"]
     nova = cs.adicionar("codex", "Trabalho")
     pasta = Path(nova.pasta)
     assert pasta.parent == cs.pasta and stat.S_IMODE(pasta.stat().st_mode) == 0o700
