@@ -9,7 +9,7 @@ from zervis import apps, atividade
 from zervis.cerebro import conectores, contas
 from zervis.oficina import arquivos, sessoes_leitura
 from zervis.oficina.manutencao import ORIGEM
-from zervis.oficina.sessoes import Sessao
+from zervis.oficina.sessoes import NOMES_MOTORES, Sessao
 from zervis.portal.acoes.pagina import Pagina
 from zervis.portal.servidor import PedidoInvalido
 
@@ -32,7 +32,7 @@ class AcoesSessoes(Pagina):
             "nome": s.nome,
             "pasta": s.pasta.replace(str(Path.home()), "~", 1),
             "motor": s.motor,
-            "agente": contas.NOMES.get(s.motor, s.motor),
+            "agente": NOMES_MOTORES.get(s.motor, s.motor),
             "conta": self.painel._nome_da_conta(s.conta),
             "modelo": s.modelo,
             "modelos": [

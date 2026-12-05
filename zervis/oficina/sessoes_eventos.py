@@ -13,7 +13,7 @@ from zervis import atividade
 from zervis.cerebro import contas
 from zervis.cerebro.consumo import mil
 from zervis.memoria import aimemory
-from zervis.oficina import continuidade, custo, fallback
+from zervis.oficina import antigravity, continuidade, custo, fallback
 from zervis.oficina import sessoes as ses
 from zervis.oficina.permissoes import PRAZO_CODEX_S, assinatura, resumo
 from zervis.oficina.supervisor import TerminalRemoto
@@ -124,8 +124,8 @@ def _abrir_terminal(
     contexto = rascunho = ""
     if s.passagem and pedido:  # já há um pedido de verdade: vai junto com ele
         pedido = f"{s.passagem}{ses.PEDIDO_AGORA}{pedido}"
-    elif s.passagem and s.motor == "codex" and s.sdk_sessao:
-        rascunho = f"{s.passagem}{ses.PEDIDO_AGORA}"
+    elif s.passagem and (s.motor == antigravity.MOTOR or (s.motor == "codex" and s.sdk_sessao)):
+        rascunho = f"{s.passagem}{ses.PEDIDO_AGORA}"  # o agy não recebe contexto sem pedido
     elif s.passagem:
         contexto = s.passagem
     if s.motor == "claude":
@@ -134,8 +134,15 @@ def _abrir_terminal(
             # Aberta e fechada sem nenhum pedido: o Claude não salvou a conversa, e retomá-la
             # falha ("No conversation found"). Começa uma nova.
             s = n._mudar(id_, sdk_sessao="")
-    else:
+    elif s.motor == "codex":
         ses.confiar_pasta_codex(s)
+    else:
+        try:
+            antigravity.instalar_ganchos()
+        except (OSError, ValueError):
+            raise ses.SessaoErro(
+                "Não foi possível preparar o Antigravity: confira ~/.gemini/config/hooks.json."
+            ) from None
     # Os agentes acham skills na pasta do projeto a cada abertura, mesmo ao retomar uma
     # conversa (instruções novas, não: testes de 13/10/2026), e as listam como skills.
     with contextlib.suppress(OSError):
@@ -157,6 +164,8 @@ def _abrir_terminal(
         else None
     )
     segredos = ses.conectores_codex(externos, bool(permissao))[1] if s.motor == "codex" else {}
+    if s.motor == antigravity.MOTOR:
+        segredos = antigravity.ambiente(n.eventos(id_), chave, permissao)
     if chave:
         segredos = {**segredos, ses.VARIAVEL_PERMISSAO: chave}
         if s.motor == "codex":
@@ -289,7 +298,10 @@ def _consumir_eventos(n: "Sessoes", id_: str) -> None:
 
 
 def _evento(n: "Sessoes", id_: str, e: dict[str, Any]) -> None:
-    """O que os agentes contam pelos hooks (Claude) e pelo notify (Codex)."""
+    """O que os agentes contam pelos hooks (Claude, Antigravity) e pelo notify (Codex)."""
+    if "hookEventName" in e:  # o Antigravity, em camelCase (ADR 0151)
+        antigravity.evento(n, id_, e)
+        return
     nome = str(e.get("hook_event_name") or e.get("type") or "")
     if nome == "SessionStart" and e.get("session_id"):
         # Só uma conversa que já existe em disco: a nova o Claude só salva no primeiro pedido.

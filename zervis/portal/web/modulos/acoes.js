@@ -180,7 +180,15 @@ export const ACOES = {
     const novo = b.dataset.onde === "novo";
     $("ns-campo-pasta").hidden = novo; $("ns-campo-projeto").hidden = !novo; $("ns-campo-isolada").hidden = novo;
   },
-  "ns-motor": (b) => /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-acao="ns-motor"]')).forEach((x) => x.setAttribute("aria-pressed", String(x === b))),
+  "ns-motor": (b) => {
+    /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-acao="ns-motor"]')).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    // O Antigravity guarda o login no chaveiro do sistema, que a sessão protegida não alcança (ADR 0151).
+    const campo = document.getElementById("ns-campo-protegida"), caixa = entradaCampo("ns-protegida"), nota = document.getElementById("ns-protegida-nota");
+    const disponivel = campo?.dataset.disponivel === "true", agy = b.dataset.motor === "antigravity";
+    caixa.disabled = agy || !disponivel;
+    caixa.checked = !agy && disponivel;
+    if (nota) nota.textContent = agy ? " · Indisponível no Antigravity" : disponivel ? "" : " · Indisponível";
+  },
   "ns-criar": async (b) => {
     const novo = !$("ns-campo-projeto").hidden;
     const motor = /** @type {HTMLElement} */ (document.querySelector('[data-acao="ns-motor"][aria-pressed="true"]')).dataset.motor;

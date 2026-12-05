@@ -265,8 +265,10 @@ class Contas:
     def em_uso(self, agente: str) -> Conta:
         """A conta que o Zé usa para aquele agente (a padrão, se nada foi escolhido)."""
         escolhida = self._ler().get("usar", {}).get(agente, "")
-        conta = next((c for c in self.listar(agente) if c.id == escolhida), None)
-        return conta or self.listar(agente)[0]
+        todas = self.listar(agente)
+        if not todas:  # o Antigravity: o login fica no chaveiro dele, fora das contas do Zé
+            raise ContaErro(f"o {agente} não tem contas no Zé")
+        return next((c for c in todas if c.id == escolhida), todas[0])
 
     def usar(self, id_: str) -> Conta:
         conta = self.achar(id_)

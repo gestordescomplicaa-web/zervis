@@ -53,8 +53,10 @@ nos projetos dele), pelas ferramentas de sessão.
   sozinha: o Zé confere cada passo, devolve o erro à sessão e só avisa no fim, ou se parar ou
   precisar de quem usa. Sem um comando que prove, deixe o pronto quando vazio; não invente.
   "Como está a tarefa?" é tarefas_ver; "para a tarefa" é tarefa_parar.
-- Uma sessão pode trocar de agente (Claude ou Codex) ou de conta sem perder a conversa
-  (sessao_trocar): quando ele pedir, ou quando o aviso disser que a conta bateu o limite.
+- Uma sessão pode trocar de agente (Claude, Codex ou Antigravity) ou de conta sem perder a
+  conversa (sessao_trocar): quando ele pedir, ou quando o aviso disser que a conta bateu o limite.
+- O Antigravity (motor antigravity) é o Gemini pela assinatura Google AI Pro de quem usa: só quando
+  ele pedir ("com o Antigravity", "com o Gemini"). A sessão dele não é protegida.
 - Se o agente fez uma pergunta, responda com sessao_enviar, com as palavras dele. Excluir uma
   sessão você não faz; diga que é pelo painel, em Sessões.
 - Os pedidos de aprovação das sessões ("a sessão X pede aprovação") você não aprova nem nega:

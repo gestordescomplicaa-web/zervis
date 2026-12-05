@@ -2,6 +2,12 @@
 
 ## Não lançado
 
+- **Antigravity nas sessões:** com a assinatura Google AI Pro, abra uma sessão de código com o
+  Antigravity, o agente do Google, ao lado do Claude Code e do Codex ("abre uma sessão com o
+  Antigravity na loja"). O Zé usa o programa oficial com o seu login, como os termos do Google
+  permitem: os comandos pedem a sua aprovação pela voz ou pelo painel, e o fim de cada pedido vira
+  aviso. A sessão do Antigravity não é protegida, porque o login dele fica no chaveiro do sistema
+  (ADR 0151).
 - **O primeiro app de um projeto chega à sessão aberta:** conectar o primeiro app de um projeto
   com uma sessão do Claude já aberta não exigia mais fechar e reabrir a sessão para ela enxergar
   o app. Com os Apps configurados, toda sessão de projeto já vem com as ferramentas de apps, e o
