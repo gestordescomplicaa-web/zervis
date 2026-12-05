@@ -58,6 +58,7 @@ log = logging.getLogger("zervis.nucleo.laco")
 NOMES_DOS_MOTORES = {
     "plano": "o Claude pela assinatura",
     "codex": "o Codex pela assinatura",
+    "antigravity": "o Antigravity pela conta Google",
     "contas": "as contas dos agentes",
     "anthropic": "a API da Anthropic",
     "openai": "a API da OpenAI",

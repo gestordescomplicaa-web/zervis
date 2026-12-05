@@ -42,19 +42,22 @@ export async function formSessao() {
   const [pastas, ct, protecao] = await Promise.all([
     api("pastas"), api("contas").catch(() => ({ agentes: [] })), api("sessoes/protecao").catch(() => ({ disponivel: false })),
   ]);
-  const protegida = protecao.disponivel ? "checked" : "disabled";
-  // O agente de partida é o que tem conta conectada: o Claude, a menos que só o Codex tenha.
+  // O agente de partida é o escolhido em Modelos; no automático, o que tem conta conectada: o
+  // Claude, a menos que só o Codex tenha.
   const logado = (/** @type {string} */ id) => !!ct.agentes?.find((a) => a.id === id)?.contas.some((c) => c.logado && !c.provedor);
-  const padrao = !logado("claude") && logado("codex") ? "codex" : "claude";
+  const padrao = ct.sessoes || (!logado("claude") && logado("codex") ? "codex" : "claude");
+  // O Antigravity guarda o login no chaveiro do sistema, que a sessão protegida não alcança (ADR 0151).
+  const agy = padrao === "antigravity";
+  const protegida = protecao.disponivel && !agy ? "checked" : "disabled";
   $("lado-sessao").innerHTML = `<div class="nova-sessao">${cartao("Nova sessão", `
     <label>Nome<input id="ns-nome" placeholder="Ligatia — testes" autocomplete="off"></label>
     <div class="segmentos" role="group" aria-label="Onde">${botao("Pasta existente", "ns-onde", 'data-onde="existente" aria-pressed="true"')}${botao("Projeto novo", "ns-onde", 'data-onde="novo" aria-pressed="false"')}</div>
-    <div class="segmentos" role="group" aria-label="Agente">${botao("Claude", "ns-motor", `data-motor="claude" aria-pressed="${padrao === "claude"}"`)}${botao("Codex", "ns-motor", `data-motor="codex" aria-pressed="${padrao === "codex"}"`)}${botao("Antigravity", "ns-motor", 'data-motor="antigravity" aria-pressed="false"')}</div>
+    <div class="segmentos" role="group" aria-label="Agente">${botao("Claude", "ns-motor", `data-motor="claude" aria-pressed="${padrao === "claude"}"`)}${botao("Codex", "ns-motor", `data-motor="codex" aria-pressed="${padrao === "codex"}"`)}${botao("Antigravity", "ns-motor", `data-motor="antigravity" aria-pressed="${padrao === "antigravity"}"`)}</div>
     <label id="ns-campo-pasta">Pasta<input id="ns-pasta" class="mono" list="ns-pastas" placeholder="~/projetos/…" autocomplete="off" spellcheck="false"></label>
     <datalist id="ns-pastas">${pastas.map((p) => `<option value="${esc(p)}">`).join("")}</datalist>
     <label id="ns-campo-projeto" hidden>Nome da pasta<input id="ns-projeto" class="mono" placeholder="minha-loja" autocomplete="off" spellcheck="false"></label>
     <label class="interruptor" id="ns-campo-isolada"><input type="checkbox" id="ns-isolada"> Cópia isolada (só mexe no projeto quando você aprovar)</label>
-    <label class="interruptor" id="ns-campo-protegida" data-disponivel="${protecao.disponivel}"><input type="checkbox" id="ns-protegida" ${protegida}> Protegida (o agente só vê a pasta do projeto)<span id="ns-protegida-nota">${protecao.disponivel ? "" : " · Indisponível"}</span></label>
+    <label class="interruptor" id="ns-campo-protegida" data-disponivel="${protecao.disponivel}"><input type="checkbox" id="ns-protegida" ${protegida}> Protegida (o agente só vê a pasta do projeto)<span id="ns-protegida-nota">${agy ? " · Indisponível no Antigravity" : protecao.disponivel ? "" : " · Indisponível"}</span></label>
     <div class="linha">${botao("Criar", "ns-criar", "", "principal")}<span class="resultado" id="ns-resultado"></span></div>`)}</div>`;
   conectoresDaNovaSessao();
 }

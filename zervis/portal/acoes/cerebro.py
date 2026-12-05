@@ -48,6 +48,7 @@ class AcoesCerebro(Pagina):
                 for motor, lista in (
                     ("plano", modelos.do_cerebro("claude")),
                     ("codex", modelos.do_cerebro("codex")),
+                    ("antigravity", modelos.do_cerebro("antigravity")),
                     ("anthropic", modelos.CLAUDE),
                     ("omniroute", [{"id": r, "nome": r} for r in self.n.modelos_do_omniroute()]),
                 )

@@ -224,6 +224,8 @@ class Fallback:
                 contexto = (
                     Interrupcao(s.ultimo_pedido, s.modelo, s.esforco, True, s.sdk_sessao)
                     if comprovado
+                    else self._registro_agy(s)
+                    if s.motor == "antigravity"
                     else self._registro(s, atual)
                 )
                 if not contexto.limite or not contexto.pedido:
@@ -258,8 +260,16 @@ class Fallback:
                     estado="erro",
                     limite=True,
                 )
-                if not modelo or not esforco:
-                    self._parada(s, "Escolha um modelo e esforço explícitos antes de continuar.")
+                if not modelo or not esforco or s.motor == "antigravity":
+                    # Sem outra conta do mesmo agente para tentar: outro agente (ADR 0153).
+                    if self._outro_agente(s, pedido):
+                        return
+                    self._parada(
+                        s,
+                        "Limite da conta Google. Nenhum outro agente conectado."
+                        if s.motor == "antigravity"
+                        else "Escolha um modelo e esforço explícitos antes de continuar.",
+                    )
                     return
                 bloqueios = ss._dados.listar("fallback-contas")
                 excluidas = {
@@ -270,7 +280,9 @@ class Fallback:
                 tentativas = ss._dados.ler("fallback-tentativas", id_) or {}
                 excluidas.update(tentativas.get("contas", []))
                 excluidas.add(atual.id)
-                ss._dados.guardar("fallback-tentativas", {"contas": sorted(excluidas)}, id_)
+                ss._dados.guardar(
+                    "fallback-tentativas", {**tentativas, "contas": sorted(excluidas)}, id_
+                )
                 # Evita girar entre contas e também repetir a mesma conta em outras sessões.
                 ss._dados.guardar(
                     "fallback-contas",
@@ -280,6 +292,8 @@ class Fallback:
                 opcoes = candidatas(cs, s.motor, modelo, esforco, excluidas)
                 opcoes = [c for c in opcoes if c.onde.resolve() != atual.onde.resolve()]
                 if not opcoes:
+                    if self._outro_agente(s, pedido):
+                        return
                     self._parada(
                         s,
                         "Nenhuma conta alternativa compatível disponível. "
@@ -354,8 +368,86 @@ class Fallback:
             if self.pendentes.get(id_) is marca:
                 self.cancelar(id_)
 
+    def _registro_agy(self, s: "Sessao") -> Interrupcao:
+        """O agy não deixa registro que o Zé leia: o limite se confirma pela cota da conta
+        (`agy usage`, lida de novo agora), com o grupo do modelo da sessão zerado."""
+        from zervis.oficina import antigravity
+
+        antigravity.esquecer()
+        limite = antigravity.esgotada(antigravity.cota() or [], s.modelo)
+        return Interrupcao(
+            s.ultimo_pedido, s.modelo, s.esforco, limite, s.sdk_sessao, time.time() if limite else 0
+        )
+
+    def _outro_agente(self, s: "Sessao", pedido: str) -> bool:
+        """A sessão continua em outro agente, com a passagem do que já foi feito (ADR 0153). Cada
+        agente uma vez por sessão, até um pedido terminar bem: sem vaivém entre dois no limite."""
+        ss = self.sessoes
+        tentativas = ss._dados.ler("fallback-tentativas", s.id) or {}
+        tentados = {*tentativas.get("agentes", []), s.motor}
+        destino = destino_do_limite(s, tentados)
+        if destino is None:
+            return False
+        motor, modelo = destino
+        from zervis.cerebro.catalogo import rotulo
+        from zervis.oficina.agentes import NOMES_MOTORES
+
+        ss._dados.guardar("fallback-tentativas", {**tentativas, "agentes": sorted(tentados)}, s.id)
+        ss._encerrar_agente(s.id)
+        ss._consumir_eventos(s.id)  # os ganchos do processo antigo, antes de reabrir
+        ss._trocar(s.id, motor, "")
+        ss._mudar(s.id, modelo=modelo, esforco="")
+        com = f", com o {rotulo(modelo)}" if modelo else ""
+        aviso = (
+            f"Limite do {NOMES_MOTORES[s.motor]}: a sessão continua no {NOMES_MOTORES[motor]}{com}."
+        )
+        ss.anotar(s.id, "sistema", aviso)
+        atividade.PADRAO.registrar(
+            "execucao", "Troca automática de agente", sessao=s.id, agente=motor, modelo=modelo
+        )
+        # Libera antes do lançamento: o agente novo pode atingir o limite em seguida.
+        self.cancelar(s.id)
+        final = ss._enviar(s.id, RETOMADA + pedido, "continuacao", None)
+        if ss.ao_terminar:
+            ss.ao_terminar(final, aviso)
+        return True
+
     def _parada(self, s: "Sessao", motivo: str) -> None:
         self.sessoes.anotar(s.id, "sistema", motivo)
         final = self.sessoes._mudar(s.id, estado="erro", resumo=motivo)
         if self.sessoes.ao_terminar:
             self.sessoes.ao_terminar(final, motivo)
+
+
+def modelo_no_antigravity(modelo: str, esforco: str) -> str:
+    """O mesmo Claude pela conta Google ("opus" -> claude-opus-5-5-high), no esforço da sessão ou
+    no alto; outro modelo (o GPT, o padrão do Claude Code), o padrão da conta Google."""
+    from zervis.cerebro import agy
+
+    nome = modelo.lower()
+    familia = "claude-opus" if "opus" in nome else "claude-sonnet" if "sonnet" in nome else ""
+    return agy.modelo_da_familia(familia, esforco or "high") if familia else ""
+
+
+def destino_do_limite(s: "Sessao", tentados: set[str]) -> tuple[str, str] | None:
+    """Para onde vai a sessão no limite, e com que modelo ("": o padrão do agente). O Claude e o
+    Codex vão para o Antigravity, se ele tem login e cota para o modelo (a protegida não: o login
+    dele fica no chaveiro, ADR 0151); o Antigravity vai para o Claude ou o Codex conectado."""
+    from zervis.cerebro import agy
+    from zervis.oficina import antigravity
+
+    if s.motor != "antigravity":
+        if "antigravity" in tentados or s.protegida or not agy.instalado():
+            return None
+        linhas = antigravity.cota()
+        if linhas is None:  # sem login na conta Google
+            return None
+        modelo = modelo_no_antigravity(s.modelo, s.esforco)
+        return None if antigravity.esgotada(linhas, modelo) else ("antigravity", modelo)
+    cs = contas.Contas()
+    for motor in ("claude", "codex"):
+        if motor in tentados or shutil.which(motor) is None:
+            continue
+        if contas.quem(cs.em_uso(motor)).get("logado"):
+            return motor, ""
+    return None

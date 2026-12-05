@@ -111,6 +111,12 @@ export const ACOES = {
     campo.value = "";
     compartilhado.contasTela = r; carregadas.desenharContas(); carregadas.desenharAcesso(); mostrar("resultado-contas", true, r.aviso);
   },
+  "sessoes-agente": async (b) => {
+    const r = await ocupado(b, () => api("sessoes/agente", { agente: b.dataset.agente }));
+    compartilhado.contasTela = r;
+    b.parentElement?.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    toast(r.aviso);
+  },
   "conta-usar": async (b) => {
     const r = await ocupado(b, () => api("conta/usar", { id: b.dataset.id }));
     compartilhado.contasTela = r; carregadas.desenharContas(); toast(r.aviso);

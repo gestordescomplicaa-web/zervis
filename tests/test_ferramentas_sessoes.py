@@ -88,6 +88,9 @@ def test_motor_padrao_e_o_agente_com_conta_conectada(
         def em_uso(self, motor: str) -> contas.Conta:
             return contas.Conta(f"{motor}:t", motor, "T", pasta=str(pastas[motor]))
 
+        def agente_das_sessoes(self) -> str:
+            return ""  # o automático (ADR 0153): o primeiro com conta
+
     monkeypatch.setattr(contas, "Contas", Contas)
     assert g.motor_conectado() == "claude"  # nenhuma: o primeiro
     pastas["codex"].mkdir()

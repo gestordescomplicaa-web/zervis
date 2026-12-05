@@ -14,7 +14,8 @@ Motores, agnósticos de provedor:
   ponte é qualquer proxy compatível (OmniRoute, LiteLLM...), com endereço próprio;
 - `anthropic`: HTTP no formato da Anthropic (Messages em fluxo);
 - `plano`: o Claude pela assinatura, pelo SDK, com a persona enxuta e sem ferramentas (o login
-  do Claude só funciona por ele).
+  do Claude só funciona por ele);
+- `antigravity`: a conta Google pelo agy oficial, com o Claude Sonnet dela (ADR 0153).
 
 As chaves vêm de um arquivo próprio (`chmod 600`) ou da variável de ambiente; nunca da config.
 O HTTP mantém a conexão aberta entre pedidos: o aperto de mão TLS acontece uma vez só.
@@ -35,13 +36,14 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from zervis import lugares, usuario
-from zervis.cerebro import contas
+from zervis.cerebro import agy, contas
 from zervis.cerebro.base import AVISOS_DE_ESPERA, Aprovar, Brain, Espera, EventoCerebro, Fim, Texto
 from zervis.cerebro.consumo import gasto, somar_usos
 from zervis.cerebro.motores import ENDERECOS as ENDERECOS
 from zervis.cerebro.motores import Http as Http
 from zervis.cerebro.motores import Motor as Motor
 from zervis.cerebro.motores import MotorAnthropic as MotorAnthropic
+from zervis.cerebro.motores import MotorAntigravity as MotorAntigravity
 from zervis.cerebro.motores import MotorCodex as MotorCodex
 from zervis.cerebro.motores import MotorContas as MotorContas
 from zervis.cerebro.motores import MotorErro as MotorErro
@@ -120,7 +122,11 @@ def _do_ambiente(motor: str) -> str:
     return ""
 
 
-MOTORES = {"plano", "codex", "contas", "openai", "openrouter", "anthropic", "ponte", "omniroute"}
+MOTORES = {
+    *("plano", "codex", "contas", "antigravity"),
+    *("openai", "openrouter", "anthropic", "ponte", "omniroute"),
+}
+SEM_MODELO = ("codex", "contas", "antigravity")  # vazio: o padrão da conta
 
 
 def palavras(texto: str) -> list[str]:
@@ -241,11 +247,7 @@ def validar_escolha(dados: dict[str, Any]) -> dict[str, Any]:
         local = partes.hostname in ("127.0.0.1", "localhost", "::1")
         if partes.scheme != "https" and not (partes.scheme == "http" and local):
             raise MotorErro("o endereço precisa ser https (ou http na própria máquina)")
-    if (
-        "modelo" in escolha
-        and not escolha["modelo"]
-        and escolha.get("motor") not in ("codex", "contas")
-    ):
+    if "modelo" in escolha and not escolha["modelo"] and escolha.get("motor") not in SEM_MODELO:
         raise MotorErro("o modelo não pode ficar vazio")
     return escolha
 
@@ -285,6 +287,10 @@ def criar_motor(
         return MotorPlano(modelo, pasta, foto)
     if nome == "codex":
         return MotorCodex(modelo, pasta / "codex", foto)
+    if nome == "antigravity":
+        if not agy.instalado():
+            raise MotorErro("O Antigravity não está instalado.")
+        return MotorAntigravity(modelo, pasta / "antigravity", foto)
     if nome == "contas":
         cs = contas.Contas()
         motores: list[Motor] = []
@@ -301,6 +307,8 @@ def criar_motor(
                     motores.append(
                         MotorPlano("sonnet", pasta / conta.id.replace(":", "-"), foto, conta)
                     )
+        if agy.instalado():  # a conta Google por último: o Claude Sonnet dela (ADR 0153)
+            motores.append(MotorAntigravity("", pasta / "antigravity", foto))
         if not motores:
             raise MotorErro("Nenhuma conta de agente configurada.")
         return MotorContas(motores)
@@ -514,9 +522,7 @@ class Roteado:
                 if primeiro:
                     # A autenticação e a troca de conta do CLI podem levar mais que o HTTP.
                     espera = (
-                        max(self.espera_s, 30)
-                        if self.motor.nome in ("contas", "codex")
-                        else self.espera_s
+                        max(self.espera_s, 30) if self.motor.nome in SEM_MODELO else self.espera_s
                     )
                     pedaco = await asyncio.wait_for(fluxo.__anext__(), espera)
                     primeiro = False

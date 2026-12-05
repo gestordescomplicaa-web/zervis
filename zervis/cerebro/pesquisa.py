@@ -3,8 +3,9 @@ abrir sessão.
 
 Uma consulta separada, que só pesquisa e lê páginas: nenhuma ferramenta do Zé, nenhum arquivo,
 nenhum comando. O que uma página tentar mandar fica nela; ao cérebro chega só o resumo, como
-dado. Vai pela conta do Codex em uso (a pesquisa nativa dele, `web_search = "live"`) e, sem ela,
-pelo Claude só com WebSearch e WebFetch, como as automações.
+dado. Vai pela conta do Codex em uso (a pesquisa nativa dele, `web_search = "live"`); sem ela,
+pelo Claude só com WebSearch e WebFetch, como as automações; e, se o Claude não responder, pela
+conta Google com a busca do próprio Antigravity (ADR 0153).
 """
 
 import asyncio
@@ -45,8 +46,8 @@ async def pesquisar(
     modelo_claude: str = "",
     ao_gastar: AoGastar = _nada,
 ) -> str:
-    """O resumo com "Fontes:" no fim. Tenta o Codex e, se ele não der, o Claude. O que cada
-    tentativa gastou vai para `ao_gastar`, também quando ela falha."""
+    """O resumo com "Fontes:" no fim. Tenta o Codex, depois o Claude e, por último, o
+    Antigravity. O que cada tentativa gastou vai para `ao_gastar`, também quando ela falha."""
     texto = f"{data_hora} {pedido}"
     conta = _conta_codex()
     if conta is not None:
@@ -60,7 +61,27 @@ async def pesquisar(
         )
     except Exception as erro:
         log.warning("pesquisa pelo Claude falhou: %s", type(erro).__name__)
-        raise PesquisaErro("A pesquisa na internet não respondeu.") from None
+    from zervis.cerebro import agy
+
+    if agy.instalado():
+        try:
+            return await asyncio.wait_for(_pelo_antigravity(texto, pasta, ao_gastar), ESPERA_S)
+        except Exception as erro:
+            log.warning("pesquisa pelo Antigravity falhou: %s", type(erro).__name__)
+    raise PesquisaErro("A pesquisa na internet não respondeu.")
+
+
+async def _pelo_antigravity(texto: str, pasta: Path, ao_gastar: AoGastar) -> str:
+    """A busca do próprio agy, pela conta Google: roda sem pedir permissão e sem as ferramentas
+    do Zé (provado em 05/12/2026)."""
+    from zervis.cerebro import agy
+
+    resposta, uso = await agy.consultar(texto, PERSONA, pasta / "antigravity", busca=True)
+    if uso:
+        ao_gastar(uso, "Antigravity")
+    if not resposta:
+        raise PesquisaErro("A pesquisa na internet não respondeu.")
+    return resposta
 
 
 def _conta_codex() -> contas.Conta | None:
@@ -156,6 +177,7 @@ async def _pelo_claude(texto: str, pasta: Path, modelo: str, ao_gastar: AoGastar
         )
         resposta = ""
         async for msg in query(prompt=texto, options=opcoes):
+            acesso.conferir(msg)
             if isinstance(msg, AssistantMessage):
                 resposta = "".join(b.text for b in msg.content if isinstance(b, TextBlock)) or (
                     resposta

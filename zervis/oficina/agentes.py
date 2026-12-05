@@ -177,7 +177,9 @@ ANSI = re.compile(r"\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07]*(\x07|\x1b\\)|[@-Z\\-_])"
 LIMITE_TERMINAL = re.compile(
     r"usage limit reached|hit your usage limit|credit balance is too low|out of extra usage"
     r"|hit your (?:weekly|daily|monthly|session) limit"
-    r"|limit will reset|upgrade to pro|purchase more credits",
+    r"|limit will reset|upgrade to pro|purchase more credits"
+    # O agy (ADR 0153): os mesmos sinais que ele próprio usa para cota esgotada.
+    r"|resource_exhausted|exhausted your capacity|out of credits|exceeded your quota",
     re.IGNORECASE,
 )
 

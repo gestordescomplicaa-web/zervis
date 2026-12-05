@@ -105,15 +105,26 @@ def _pasta(sessoes: Sessoes, args: dict[str, Any]) -> str:
 
 
 def motor_conectado() -> str:
-    """O primeiro agente com conta conectada; o Claude também vale pela chave da Anthropic."""
+    """O agente escolhido em Modelos para as sessões novas (ADR 0153), se estiver à mão; senão, o
+    primeiro com conta conectada (o Claude também vale pela chave da Anthropic)."""
+    from zervis.cerebro import agy
+
+    cs = contas.Contas()
+    escolhido = cs.agente_das_sessoes()
+    if escolhido == "antigravity" and agy.instalado():
+        return escolhido  # a conta Google fica no chaveiro dele: o próprio agy pede o login
+    if escolhido in ("claude", "codex") and _conectado(cs, escolhido):
+        return escolhido
     for motor in contas.NOMES:
-        if motor in contas.UMA_CONTA:  # o Antigravity só por escolha de quem usa
-            continue
-        if motor == "claude" and os.environ.get("ANTHROPIC_API_KEY"):
-            return motor
-        if contas.Contas().em_uso(motor).login.is_file():
-            return motor
+        if motor not in contas.UMA_CONTA and _conectado(cs, motor):
+            return motor  # o Antigravity só por escolha de quem usa
     return MOTORES[0]
+
+
+def _conectado(cs: contas.Contas, motor: str) -> bool:
+    if motor == "claude" and os.environ.get("ANTHROPIC_API_KEY"):
+        return True
+    return cs.em_uso(motor).login.is_file()
 
 
 def ferramentas(sessoes: Sessoes | None) -> list[SdkMcpTool[Any]]:
@@ -154,8 +165,9 @@ def ferramentas(sessoes: Sessoes | None) -> list[SdkMcpTool[Any]]:
                 "motor": {
                     "type": "string",
                     "enum": list(MOTORES),
-                    "description": "antigravity: o Gemini pela assinatura Google AI Pro de quem "
-                    "usa (sessão sem a proteção do Zé)",
+                    "description": "Só quando o usuário disser o agente; sem ele, o agente padrão "
+                    "de Modelos. antigravity: a assinatura Google AI Pro de quem usa (sessão sem a "
+                    "proteção do Zé)",
                 },
                 "isolada": {
                     "type": "boolean",

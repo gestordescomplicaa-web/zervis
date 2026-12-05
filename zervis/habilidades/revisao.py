@@ -351,10 +351,17 @@ async def perguntar_ao_modelo(
         )
         texto, uso = "", None
         async for msg in query(prompt=prompt, options=opcoes):
+            acesso.conferir(msg)
             if isinstance(msg, AssistantMessage):
                 texto += "".join(b.text for b in msg.content if isinstance(b, TextBlock))
             elif isinstance(msg, ResultMessage):
                 uso = msg.usage
         return texto, uso
 
-    return await acesso.com_reserva(consultar, "a revisão e a nota do dia")
+    from zervis.cerebro import agy
+
+    return await acesso.com_reserva(
+        consultar,
+        "a revisão e a nota do dia",
+        reserva=lambda: agy.consultar(prompt, sistema or SISTEMA, pasta / "antigravity"),
+    )

@@ -118,6 +118,7 @@ class AcoesConfiguracao(Pagina):
         instalados = {a["id"]: a["instalado"] for a in acesso.agentes()}
         instalados.setdefault("antigravity", shutil.which("agy") is not None)
         return {
+            "sessoes": cs.agente_das_sessoes(),  # o agente das sessões novas ("": automático)
             "agentes": [
                 {
                     "id": agente,
@@ -145,7 +146,7 @@ class AcoesConfiguracao(Pagina):
                     else [],
                 }
                 for agente, nome in contas.NOMES.items()
-            ]
+            ],
         }
 
     def adicionar_conta(self, dados: dict[str, Any]) -> dict[str, Any]:
@@ -176,6 +177,14 @@ class AcoesConfiguracao(Pagina):
         if em_uso:
             self.n.aplicar_acesso()
         return {**self.painel.contas(), "aviso": "Conta removida."}
+
+    def agente_das_sessoes(self, dados: dict[str, Any]) -> dict[str, Any]:
+        agente = str(dados.get("agente", ""))
+        try:
+            contas.Contas().escolher_agente_das_sessoes(agente)
+        except contas.ContaErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+        return {**self.painel.contas(), "aviso": "Agente padrão atualizado."}
 
     def usar_conta(self, dados: dict[str, Any]) -> dict[str, Any]:
         try:
