@@ -1,6 +1,6 @@
 # Mudanças
 
-## Não lançado
+## 0.7.0 (05/12/2026)
 
 - **Menos memória e menos escrita em disco em repouso:** o modo Live e a sala do LiveKit passaram
   a subir sob demanda na primeira conexão (reduzindo a memória do processo principal em ~712 MB e
