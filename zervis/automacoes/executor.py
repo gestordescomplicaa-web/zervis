@@ -59,4 +59,12 @@ async def executar(
         )
         return " ".join(texto.split()), uso
 
-    return await acesso.com_reserva(consultar, "as automações", reserva=pela_conta_google)
+    async def pelo_codex() -> tuple[str, dict[str, Any] | None]:
+        from zervis.cerebro import codex
+
+        texto, uso = await codex.consultar(f"{data_hora} {pedido}", PERSONA, pasta / "codex")
+        return " ".join(texto.split()), uso
+
+    return await acesso.com_reserva(
+        consultar, "as automações", reserva=pela_conta_google, codex_reserva=pelo_codex
+    )
