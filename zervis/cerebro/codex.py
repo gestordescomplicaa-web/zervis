@@ -197,6 +197,32 @@ class CodexBrain(ClaudeBrain):
         await self.reset()
 
 
+def disponivel() -> bool:
+    """Há uma conta do Codex conectada (login ou chave) para consultas de fundo."""
+    from zervis.cerebro import acesso
+
+    return any(a["id"] == "codex" and a["logado"] for a in acesso.agentes())
+
+
+async def consultar(
+    prompt: str, sistema: str, pasta: Path, modelo: str = ""
+) -> tuple[str, dict[str, Any] | None]:
+    """Uma consulta só pelo Codex, reserva das tarefas de fundo quando nem Claude nem Antigravity
+    respondem (ex.: VPS conectada só com Codex)."""
+    cerebro = CodexBrain(modelo, [], pasta, tempo_limite_s=60)
+    texto = ""
+    try:
+        await cerebro.start(sistema)
+        async for evento in cerebro.ask(prompt):
+            if isinstance(evento, Texto):
+                texto += evento.texto
+            elif evento.erro:
+                raise CodexErro(evento.erro)
+        return texto.strip(), cerebro.uso
+    finally:
+        await cerebro.close()
+
+
 async def testar(modelo: str, pasta: Path) -> tuple[bool, str]:
     cerebro = CodexBrain(modelo, [], pasta, tempo_limite_s=20)
     try:
