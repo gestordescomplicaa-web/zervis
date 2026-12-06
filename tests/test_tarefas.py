@@ -285,7 +285,8 @@ def test_a_conferencia_roda_isolada_e_sem_segredos(
     s = replace(mundo.sessoes.criar("Loja", mundo.pasta("loja")), protegida=True)
     assert all(r.passou for r in tarefas.conferir(s, ["make check"]))
     ((comando, pasta, ambiente),) = rodados
-    assert comando[0] == "bwrap" and comando[-2:] == ["make", "check"]
+    assert "bwrap" in comando and comando[-2:] == ["make", "check"]
+    assert "--unshare-net" in comando  # a conferência também não alcança a máquina (ADR 0157)
     assert comando[comando.index("--chdir") + 1] == str(s.onde) and pasta == s.onde
     assert "ZE_TESTE_TOKEN" not in ambiente
     # Protegida sem o isolamento disponível: não roda nada fora dele.

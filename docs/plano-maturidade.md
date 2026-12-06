@@ -214,6 +214,9 @@ ligações, web) chegam a um cérebro com ferramentas.
   bubblewrap. Falta o contêiner da VPS, que vai com a imagem Docker da Frente 4.
   Desde 17/11/2026 a imagem existe (ADR 0096): a sessão fica presa no contêiner, longe da casa
   e das chaves do servidor, mas ainda alcança os dados do Zé no volume. Falta separá-los.
+  Revisão de 05/12/2026: a sessão protegida usava a rede da máquina e, pelo `127.0.0.1`, lia o
+  token do painel e passava como "o próprio PC". Desde o [ADR 0157](adr/0157-rede-propria-na-sessao-protegida.md),
+  rede própria: a internet por uma trava que recusa endereços locais, do Zé só as rotas da sessão.
 - [x] **Cofre de segredos fora do agente:** credencial por chamada, com escopo e prazo; o segredo
   inteiro nunca vai ao modelo.
   [ADR 0075](adr/0075-segredos-fora-do-agente.md): o agente não herda os segredos do Zé (só o

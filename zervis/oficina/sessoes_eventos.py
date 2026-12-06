@@ -190,6 +190,7 @@ def _abrir_terminal(
                     permissao,
                 ),
                 n._dir(id_),
+                permissao or n.ponte.endereco,
             ),
             s.onde,
             ses.ambiente_do_agente(s, segredos),

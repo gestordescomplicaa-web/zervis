@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 from zervis import caminhos
 from zervis.cerebro import contas, mcp_externo
 from zervis.memoria import aimemory
-from zervis.oficina import antigravity, isolamento
+from zervis.oficina import antigravity, isolamento, rede
 from zervis.oficina.permissoes import PRAZO_CODEX_S, PRAZO_S
 
 if TYPE_CHECKING:
@@ -728,8 +728,9 @@ def git_comum(pasta: Path) -> list[Path]:
     return [comum]
 
 
-def isolar(s: "Sessao", comando: list[str], pasta_da_sessao: Path) -> list[str]:
-    """O comando do agente, dentro do isolamento quando a sessão é protegida (ADR 0074)."""
+def isolar(s: "Sessao", comando: list[str], pasta_da_sessao: Path, ze: str = "") -> list[str]:
+    """O comando do agente, dentro do isolamento quando a sessão é protegida (ADR 0074). `ze`: um
+    endereço do painel (o do gancho); dele, a sessão alcança só as rotas dela (ADR 0157)."""
     if not s.protegida:
         return comando
     onde = Path(s.worktree or s.pasta)
@@ -739,4 +740,5 @@ def isolar(s: "Sessao", comando: list[str], pasta_da_sessao: Path) -> list[str]:
     # Onde o agente está instalado de verdade (o executável costuma ser um link para lá).
     if executavel := shutil.which(comando[0]):
         leitura.append(Path(executavel).resolve().parent.parent)
-    return isolamento.envolver(comando, escrita, leitura, pasta=onde)
+    para_fora = rede.Rede(ze=rede.porta_local(ze), memoria=rede.porta_local(aimemory.URL))
+    return isolamento.envolver(comando, escrita, leitura, pasta=onde, rede=para_fora)

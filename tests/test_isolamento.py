@@ -2,6 +2,7 @@
 sessão protegida não lê `~/.ssh/id_*` nem os dados do Zé."""
 
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -57,7 +58,7 @@ def test_so_a_sessao_protegida_roda_no_isolamento(tmp_path: Path) -> None:
     assert isolar(s, ["claude"], tmp_path / "sessao") == ["claude"]
     s.protegida = True
     comando = isolar(s, ["claude", "--resume", "x"], tmp_path / "sessao")
-    assert comando[0] == "bwrap" and comando[-3:] == ["claude", "--resume", "x"]
+    assert "bwrap" in comando and comando[-3:] == ["claude", "--resume", "x"]
     assert ["--bind", str(tmp_path), str(tmp_path)] == comando[
         comando.index(str(tmp_path)) - 1 : comando.index(str(tmp_path)) + 2
     ]
@@ -164,3 +165,34 @@ def test_a_pasta_extra_de_escrita_entra_no_isolamento(tmp_path: Path) -> None:
     comando = isolar(s, ["claude"], tmp_path / "sessao")
     i = comando.index(str(respostas.resolve()))
     assert comando[i - 1] == "--bind" and comando[i + 1] == str(respostas.resolve())
+
+
+def test_links_do_python_em_pasta_propria_entram_no_isolamento(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lição de 06/12/2026 (PR #320): na CI, `UV_PYTHON_INSTALL_DIR` fica fora de
+    `~/.local/share/uv/python`, e `.venv/bin/python` passa por um link intermediário sem versão de
+    patch (`cpython-3.14-... -> cpython-3.14.6-...`). Sem levar esse link para o bwrap, o
+    `execvp` falha com ENOENT; e recriar links que já estão dentro de `.venv` falha no bwrap."""
+    casa = tmp_path / "runner"
+    venv = casa / "repo" / ".venv"
+    py_real = casa / "work" / "uv-python" / "cpython-3.14.6"
+    py_link = casa / "work" / "uv-python" / "cpython-3.14"
+    (venv / "bin").mkdir(parents=True)
+    (py_real / "bin").mkdir(parents=True)
+    (py_real / "bin" / "python3.14").write_text("#!/bin/sh\n")
+    py_link.symlink_to(py_real)
+    (venv / "bin" / "python").symlink_to(py_link / "bin" / "python3.14")
+    (venv / "bin" / "python3").symlink_to("python")
+    projeto = casa / "repo"
+
+    monkeypatch.setattr(sys, "prefix", str(venv))
+    monkeypatch.setattr(sys, "base_prefix", str(py_real))
+    monkeypatch.setattr(sys, "executable", str(venv / "bin" / "python3"))
+
+    comando = isolamento.envolver(["true"], [projeto], casa=casa, pasta=projeto)
+    pares = [
+        (comando[i + 1], comando[i + 2]) for i, arg in enumerate(comando) if arg == "--symlink"
+    ]
+    assert (str(py_real.resolve()), str(py_link)) in pares
+    assert all(not destino.startswith(str(venv)) for _, destino in pares)

@@ -85,7 +85,7 @@ jobs:
               sudo apt-get $apt_rapido update && sudo apt-get install -y --no-install-recommends bubblewrap && break
             done
           fi
-          bwrap --ro-bind / / --dev /dev true
+          bwrap --ro-bind / / --dev /dev --unshare-net true  # com rede própria (ADR 0157)
 
       - name: make check
         run: |

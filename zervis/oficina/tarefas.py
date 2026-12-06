@@ -36,6 +36,7 @@ from typing import Any
 
 from zervis.dados.documentos import Documentos
 from zervis.oficina import agentes, isolamento
+from zervis.oficina.rede import Rede
 from zervis.oficina.sessoes import Sessao, SessaoErro, Sessoes
 
 log = logging.getLogger(__name__)
@@ -515,7 +516,9 @@ class Tarefas:
         for comando in lista:
             partes = shlex.split(comando)
             if isolar:
-                partes = isolamento.envolver(partes, [onde, *agentes.git_comum(onde)], pasta=onde)
+                partes = isolamento.envolver(
+                    partes, [onde, *agentes.git_comum(onde)], pasta=onde, rede=Rede()
+                )
             elif s.protegida:
                 resultados.append(Resultado(comando, 126, "O isolamento não está disponível."))
                 break
