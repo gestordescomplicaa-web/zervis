@@ -76,6 +76,7 @@ class AcoesInicio(Pagina):
         "mensagens",
         "modo_escuta",
         "modo_fala",
+        "modulos_ativos",
         "pendencias",
         "provedor",
         "sessoes",
@@ -117,6 +118,7 @@ class AcoesInicio(Pagina):
             },
             "atualizacao": self.n.atualizacao.foto(),
             "versao": self.n.versoes.foto(),  # a bolinha de "tem atualização" no menu
+            "modulos": dict(self.n.modulos_ativos),  # módulos opcionais ativos (ADR 0158)
             "tela": self.n.ultimo_na_tela,  # [quando, texto]: o painel mostra no Silencioso
             "inicio": os.getpid(),  # muda a cada reinício: o painel recarrega sozinho
         }

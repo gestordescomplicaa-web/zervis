@@ -63,6 +63,7 @@
   "Mensagem": [],
   "Modelos Os modelos de IA e as contas.": [],
   "Modo de fala": [],
+  "Módulos Recursos opcionais fora do núcleo.": [],
   "Nome e fuso": [],
   "Perfil Quem você é e como o dia começa.": [],
   "Prospecção Onde procurar clientes e o que dizer.": [],
@@ -534,6 +535,7 @@
    "conta/entrar(id)"
   ]
  },
+ "modulos": {},
  "perfil": {
   "Enviar música": [],
   "Salvar": [

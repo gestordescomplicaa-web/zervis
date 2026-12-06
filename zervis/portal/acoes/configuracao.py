@@ -5,16 +5,24 @@ import logging
 import shutil
 from typing import Any
 
-from zervis import fuso, usuario
+from zervis import atividade, fuso, modulos, usuario
 from zervis.cerebro import acesso, contas, logins, rapido
 from zervis.portal.acoes.pagina import Pagina
 from zervis.portal.servidor import PedidoInvalido
+from zervis.sistema import maquina as maquina_atual
 
 log = logging.getLogger(__name__)
 
 
 class AcoesConfiguracao(Pagina):
-    dependencias = ("aplicar_acesso", "aplicar_perfil", "cfg", "provedor", "testar_omniroute")
+    dependencias = (
+        "aplicar_acesso",
+        "aplicar_perfil",
+        "cfg",
+        "modulos_ativos",
+        "provedor",
+        "testar_omniroute",
+    )
 
     def configuracao(self) -> dict[str, Any]:
         p = usuario.ler()
@@ -225,3 +233,26 @@ class AcoesConfiguracao(Pagina):
     def fechar_login(self, dados: dict[str, Any]) -> dict[str, Any]:
         logins.PADRAO.fechar(str(dados.get("id", "")))
         return {}
+
+    def modulos(self) -> dict[str, Any]:
+        m = maquina_atual.detectar()
+        return modulos.para_painel(self.n.modulos_ativos, m.modo, m.servidor)
+
+    def alterar_modulo(self, dados: dict[str, Any]) -> dict[str, Any]:
+        chave = str(dados.get("modulo", "")).strip()
+        ativo = bool(dados.get("ativo"))
+        try:
+            novos = modulos.definir(chave, ativo, self.n.cfg["modulos"])
+        except modulos.ModuloInvalido as erro:
+            raise PedidoInvalido(str(erro)) from None
+        self.n.modulos_ativos.clear()
+        self.n.modulos_ativos.update(novos)
+        nome = modulos.POR_ID[chave].nome
+        acao = "ativado" if ativo else "desativado"
+        atividade.PADRAO.registrar(
+            "execucao",
+            f"Módulo {nome}: {acao}",
+            autorizacao="painel",
+        )
+        aviso = f"Módulo {nome} {acao}. Reinicie o Zérvis para atualizar as ferramentas do cérebro."
+        return {**self.painel.modulos(), "aviso": aviso}

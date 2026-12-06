@@ -17,7 +17,7 @@ import time
 from datetime import datetime
 from typing import Any
 
-from zervis import apps, atividade, versoes
+from zervis import apps, atividade, modulos, versoes
 from zervis import navegador as navegador_ze
 from zervis.abertura.servico import Abertura, Externas
 from zervis.atendimento import agente, cliente, projeto
@@ -437,6 +437,7 @@ class Nucleo(
             lambda caminho, titulo: self.imagem_ao_aparelho(caminho, titulo),
             functools.partial(self.imagem_ao_aparelho, salvar=True, guardar=True),
         )
+        self.modulos_ativos = modulos.ler(cfg["modulos"])
         self.ferramentas_por_grupo = ferramentas.por_grupo(
             self.sessoes,
             self.memoria,
@@ -470,6 +471,7 @@ class Nucleo(
             mostrar_camera=functools.partial(self.imagem_ao_aparelho, salvar=True),
             conversa_camera=(self.atender_camera, self.encerrar_camera),
             tarefas=self.tarefas,
+            modulos_ativos=self.modulos_ativos,
         )
         self.proprias = [f for fs in self.ferramentas_por_grupo.values() for f in fs]
         servidor = ferramentas.servidor(self.proprias)
@@ -480,21 +482,21 @@ class Nucleo(
             self._erro(f"mcp.toml: {erro}")
             externos = mcp_externo.Externos()
         self.externos = externos
+        servidores_mcp = {
+            ferramentas.SERVIDOR: servidor,
+            tempo.SERVIDOR: tempo.servidor(self.conversas, self.linha, self.dias),
+            foco_ferramentas.SERVIDOR: foco_ferramentas.servidor(self.foco),
+            **externos.servidores,
+        }
+        livres_mcp: tuple[str, ...] = (*ferramentas.LIVRES, *tempo.LIVRES, *foco_ferramentas.LIVRES)
+        if self.modulos_ativos.get("atendimento", False):
+            servidores_mcp[atendente_ferramentas.SERVIDOR] = atendente_ferramentas.servidor(
+                self.projeto_agente
+            )
+            livres_mcp = (*livres_mcp, *atendente_ferramentas.LIVRES)
         self.extras = catalogo.Extras(
-            {
-                ferramentas.SERVIDOR: servidor,
-                tempo.SERVIDOR: tempo.servidor(self.conversas, self.linha, self.dias),
-                foco_ferramentas.SERVIDOR: foco_ferramentas.servidor(self.foco),
-                atendente_ferramentas.SERVIDOR: atendente_ferramentas.servidor(self.projeto_agente),
-                **externos.servidores,
-            },
-            (
-                *ferramentas.LIVRES,
-                *tempo.LIVRES,
-                *foco_ferramentas.LIVRES,
-                *atendente_ferramentas.LIVRES,
-                *externos.livres,
-            ),
+            servidores_mcp,
+            (*livres_mcp, *externos.livres),
             bloqueadas=tuple(externos.bloqueadas),
             foto=self._foto_do_cerebro,
             prechecar=primeiro_de(

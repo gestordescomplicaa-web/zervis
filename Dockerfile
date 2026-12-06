@@ -24,6 +24,7 @@ ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python \
     UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1 \
     ZERVIS_CONTEINER=1 \
+    ZERVIS_MODO=servidor \
     ZERVIS_PAINEL_PORTA=8795 \
     PATH=/opt/zervis/.venv/bin:/opt/ferramentas/bin:/home/ze/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/bin
 

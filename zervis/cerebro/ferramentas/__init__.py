@@ -12,13 +12,13 @@ Apagar não existe aqui de propósito: excluir uma sessão é no painel (decisã
 
 import dataclasses
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 from claude_agent_sdk import McpSdkServerConfig, SdkMcpTool, create_sdk_mcp_server
 
-from zervis import atividade, metricas_site
+from zervis import atividade, metricas_site, modulos
 from zervis import visuais as visuais_do_chat
 from zervis.automacoes.jobs import Jobs
 from zervis.cerebro.ferramentas import anexos as g_anexos
@@ -298,6 +298,7 @@ def montar(
     mostrar_camera: Callable[[Path, str], str] | None = None,
     conversa_camera: tuple[Callable[[], str], Callable[[], str]] | None = None,
     tarefas: Tarefas | None = None,
+    modulos_ativos: Mapping[str, bool] | None = None,
 ) -> list[SdkMcpTool[Any]]:
     """As ferramentas do servidor `jarvis` (a pasta do Zé lista os nomes como conexões),
     cada uma registrada na atividade ao rodar (ADR 0025)."""
@@ -305,6 +306,7 @@ def montar(
         sessoes, memoria, skills, pendencias, jobs, sistema, diario, tela, manutencao, sobre,
         pesquisar, acervo, leads, instagram, buscador, vigia, pesquisas, projetos, impressora,
         tela_tv, camera_dispositivo, vigia_camera, mostrar_camera, conversa_camera, tarefas,
+        modulos_ativos,
     )  # fmt: skip
     return [f for fs in grupos.values() for f in fs]
 
@@ -335,9 +337,12 @@ def por_grupo(
     mostrar_camera: Callable[[Path, str], str] | None = None,
     conversa_camera: tuple[Callable[[], str], Callable[[], str]] | None = None,
     tarefas: Tarefas | None = None,
+    modulos_ativos: Mapping[str, bool] | None = None,
 ) -> dict[str, list[SdkMcpTool[Any]]]:
     """As mesmas ferramentas, por grupo (o módulo de cada uma): o Zé diz o que sabe fazer por
-    área (ADR 0045). Grupo sem ferramenta (o serviço não existe aqui) fica de fora."""
+    área (ADR 0045). Grupo sem ferramenta (o serviço não existe aqui) ou de módulo opcional
+    desligado (ADR 0158) fica de fora."""
+    fora = modulos.grupos_desligados(modulos_ativos) if modulos_ativos is not None else frozenset()
     grupos = {
         "sessoes": g_sessoes.ferramentas(sessoes),
         "tarefas": g_tarefas.ferramentas(sessoes, tarefas),
@@ -372,7 +377,9 @@ def por_grupo(
         "anexos": g_anexos.ferramentas(anexos_do_chat.PADRAO),
         "visuais": g_visuais.ferramentas(visuais_do_chat.PADRAO),
     }
-    return {nome: [auditada(f) for f in fs] for nome, fs in grupos.items() if fs}
+    return {
+        nome: [auditada(f) for f in fs] for nome, fs in grupos.items() if fs and nome not in fora
+    }
 
 
 def auditada(ferramenta: SdkMcpTool[Any]) -> SdkMcpTool[Any]:

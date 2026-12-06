@@ -2683,3 +2683,63 @@ def test_visual_no_chat_isolado_sem_recarregar_e_com_parametros(tmp_path: Path) 
 
     with _painel(tmp_path, leituras_vivas={"conversa": conversa}, visuais=loja) as (dep, end):
         asyncio.run(conferir(dep, end))
+
+
+@pytest.mark.skipif(CHROMIUM is None, reason="Chromium não encontrado nesta máquina")
+def test_menu_esconde_modulos_desligados_e_reexibe_ao_ativar(tmp_path: Path) -> None:
+    """ADR 0158: instalação limpa mostra só o núcleo no menu e esconde áreas vazias (Negócio,
+    Casa); ativar um módulo em Ajustes → Módulos exibe o item na hora."""
+    base = json.loads(RESPOSTAS.read_text())["leituras"]
+    ativos = {k: False for k in base["estado"]["modulos"]}
+
+    def estado() -> dict[str, Any]:
+        e: dict[str, Any] = copy.deepcopy(base["estado"])
+        e["modulos"] = dict(ativos)
+        return e
+
+    def ler_modulos() -> dict[str, Any]:
+        m: dict[str, Any] = copy.deepcopy(base["modulos"])
+        m["ativos"] = dict(ativos)
+        for item in m["itens"]:
+            item["ativo"] = ativos[item["id"]]
+        return m
+
+    def alterar(dados: dict[str, Any]) -> dict[str, Any]:
+        ativos[str(dados["modulo"])] = bool(dados["ativo"])
+        return {**ler_modulos(), "aviso": "Módulo atualizado."}
+
+    async def conferir(depuracao: str, endereco: str) -> None:
+        async with websockets.connect(depuracao, max_size=None) as ws:
+            nav = _Navegador(ws)
+            await _carregar(nav, endereco + "#ajustes")
+            await _esperar(nav, "document.querySelector('nav a[data-secao=marketing]').hidden")
+            visiveis = await nav.avaliar(
+                "[...document.querySelectorAll('.lateral > nav a[data-secao]')]"
+                ".filter((a) => !a.hidden).map((a) => a.dataset.secao)"
+            )
+            assert "sessoes" in visiveis and "apps" in visiveis
+            assert "marketing" not in visiveis and "dispositivos" not in visiveis
+            assert "imersao" not in visiveis and "projetos3d" not in visiveis
+            areas = await nav.avaliar(
+                "[...document.querySelectorAll('.lateral > nav .area-menu')]"
+                ".filter((el) => !el.hidden).map((el) => el.textContent.trim())"
+            )
+            assert areas == ["Trabalho", "O Zé"]
+            await _carregar(nav, endereco + "#modulos")
+            await _esperar(nav, "!!document.querySelector('[data-modulo=marketing]')")
+            await nav.avaliar("document.querySelector('[data-modulo=marketing]').click()")
+            await _esperar(nav, "!document.querySelector('nav a[data-secao=marketing]').hidden")
+            areas_depois = await nav.avaliar(
+                "[...document.querySelectorAll('.lateral > nav .area-menu')]"
+                ".filter((el) => !el.hidden).map((el) => el.textContent.trim())"
+            )
+            assert "Negócio" in areas_depois and "Casa" not in areas_depois
+            assert not nav.erros, nav.erros
+
+    with _painel(
+        tmp_path,
+        estado=estado,
+        leituras_vivas={"modulos": ler_modulos},
+        extras={"modulos/alterar": alterar},
+    ) as (dep, end):
+        asyncio.run(conferir(dep, end))

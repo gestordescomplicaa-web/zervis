@@ -17,6 +17,7 @@ export const compartilhado = {
   filaTerminalWs: [], // painel.js
   loginTela: null, // modulos/modelos.js
   /** @type {Record<string, any>} */ modelo: {}, // modulos/modelos.js
+  /** @type {Record<string, boolean> | null} */ modulos: null, // modulos/navegacao.js
   modoBusca: "nomes", // paginas/sessoes.js
   // Cada troca de página ganha um número. Clicando rápido, a página anterior ainda espera o Zé
   // quando a nova abre: ao voltar, ela não desenha, não mostra erro e não liga relógio.

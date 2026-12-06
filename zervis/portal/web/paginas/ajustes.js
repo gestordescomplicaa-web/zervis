@@ -1,5 +1,6 @@
 import { ACOES } from "../modulos/acoes.js";
 import { ICONES, icone } from "../modulos/casca.js";
+import { compartilhado } from "../modulos/estado.js";
 import { PAGINAS, cabeca, esc, sub } from "../painel.js";
 
 // A página Ajustes (ADR 0135): tudo o que se configura no Zé, por assunto, com busca. Cada ajuste
@@ -21,9 +22,12 @@ const ASSUNTOS = [
   ["prospeccao", "Prospecção", "Onde procurar clientes e o que dizer.", "cidade ramos oferta disparo",
     [["Configuração", "Configuração"], ["Mensagem", "Mensagem"], ["Fontes", "Fontes"]]],
   ["conectores", "Conectores", "Integrações com outros sistemas.", "mcp n8n navegador integracao", []],
+  ["modulos", "Módulos", "Recursos opcionais fora do núcleo.", "modulos opcionais nucleo imersao atendimento marketing prospeccao dispositivos 3d", []],
   ["atualizacoes", "Atualizações", "Versões novas do Zé.", "versao canal atualizar",
     [["Canal", "Canal"], ["Versão", "Versão"]]],
 ];
+
+const OPCIONAIS = new Set(["atendimento", "marketing", "prospeccao"]);
 
 /** Sem acento e em minúsculas, para a busca. @param {string} t */
 const simples = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -35,7 +39,7 @@ PAGINAS.ajustes = async () => `${cabeca("Ajustes")}${sub("Tudo o que se configur
   <div class="ajustes-hub">
     <label class="busca-ajustes">${icone("search")}<input type="search" id="ajustes-busca" placeholder="Buscar ajuste" autocomplete="off" aria-label="Buscar ajuste"></label>
     <p class="pela-voz">${icone("mic")}Pela voz: “Zé, como eu ligo o Live?”</p>
-    <div class="assuntos">${ASSUNTOS.map(([pagina, titulo, descricao, palavras, ajustes]) => `<section class="cartao assunto" data-busca="${esc(simples(`${titulo} ${descricao} ${palavras}`))}">
+    <div class="assuntos">${ASSUNTOS.filter(([pagina]) => !OPCIONAIS.has(pagina) || compartilhado.modulos?.[pagina] !== false).map(([pagina, titulo, descricao, palavras, ajustes]) => `<section class="cartao assunto" data-busca="${esc(simples(`${titulo} ${descricao} ${palavras}`))}">
       <button type="button" class="titulo-assunto" data-acao="ajustes-ir" data-pagina="${pagina}" data-alvo=""><span class="icone-assunto">${icone(ICONES[pagina] || "settings")}</span><span class="nome"><strong>${esc(titulo)}</strong><small>${esc(descricao)}</small></span>${icone("chevron-right")}</button>
       ${ajustes.length ? `<ul class="ajustes">${ajustes.map(([nome, alvo]) => ajuste(pagina, nome, alvo)).join("")}</ul>` : ""}
     </section>`).join("")}</div>
