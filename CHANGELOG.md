@@ -1,5 +1,12 @@
 # Mudanças
 
+## Não lançado
+
+- **A sessão protegida não alcança mais o painel nem a rede de casa:** o isolamento tem rede
+  própria. A internet segue por uma trava que recusa endereços locais, e do Zé a sessão alcança
+  só o gancho de permissão e os conectores. Antes, de dentro de uma sessão protegida, a página do
+  painel entregava o token e o pedido valia como o próprio computador (ADR 0157).
+
 ## 0.7.0 (05/12/2026)
 
 - **Menos memória e menos escrita em disco em repouso:** o modo Live e a sala do LiveKit passaram

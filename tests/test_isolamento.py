@@ -57,7 +57,7 @@ def test_so_a_sessao_protegida_roda_no_isolamento(tmp_path: Path) -> None:
     assert isolar(s, ["claude"], tmp_path / "sessao") == ["claude"]
     s.protegida = True
     comando = isolar(s, ["claude", "--resume", "x"], tmp_path / "sessao")
-    assert comando[0] == "bwrap" and comando[-3:] == ["claude", "--resume", "x"]
+    assert "bwrap" in comando and comando[-3:] == ["claude", "--resume", "x"]
     assert ["--bind", str(tmp_path), str(tmp_path)] == comando[
         comando.index(str(tmp_path)) - 1 : comando.index(str(tmp_path)) + 2
     ]

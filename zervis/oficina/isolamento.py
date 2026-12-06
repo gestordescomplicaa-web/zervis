@@ -11,18 +11,23 @@ para leitura, e a pasta pessoal é trocada por uma vazia. Dela voltam só:
 Fora ficam o `~/.ssh`, o resto do `~/.config`, os dados do Zé e das outras sessões, as chaves, o
 navegador, o `/run/user/<uid>` (D-Bus, chaveiro, ssh-agent) e os outros processos da máquina.
 O ambiente do agente vai sem as variáveis de segredo do Zé (`agentes.sem_segredos`), protegida
-ou não. A rede continua: o agente precisa da API do modelo, e o gancho de permissão fala com o
-Zé por `127.0.0.1`.
+ou não. A rede também é própria (ADR 0157, `rede.py`): só o 127.0.0.1 de dentro; para fora, a
+internet por uma trava que recusa a rede local, e do Zé só as rotas da sessão.
 Não é um contêiner: o processo é do mesmo usuário, só não enxerga o resto.
 """
 
 import functools
 import os
+import secrets
 import shutil
 import subprocess
 import sys
 from collections.abc import Iterable
 from pathlib import Path
+
+from zervis.oficina.rede import Rede
+
+DENTRO = Path(__file__).with_name("rede_dentro.py")  # entra sozinho no isolamento
 
 # O que da pasta pessoal o agente precisa para rodar (só leitura), relativo a ela.
 DA_CASA = (
@@ -40,13 +45,14 @@ DA_CASA = (
 
 @functools.cache
 def disponivel() -> bool:
-    """O bubblewrap existe e consegue criar o espaço isolado (alguns sistemas bloqueiam)."""
+    """O bubblewrap existe e consegue criar o espaço isolado, com rede própria (alguns sistemas
+    bloqueiam)."""
     bwrap = shutil.which("bwrap")
     if bwrap is None:
         return False
     try:
         feito = subprocess.run(  # noqa: S603 (caminho resolvido, argumentos fixos)
-            [bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "true"],
+            [bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--unshare-net", "true"],
             capture_output=True,
             timeout=10,
         )
@@ -67,14 +73,17 @@ def envolver(
     casa: Path | None = None,
     pasta: Path | None = None,
     runtime: Path | None = None,
+    rede: Rede | None = None,
 ) -> list[str]:
-    """O `comando` dentro do isolamento. Caminhos que não existem ficam de fora."""
+    """O `comando` dentro do isolamento. Caminhos que não existem ficam de fora. A rede é a
+    própria do isolamento; com `rede`, também os caminhos para fora que ela abre (ADR 0157)."""
     casa = casa or Path.home()
     args = [
         "bwrap",
         "--ro-bind", "/", "/",
         "--dev", "/dev",
         "--unshare-pid",  # só os processos da sessão: nem a lista nem os comandos dos outros
+        "--unshare-net",  # só o 127.0.0.1 de dentro: nem o painel, nem a rede de casa
         "--proc", "/proc",
         "--tmpfs", "/tmp",  # noqa: S108 (um /tmp novo e vazio, só dentro do isolamento)
         "--tmpfs", str(casa),
@@ -86,9 +95,14 @@ def envolver(
     vistos: set[str] = set()
     # O que o isolamento troca por vazio: só o que mora aqui precisa voltar.
     escondidas = [casa.resolve(), Path("/tmp").resolve()]  # noqa: S108
+    privada = Path("/tmp")  # noqa: S108 (vazia lá dentro: a pasta da rede monta por cima)
     if runtime is not None and runtime.is_dir():
         args += ["--tmpfs", str(runtime.resolve())]
         escondidas.append(runtime.resolve())
+        privada = runtime.resolve()
+    tokens = rede.tokens() if rede is not None else []
+    # Os sockets dos caminhos para fora: criados pelo processo de fora antes do bubblewrap.
+    pasta_rede = privada / f"zervis-rede-{secrets.token_hex(6)}"
 
     def escondido(caminho: Path) -> bool:
         return any(caminho.is_relative_to(raiz) for raiz in escondidas)
@@ -111,12 +125,20 @@ def envolver(
 
     for relativo in DA_CASA:
         ligar("--ro-bind", casa / relativo)
-    for caminho in [*leitura, *_python_do_ze()]:
+    for caminho in [*leitura, *_python_do_ze(), *([DENTRO] if tokens else [])]:
         ligar("--ro-bind", caminho)
     for caminho in escrita:  # por último: valem por cima de uma leitura que as contenha
         vistos.discard(str(caminho.resolve()))
         ligar("--bind", caminho)
+    if tokens:
+        args += ["--bind", str(pasta_rede), str(pasta_rede)]
     args += ["--die-with-parent"]
     if pasta is not None:
         args += ["--chdir", str(pasta)]
-    return [*args, "--", *comando]
+    if not tokens:
+        return [*args, "--", *comando]
+    # `-I`: o Python não procura módulos na pasta atual, que é a do projeto (um `zervis/` do
+    # projeto não pode tomar o lugar do Zé aqui fora).
+    fora = [sys.executable, "-I", "-m", "zervis.oficina.rede", str(pasta_rede), *tokens, "--"]
+    dentro = [sys.executable, "-I", str(DENTRO), str(pasta_rede), *tokens, "--"]
+    return [*fora, *args, "--", *dentro, *comando]

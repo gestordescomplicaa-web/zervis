@@ -26,7 +26,8 @@ Zé".
    navegador. Desde 10/11/2026 também os outros processos da máquina (`--unshare-pid`): o
    agente não vê a lista nem a linha de comando deles.
 3. **A rede continua:** o agente precisa da API do modelo, e o gancho de permissão fala com o Zé
-   por `127.0.0.1`.
+   por `127.0.0.1`. Desde 05/12/2026 a rede é própria ([ADR 0157](0157-rede-propria-na-sessao-protegida.md)):
+   pelo `127.0.0.1` da máquina, o agente alcançava o painel inteiro.
 4. **Ligada sessão a sessão**, como o plano pede: vira o padrão depois de umas semanas sem
    quebrar nada. Sem o bubblewrap, a sessão protegida não é criada (a mensagem diz o que
    instalar); o modo antigo pelo SDK também não a aceita, porque não passaria pelo isolamento.
@@ -45,7 +46,7 @@ Zé".
 
 - Dentro da sessão protegida, `git push` por SSH e o `gh` não funcionam (as chaves ficam fora).
   É de propósito: publicar segue pelo usuário, como as regras das sessões já pediam.
-- Não é um contêiner: o processo é do mesmo usuário e a rede é a mesma. Na VPS, o plano prevê um
+- Não é um contêiner: o processo é do mesmo usuário (a rede é própria desde o ADR 0157). Na VPS, o plano prevê um
   contêiner (fica para a Fase C).
 - Falta: o cofre de segredos (o ambiente sem os segredos do
   Zé e o `/run/user` escondido entraram no [ADR 0075](0075-segredos-fora-do-agente.md); os
