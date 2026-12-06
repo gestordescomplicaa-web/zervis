@@ -139,6 +139,8 @@ def test_servidor_preserva_linger_e_primeiro_acesso(instalacao: tuple[Path, Path
     assert "uv run python -m zervis.portal.primeiro_acesso" in comandos
     assert "setsid " not in comandos
     assert "import-environment" not in comandos
+    modo = Path(os.environ["XDG_CONFIG_HOME"]) / "systemd/user/zervis.service.d/modo.conf"
+    assert "Environment=ZERVIS_MODO=servidor" in modo.read_text()
 
 
 def test_pc_preserva_porta_escolhida_no_servico_atalho_e_conferencia(

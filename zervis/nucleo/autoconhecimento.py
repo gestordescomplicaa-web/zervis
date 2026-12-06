@@ -46,6 +46,7 @@ class Retrato:
     maquina: str = ""
     versao: str = ""
     extras: list[str] = field(default_factory=list)
+    modulos_ativos: dict[str, bool] | None = None
 
 
 # O que cada grupo de ferramentas do servidor `jarvis` faz, em uma linha (as chaves são os módulos
@@ -255,7 +256,7 @@ def texto(
         partes.append(texto_das_capacidades(cap))
     if hist is not None:
         partes.append(texto_do_historico(hist))
-    return "\n\n".join([*partes, mapa.texto(), MAPA])
+    return "\n\n".join([*partes, mapa.texto(r.modulos_ativos), MAPA])
 
 
 def _lista(itens: Sequence[str], maximo: int) -> str:

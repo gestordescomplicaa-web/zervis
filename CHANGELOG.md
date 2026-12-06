@@ -2,6 +2,12 @@
 
 ## Não lançado
 
+- **Núcleo limpo com módulos opcionais e modo explícito PC/servidor:** instalações novas nascem
+  apenas com o núcleo universal no menu e nas ferramentas do cérebro; *Redes sociais, Empresas,
+  Marketing, Prospecção, Imersão 3D, Projetos 3D* e *Dispositivos* ficam em **Ajustes → Módulos**
+  (ou `[modulos]` no `config.toml`). O modo da máquina agora pode ser fixado por `ZERVIS_MODO` ou
+  `[maquina].modo` (`auto`, `pc`, `servidor`), aplicado automaticamente no Docker e no instalador
+  de VPS (ADR 0158).
 - **A sessão protegida não alcança mais o painel nem a rede de casa:** o isolamento tem rede
   própria. A internet segue por uma trava que recusa endereços locais, e do Zé a sessão alcança
   só o gancho de permissão e os conectores. Antes, de dentro de uma sessão protegida, a página do

@@ -1,6 +1,7 @@
 {
  "leituras": {
   "navegador": {"disponivel": true, "falta": "", "aberto": false, "endereco": "", "titulo": "", "modo": "ze", "parado": false, "passo": null, "passos": []},
+  "modulos": {"modo": "auto", "servidor": false, "ativos": {"atendimento": true, "empresas": true, "marketing": true, "prospeccao": true, "imersao": true, "projetos3d": true, "dispositivos": true}, "itens": [{"id": "atendimento", "nome": "Redes sociais", "descricao": "WhatsApp conectado, atendimento automático e Instagram.", "ativo": true, "so_pc": false}, {"id": "empresas", "nome": "Empresas", "descricao": "Empresas geridas, grupos de WhatsApp e vitrines.", "ativo": true, "so_pc": false}, {"id": "marketing", "nome": "Marketing", "descricao": "Site, blog, posts, vídeos e métricas do Instagram.", "ativo": true, "so_pc": false}, {"id": "prospeccao", "nome": "Prospecção", "descricao": "Busca de empresas, qualificação e envio pelo WhatsApp.", "ativo": true, "so_pc": false}, {"id": "imersao", "nome": "Imersão 3D", "descricao": "Avatar holográfico, cenas 3D e controle por gestos.", "ativo": true, "so_pc": false}, {"id": "projetos3d", "nome": "Projetos 3D", "descricao": "Peças 3D, fatiamento e impressão.", "ativo": true, "so_pc": true}, {"id": "dispositivos", "nome": "Dispositivos", "descricao": "Aparelhos da rede local (câmera, impressora e TV).", "ativo": true, "so_pc": true}]},
   "roteiros": [{"nome": "distancia-no-maps", "titulo": "Distância no Maps", "quando": "Quando eu pedir a distância entre duas cidades.", "valores": [{"chave": "origem", "rotulo": "Origem", "exemplo": "Caruaru"}, {"chave": "destino", "rotulo": "Destino", "exemplo": "Recife"}], "passos": ["Abrir google.com/maps", "Clicar em \"Rotas\"", "Digitar \"{origem}\" em \"Ponto de partida\"", "Digitar \"{destino}\" em \"Destino\"", "Apertar Enter"], "pronto": "A rota aparece com a distância em km.", "ligada": true, "usos": 4, "tokens_gravar": 21400}],
   "prospeccao": {"config": {"ligada": true, "sozinho": false, "cidade": "Caruaru, PE", "ramos": ["clínica odontológica", "imobiliária"], "oferta": "Automação de atendimento no WhatsApp.", "por_dia": 2, "convite": "um diagnóstico gratuito de 20 minutos", "link": "https://calendar.app.google/exemplo", "link_na_mensagem": true, "vagas": "5 diagnósticos por mês"}, "apify": true, "obter_chave": "https://console.apify.com/settings/integrations", "hoje": {"enviadas": 1, "limite": 2}, "proximo": "Hoje, 14:20", "horario": "Dias úteis, das 9h às 17h", "contagem": {"nova": 0, "aprovar": 1, "fila": 1, "enviada": 20, "respondeu": 1, "reuniao": 0, "sem_interesse": 3, "descartada": 14}, "aguardando": [{"id": "a2", "nome": "Imobiliária Centro", "status": "aprovar", "rotulo": "Aguardando aprovação", "motivo": "", "ramo": "Dentista", "dono": "", "cargo": "", "telefones": [{"numero": "5581999887766", "origem": "Receita"}], "nota": 78, "sinal": "Clientes reclamam da demora no WhatsApp.", "mensagem": "Oi, Carlos, tudo bem?", "link": "https://maps.google.com/?cid=1", "cnpj": "11.222.333/0001-81", "enviado": 0, "resposta": "", "erro": "", "atualizado": 1795000000}], "erro": "", "ocupado": false, "grupos": [{"ramo": "Clínica odontológica", "total": 24, "contagem": {"enviada": 20, "respondeu": 1, "sem_interesse": 2, "fila": 1}, "empresas": [{"id": "a3", "nome": "Sorrir Clínica", "status": "respondeu", "rotulo": "Respondeu", "telefone": "5581999887766", "resposta": "Pode falar, <b>quem é</b>?", "erro": ""}, {"id": "a5", "nome": "Odonto Vida", "status": "fila", "rotulo": "Na fila de envio", "telefone": "558137210000", "resposta": "", "erro": "WhatsApp desconectado."}, {"id": "a1", "nome": "Clínica Sorriso Perfeito <img src=x onerror=alert(1)>", "status": "enviada", "rotulo": "Enviada", "telefone": "5581999887766", "resposta": "", "erro": ""}]}, {"ramo": "Imobiliária", "total": 1, "contagem": {"sem_interesse": 1}, "empresas": [{"id": "a6", "nome": "Imobiliária Norte", "status": "sem_interesse", "rotulo": "Sem interesse", "telefone": "", "resposta": "Não tenho interesse.", "erro": ""}]}], "descartadas": 14},
   "empresas": {"empresas": [{"id": "padaria", "nome": "Padaria", "grupo": "120363000000000001@g.us", "grupo_nome": "Padaria — equipe", "pasta": "~/projetos/padaria", "ligada": true, "criada": "2026-11-18T14:00:00-03:00", "vitrine": "~/.local/share/zervis/empresas/padaria/vitrine", "publicados": 2, "sobre": "Abrimos das 6h às 20h."}], "pastas": ["~/projetos/padaria"]},
@@ -521,6 +522,15 @@
    "versao": {
     "disponivel": true,
     "rodando": false
+   },
+   "modulos": {
+    "atendimento": true,
+    "empresas": true,
+    "marketing": true,
+    "prospeccao": true,
+    "imersao": true,
+    "projetos3d": true,
+    "dispositivos": true
    }
   },
   "foco": {

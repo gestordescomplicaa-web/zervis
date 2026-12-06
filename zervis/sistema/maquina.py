@@ -10,6 +10,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from zervis import ambiente, config
 from zervis.presenca import hyprland
 from zervis.sistema import catalogo
 
@@ -20,31 +21,36 @@ class Maquina:
     omarchy: bool  # há ações do Omarchy no catálogo
     tela: bool  # há uma sessão gráfica
     audio: bool  # há o microfone e o alto-falante locais (PulseAudio ou PipeWire)
+    modo: str = "auto"  # "auto", "pc" ou "servidor" (ADR 0158)
 
     @property
     def servidor(self) -> bool:
         """Sem tela nem áudio: ninguém senta na frente dela, o acesso é sempre de fora."""
+        if self.modo == "servidor":
+            return True
+        if self.modo == "pc":
+            return False
         return not (self.omarchy or self.tela or self.audio)
 
     def para_persona(self) -> str:
-        if self.omarchy:
-            corpo = (
-                f"{self.sistema} com Omarchy, tela e áudio: você opera este computador pelas "
-                "ações do Omarchy (seção A máquina)."
-            )
-        elif self.tela or self.audio:  # o serviço nem sempre recebe DISPLAY da sessão gráfica
-            corpo = (
-                f"{self.sistema}, com tela, sem as ações do Omarchy: volume, brilho, tema e "
-                "janelas deste computador você não muda. Se ele pedir, diga que nesta máquina "
-                "isso não está disponível."
-            )
-        else:
+        if self.servidor:
             corpo = (
                 f"Um servidor sem tela nem áudio ({self.sistema}). Quem usa fala com você pelo "
                 "navegador ou pelo celular e ouve a sua voz por lá. Aqui não há janela, Núcleo na "
                 "tela, câmera nem ações do Omarchy: se ele pedir algo da tela ou do computador "
                 "dele, diga que neste servidor não dá. As sessões de código trabalham nos "
                 "projetos deste servidor."
+            )
+        elif self.omarchy:
+            corpo = (
+                f"{self.sistema} com Omarchy, tela e áudio: você opera este computador pelas "
+                "ações do Omarchy (seção A máquina)."
+            )
+        else:  # o serviço nem sempre recebe DISPLAY da sessão gráfica
+            corpo = (
+                f"{self.sistema}, com tela, sem as ações do Omarchy: volume, brilho, tema e "
+                "janelas deste computador você não muda. Se ele pedir, diga que nesta máquina "
+                "isso não está disponível."
             )
         return f"## Esta máquina\n{corpo}"
 
@@ -59,6 +65,18 @@ def nome_do_sistema(os_release: Path = Path("/etc/os-release")) -> str:
     return "Linux"
 
 
+def modo_configurado() -> str:
+    """Modo explícito: `ZERVIS_MODO` no ambiente vence `config.toml [maquina].modo` (ADR 0158)."""
+    do_ambiente = ambiente.ler("MODO").strip().lower()
+    if do_ambiente in config.MODOS_MAQUINA:
+        return do_ambiente
+    try:
+        da_config = str(config.carregar()["maquina"]["modo"])
+    except config.ConfigInvalida:
+        return "auto"
+    return da_config if da_config in config.MODOS_MAQUINA else "auto"
+
+
 @functools.cache
 def detectar() -> Maquina:
     """Uma vez por processo: a máquina não muda enquanto o Zé roda."""
@@ -70,4 +88,5 @@ def detectar() -> Maquina:
         omarchy=catalogo.tem_omarchy(),
         tela=tela,
         audio=Path("/usr/bin/parec").exists(),
+        modo=modo_configurado(),
     )

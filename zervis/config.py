@@ -11,12 +11,17 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from zervis import lugares
+from zervis import lugares, modulos
 
 VERSAO = 1
 CAMINHO = lugares.CONFIG / "config.toml"
 
 PADRAO: dict[str, dict[str, Any]] = {
+    # modo: "auto" (detecta tela/áudio), "pc" ou "servidor" (VPS/Docker, ADR 0158).
+    "maquina": {"modo": "auto"},
+    # Módulos opcionais fora do núcleo (ADR 0158): todos desligados por padrão numa instalação
+    # limpa; podem ser ligados aqui ou em Ajustes → Módulos (`modulos.json`).
+    "modulos": modulos.padrao(),
     "presenca": {"classe_janela": "chrome-127.0.0.1__stage.html-Default"},
     "audio": {"microfone": "omarchy_mic_fx"},
     "ativacao": {
@@ -139,6 +144,7 @@ PADRAO: dict[str, dict[str, Any]] = {
 }
 PROVEDORES = {"eco", "claude", "codex", "omniroute", "local"}
 RESERVAS = {"eco", "claude", "codex"}
+MODOS_MAQUINA = {"auto", "pc", "servidor"}
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -183,6 +189,8 @@ def validar(dados: dict[str, Any], origem: str) -> Config:
                     f"veio {type(valor).__name__}"
                 )
             secoes[nome][chave] = valor
+    if secoes["maquina"]["modo"] not in MODOS_MAQUINA:
+        raise ConfigInvalida(f"{origem}: maquina.modo deve ser auto, pc ou servidor")
     cerebro = secoes["cerebro"]
     if cerebro["provedor"] not in PROVEDORES:
         raise ConfigInvalida(

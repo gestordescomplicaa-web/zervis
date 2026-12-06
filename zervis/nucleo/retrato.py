@@ -161,6 +161,7 @@ def retrato(n: "Nucleo") -> autoconhecimento.Retrato:
         maquina=("um servidor sem tela" if m.servidor else "este computador")
         + f" ({m.sistema}{', com Omarchy' if m.omarchy else ''})",
         versao=__version__,
+        modulos_ativos=dict(n.modulos_ativos),
     )
 
 

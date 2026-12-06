@@ -115,6 +115,13 @@ uv run python -m zervis.cerebro.agentes_nativos
 
 # --- serviço -----------------------------------------------------------------------------------
 make instalar PORTA="$PORTA"
+DROPIN="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/zervis.service.d"
+if [ "$MODO" = servidor ]; then
+  # Modo servidor explícito (ADR 0158): não confunde a VPS com PC mesmo se `parec` existir.
+  install -d "$DROPIN"
+  printf '[Service]\nEnvironment=ZERVIS_MODO=servidor\n' > "$DROPIN/modo.conf"
+  systemctl --user daemon-reload
+fi
 # Sem linger, o systemd encerra os serviços do usuário quando a última sessão SSH fecha.
 if [ "$MODO" = servidor ] && ! loginctl enable-linger "$USUARIO" 2>/dev/null; then
   echo "Para o Zé continuar depois de sair do SSH, rode uma vez: sudo loginctl enable-linger $USUARIO"

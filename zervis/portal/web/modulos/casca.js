@@ -9,14 +9,14 @@ export const ICONES = {
   automacoes: "repeat", pesquisas: "search", projetos3d: "box", prospeccao: "trending-up", empresas: "building-2",
   atendimento: "message-circle", marketing: "megaphone", dispositivos: "monitor-smartphone", memoria: "brain",
   skills: "puzzle", apps: "layout-grid", conectores: "plug", atividade: "activity", melhorias: "wrench", perfil: "user",
-  modelos: "cpu", voz: "audio-lines", atualizacoes: "download", ajustes: "settings",
+  modelos: "cpu", voz: "audio-lines", atualizacoes: "download", modulos: "sliders-horizontal", ajustes: "settings",
 };
 // Páginas abertas por dentro de outra (o aparelho em Dispositivos, a Voz em Ajustes) e as que não
 // estão no menu.
 /** @type {Record<string, [string, string]>} */
-const DENTRO = {
+export const DENTRO = {
   camera: ["dispositivos", "Câmera"], impressora: ["dispositivos", "Impressora"], tv: ["dispositivos", "TV"],
-  perfil: ["ajustes", "Perfil"], modelos: ["ajustes", "Modelos"], voz: ["ajustes", "Voz"], atualizacoes: ["ajustes", "Atualizações"],
+  perfil: ["ajustes", "Perfil"], modelos: ["ajustes", "Modelos"], voz: ["ajustes", "Voz"], atualizacoes: ["ajustes", "Atualizações"], modulos: ["ajustes", "Módulos"],
 };
 /** @type {Record<string, string>} */
 const FORA_DO_MENU = { configurar: "Configuração inicial" };

@@ -11,7 +11,10 @@ linha aqui, com pelo menos uma ferramenta que exista; a página que se abre por 
 `make check`. O texto vai para o `ze_sobre`, que o cérebro consulta sobre qualquer parte do Zé.
 """
 
+from collections.abc import Mapping
 from typing import NamedTuple
+
+from zervis import modulos
 
 
 class Pagina(NamedTuple):
@@ -224,6 +227,13 @@ PAGINAS: dict[str, Pagina] = {
         ("atualizacao", "atualizacoes", "versao"),
         dentro="ajustes",
     ),
+    "modulos": Pagina(
+        "Módulos",
+        "os módulos opcionais fora do núcleo (quais estão ativos e quais estão desativados)",
+        ("ze_sobre",),
+        ("modulo", "modulos", "opcional", "opcionais"),
+        dentro="ajustes",
+    ),
 }
 
 
@@ -232,7 +242,7 @@ def assuntos() -> frozenset[str]:
     return frozenset(w for p in PAGINAS.values() for w in p.assuntos)
 
 
-def texto() -> str:
+def texto(ativos: Mapping[str, bool] | None = None) -> str:
     """As páginas, para o `ze_sobre`: o Zé sabe que cada uma é parte dele e como lê-la."""
     linhas = [
         "## As minhas páginas (o painel)",
@@ -243,6 +253,12 @@ def texto() -> str:
     linhas += [
         f"- **{p.titulo}**{f' (em {PAGINAS[p.dentro].titulo})' if p.dentro else ''} "
         f"({', '.join(p.consultar)}): {p.o_que_e}."
-        for p in PAGINAS.values()
+        for chave, p in PAGINAS.items()
+        if modulos.pagina_ativa(chave, ativos)
     ]
+    if ativos is not None and (fora := modulos.desativados(ativos)):
+        nomes = ", ".join(m.nome for m in fora)
+        linhas.append(
+            f"- **Módulos opcionais desativados** (ativáveis em Ajustes → Módulos): {nomes}."
+        )
     return "\n".join(linhas)
