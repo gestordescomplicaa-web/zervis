@@ -242,27 +242,26 @@ def verificacoes(rodar: Rodar = rodar, responde: Responde = painel_responde) -> 
         )
     else:
         lista.append(Verificacao("Áudio local", True, "PipeWire ou PulseAudio."))
-    if not ativos_modulos.get("atendimento", False):
+    go = [Path.home() / ".local/lib/zervis/bin/go"]
+    if do_path := shutil.which("go"):
+        go.append(Path(do_path))
+    if any(preparar_go._executavel_compativel(str(g)) for g in go if g.exists()):
+        lista.append(Verificacao("WhatsApp (Go)", True, "Pronto para compilar o WaCalls."))
+    elif not ativos_modulos.get("atendimento", False):
         lista.append(
             Verificacao(
                 "WhatsApp (Go)", None, "Módulo Redes sociais desativado (Ajustes → Módulos)."
             )
         )
     else:
-        go = [Path.home() / ".local/lib/zervis/bin/go"]
-        if do_path := shutil.which("go"):
-            go.append(Path(do_path))
-        if any(preparar_go._executavel_compativel(str(g)) for g in go if g.exists()):
-            lista.append(Verificacao("WhatsApp (Go)", True, "Pronto para compilar o WaCalls."))
-        else:
-            lista.append(
-                Verificacao(
-                    "WhatsApp (Go)",
-                    False,
-                    "Sem o Go verificado.",
-                    f'"{REPO}/.venv/bin/python" -m zervis.atendimento.preparar_go',
-                )
+        lista.append(
+            Verificacao(
+                "WhatsApp (Go)",
+                False,
+                "Sem o Go verificado.",
+                f'"{REPO}/.venv/bin/python" -m zervis.atendimento.preparar_go',
             )
+        )
     lista.append(
         Verificacao("Controle da máquina", True, "Omarchy.")
         if tem_omarchy()

@@ -200,7 +200,7 @@ def test_doctor_marca_o_que_falta_e_como_resolver(
     assert "✗ Painel" in saida and "- Áudio local" in saida  # sem tela: não se aplica
     assert "✓ Ambiente" in saida and "Servidor" in saida
     assert "✓ Módulos" in saida and "Núcleo (sem módulos opcionais)" in saida
-    assert "- WhatsApp (Go)" in saida  # módulo Redes sociais desativado por padrão
+    assert "✗ WhatsApp (Go)" not in saida  # sem Go no núcleo: não acusa falha
     assert "Indisponível" in saida and "Não se aplica" in saida
 
 
