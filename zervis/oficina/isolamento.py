@@ -61,9 +61,34 @@ def disponivel() -> bool:
     return feito.returncode == 0
 
 
+def _links_do_caminho(caminho: Path) -> list[Path]:
+    """Todos os links simbólicos atravessados até o destino real (como o link sem versão de patch
+    que o `uv` cria em `UV_PYTHON_INSTALL_DIR`, fora de `~/.local/share/uv/python`)."""
+    links: list[Path] = []
+    atual = Path(os.path.abspath(caminho))
+    for _ in range(20):
+        parcial = Path(atual.anchor)
+        partes = atual.parts[1:]
+        for indice, parte in enumerate(partes):
+            parcial = parcial / parte
+            if parcial.is_symlink():
+                links.append(parcial)
+                alvo = Path(os.readlink(parcial))
+                proximo = alvo if alvo.is_absolute() else parcial.parent / alvo
+                atual = Path(os.path.normpath(proximo.joinpath(*partes[indice + 1 :])))
+                break
+        else:
+            break
+    return links
+
+
 def _python_do_ze() -> list[Path]:
-    """O ambiente do Zé e o Python de onde ele veio: um gancho da sessão roda `sys.executable`."""
-    return [Path(sys.prefix), Path(sys.base_prefix)]
+    """O ambiente do Zé e o Python de onde ele veio: o gancho e a rede rodam `sys.executable`."""
+    return [
+        Path(sys.prefix),
+        Path(sys.base_prefix),
+        *_links_do_caminho(Path(sys.executable)),
+    ]
 
 
 def envolver(
@@ -93,6 +118,7 @@ def envolver(
     if runtime is None and (do_ambiente := os.environ.get("XDG_RUNTIME_DIR")):
         runtime = Path(do_ambiente)
     vistos: set[str] = set()
+    montados: list[Path] = []
     # O que o isolamento troca por vazio: só o que mora aqui precisa voltar.
     escondidas = [casa.resolve(), Path("/tmp").resolve()]  # noqa: S108
     privada = Path("/tmp")  # noqa: S108 (vazia lá dentro: a pasta da rede monta por cima)
@@ -107,19 +133,31 @@ def envolver(
     def escondido(caminho: Path) -> bool:
         return any(caminho.is_relative_to(raiz) for raiz in escondidas)
 
+    def montado(caminho: Path) -> bool:
+        return any(caminho.is_relative_to(raiz) for raiz in montados)
+
     def ligar(opcao: str, caminho: Path) -> None:
         if not caminho.exists():
             return
         # Monta sempre o caminho de verdade: no Arch, /usr/sbin é um link para bin, e o bwrap
         # não monta sobre um link ("Can't mount on symlink destination", 09/11/2026).
         real = caminho.resolve()
-        if (opcao == "--bind" or escondido(real)) and str(real) not in vistos:
+        ja_visivel = opcao == "--ro-bind" and montado(real)
+        if (opcao == "--bind" or escondido(real)) and not ja_visivel and str(real) not in vistos:
             vistos.add(str(real))  # o resto do sistema já está visível, só para leitura
             args.extend([opcao, str(real), str(real)])
+            if real.is_dir():
+                montados.append(real)
         # Chegando por um link que mora na parte escondida (um ~/.gitconfig que aponta para
-        # outro lugar), o mesmo link lá dentro.
-        absoluto = caminho.absolute()
-        if absoluto != real and escondido(absoluto) and str(absoluto) not in vistos:
+        # outro lugar, ou o link do Python do uv), o mesmo link lá dentro — salvo se já entrou
+        # dentro de uma pasta montada (montar por cima de um link relativo falha no bwrap).
+        absoluto = Path(os.path.abspath(caminho))
+        if (
+            absoluto != real
+            and escondido(absoluto)
+            and not montado(absoluto)
+            and str(absoluto) not in vistos
+        ):
             vistos.add(str(absoluto))
             args.extend(["--symlink", str(real), str(absoluto)])
 

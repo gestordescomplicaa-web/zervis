@@ -286,6 +286,23 @@ def test_o_codigo_de_saida_volta_e_a_pasta_da_rede_some(tmp_path: Path) -> None:
     assert not _pasta_da_rede(feito).exists()
 
 
+@precisa_do_bwrap
+def test_python_fora_da_pasta_padrao_do_uv_roda_na_rede_isolada(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mesmo sem `~/.local/share/uv/python` montado inteiro (como na CI, com `UV_PYTHON_INSTALL_DIR`
+    em outro caminho da casa), o `sys.executable` resolve os links e roda dentro do bwrap."""
+    monkeypatch.setattr(
+        isolamento,
+        "DA_CASA",
+        tuple(item for item in isolamento.DA_CASA if item != ".local/share/uv/python"),
+    )
+    feito = _isolado(tmp_path, "print('ok')", Rede())
+    saida, erro = feito.communicate(timeout=60)
+    assert feito.returncode == 0, erro
+    assert saida.strip() == "ok"
+
+
 def _vivos(marca: str) -> list[int]:
     achados = []
     for pid in filter(str.isdigit, os.listdir("/proc")):
