@@ -1376,6 +1376,73 @@ def test_nova_sessao_comeca_no_agente_que_tem_conta_conectada(tmp_path: Path) ->
         assert asyncio.run(conferir(depuracao, endereco)) == ["codex"]
 
 
+@pytest.mark.skipif(CHROMIUM is None, reason="sem Chromium na máquina")
+def test_agente_sem_cli_instalado_mostra_atalho_oficial_em_vez_de_entrar(tmp_path: Path) -> None:
+    """Na VPS sem o CLI do Antigravity, o painel mostra link e comando oficial em vez de um Entrar
+    quebrado, e o botão Conferir de novo reconsulta os CLIs."""
+    respostas = json.loads(RESPOSTAS.read_text())
+    contas_dados = copy.deepcopy(respostas["leituras"]["contas"])
+    contas_dados["agentes"].append(
+        {
+            "id": "antigravity",
+            "nome": "Antigravity",
+            "instalado": False,
+            "instalar": {
+                "url": "https://antigravity.google/docs/getting-started",
+                "comando": "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+            },
+            "em_uso": "antigravity:padrao",
+            "varias": False,
+            "contas": [
+                {
+                    "id": "antigravity:padrao",
+                    "nome": "Conta Google",
+                    "padrao": True,
+                    "provedor": "",
+                    "comando": "agy",
+                    "logado": False,
+                    "email": "",
+                    "plano": "",
+                }
+            ],
+            "provedores": [],
+        }
+    )
+
+    async def conferir(depuracao: str, endereco: str) -> dict[str, Any]:
+        async with websockets.connect(depuracao, max_size=None) as ws:
+            nav = _Navegador(ws)
+            await _carregar(nav, endereco + "#modelos")
+            await asyncio.sleep(0.5)
+            estado = await nav.avaliar(
+                """(() => {
+                    const card = document.getElementById('cartao-contas');
+                    const texto = card ? card.innerText : '';
+                    const link = card?.querySelector('a[href="https://antigravity.google/docs/getting-started"]');
+                    const copiar = card?.querySelector('[data-acao="conta-copiar-comando"]');
+                    const conferir = card?.querySelector('[data-acao="contas-conferir"]');
+                    const entrarAgy = card?.querySelector(
+                        '[data-acao="conta-entrar"][data-id="antigravity:padrao"]'
+                    );
+                    return {
+                        texto,
+                        temLink: !!link,
+                        temCopiar: !!copiar,
+                        temConferir: !!conferir,
+                        temEntrarAgy: !!entrarAgy,
+                    };
+                })()"""
+            )
+            assert not nav.erros, nav.erros
+            return dict(estado)
+
+    with _painel(tmp_path, trocas={"contas": contas_dados}) as (depuracao, endereco):
+        r = asyncio.run(conferir(depuracao, endereco))
+    assert r["temLink"] and r["temCopiar"] and r["temConferir"]
+    assert not r["temEntrarAgy"]
+    assert "CLI do Antigravity não encontrado" in r["texto"]
+
+
 def _conector_com_login(conectado: bool) -> dict[str, Any]:
     respostas = json.loads(RESPOSTAS.read_text())
     dados: dict[str, Any] = copy.deepcopy(respostas["leituras"]["conectores"])

@@ -32,6 +32,22 @@ from zervis import lugares
 ARQUIVO = lugares.CONFIG / "contas.json"
 PASTA = lugares.DADOS / "contas"
 NOMES = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity"}
+# Onde e como instalar cada CLI oficial quando falta na máquina: exibido no painel como atalho
+# (o Zé não executa scripts de terceiros automaticamente).
+INSTALAR_CLI: dict[str, dict[str, str]] = {
+    "claude": {
+        "url": "https://docs.anthropic.com/en/docs/claude-code/setup",
+        "comando": "curl -fsSL https://claude.ai/install.sh | bash",
+    },
+    "codex": {
+        "url": "https://github.com/openai/codex",
+        "comando": "npm install -g @openai/codex",
+    },
+    "antigravity": {
+        "url": "https://antigravity.google/docs/getting-started",
+        "comando": "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+    },
+}
 # O Antigravity (ADR 0151) tem uma conta só: a do Google em que quem usa entrou no próprio agy, com
 # o login no chaveiro do sistema, que o Zé não lê. A cota e os modelos vêm do agy.
 UMA_CONTA = frozenset({"antigravity"})

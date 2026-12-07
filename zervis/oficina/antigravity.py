@@ -266,6 +266,13 @@ def esquecer() -> None:
         _lidos.clear()
 
 
+def esquecer_se_vazio() -> None:
+    """Se a última leitura veio vazia (sem agy ou sem login), força ler de novo na próxima."""
+    with _trava:
+        if any(not valor for _, valor in _lidos.values()):
+            _lidos.clear()
+
+
 def cota() -> list[dict[str, str]] | None:
     """A cota da conta (`agy usage`): por grupo de modelos e janela, quanto resta. None: sem o agy
     ou sem login."""
