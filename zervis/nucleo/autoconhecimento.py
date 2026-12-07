@@ -375,7 +375,7 @@ def resumo(r: Retrato) -> str:
         + " Pesquisa na internet: sim, pelo cérebro completo; para pesquisar, passe a vez."
         + "\nPerguntas sobre você (modelo, voz, modos, configurações): responda com isto, sem "
         "inventar. Para mudar alguma coisa ou para o que não estiver aqui, passe a vez."
-        + "\nAs páginas do painel (Prospecção, Empresas e as outras): o estado delas está com "
+        + "\nAs páginas ativas do painel: o estado delas está com "
         "o cérebro completo; passe a vez, nunca diga que não conhece uma."
     )
 

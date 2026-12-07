@@ -163,7 +163,7 @@ def test_pergunta_sobre_uma_pagina_vai_ao_cerebro_que_tem_as_ferramentas() -> No
         if not set(pagina.consultar) <= so_retrato:
             assert pagina.assuntos, f"{secao}: sem palavras que levem o pedido ao cérebro completo"
     resumo = autoconhecimento.resumo(autoconhecimento.Retrato(cerebro="Claude"))
-    assert "Prospecção" in resumo and "nunca diga que não conhece" in resumo
+    assert "páginas ativas do painel" in resumo and "nunca diga que não conhece" in resumo
 
 
 def test_pagina_de_dentro_abre_de_uma_pagina_do_menu_e_existe() -> None:
