@@ -188,9 +188,13 @@ function caixaLogin(c) {
 export function mostrarLogin(r) {
   const texto = $("login-texto"), lista = $("login-links");
   if (!texto || !lista) return;
-  texto.textContent = r.texto || "Iniciando o login…";
-  texto.scrollTop = texto.scrollHeight;
-  lista.innerHTML = (r.links || []).map((l) => `<a class="externo" href="${esc(l)}" target="_blank" rel="noopener">Abrir link ↗</a>`).join("");
+  const conteudo = r.texto || "Iniciando o login…";
+  if (texto.textContent !== conteudo) {
+    texto.textContent = conteudo;
+    texto.scrollTop = texto.scrollHeight;
+  }
+  const html = (r.links || []).map((l) => `<a class="externo" href="${esc(l)}" target="_blank" rel="noopener">Abrir link ↗</a>`).join("");
+  if (lista.innerHTML !== html) lista.innerHTML = html;
 }
 
 export async function acompanharLogin(id) {
