@@ -124,6 +124,22 @@ def test_sem_a_chave_da_sessao_nada_feito(no_painel: tuple[str, str, Permissoes]
     assert erro.value.code == 401
 
 
+def test_get_sse_e_delete_devolvem_405_na_hora(no_painel: tuple[str, str, Permissoes]) -> None:
+    """Sem estado (json_response=True): GET com text/event-stream devolve 405 pela spec Streamable
+    HTTP em vez de abrir SSE infinito e travar clientes como o Antigravity CLI."""
+    url, chave, _ = no_painel
+    for metodo in ("GET", "DELETE"):
+        pedido = urllib.request.Request(  # noqa: S310 (o painel local do teste)
+            url,
+            method=metodo,
+            headers={"Authorization": f"Bearer {chave}", "Accept": "text/event-stream"},
+        )
+        with pytest.raises(urllib.error.HTTPError) as erro:
+            urllib.request.urlopen(pedido, timeout=5)  # noqa: S310
+        assert erro.value.code == 405
+        assert erro.value.headers["Allow"] == "POST"
+
+
 @pytest.mark.filterwarnings("ignore:This process .* is multi-threaded:DeprecationWarning")
 @pytest.mark.parametrize("motor", ["claude", "codex"])
 def test_o_terminal_da_sessao_nao_leva_o_segredo(

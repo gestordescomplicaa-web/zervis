@@ -190,11 +190,24 @@ class Ponte:
         sessao = self._sessao_da_chave(chave) if chave else None
         if sessao is None:
             return 401, [("Content-Type", "application/json")], b'{"erro": "chave"}'
+        if metodo != "POST":
+            # Sem estado (stateless_http=True, json_response=True): sem stream SSE (GET) nem
+            # sessão para encerrar (DELETE). Pela spec Streamable HTTP, GET devolve 405 — passar
+            # GET ao SDK prende o EventSourceResponse até o timeout e trava clientes como o agy.
+            return (
+                405,
+                [("Allow", "POST"), ("Content-Type", "application/json")],
+                b'{"erro": "metodo"}',
+            )
         repassar = [(k.encode(), v.encode()) for k, v in cabecalhos.items() if k in CABECALHOS]
         futuro = asyncio.run_coroutine_threadsafe(
             self._asgi(metodo, repassar, corpo, (sessao, nome)), self._em_pe()
         )
-        return futuro.result(timeout=ABRIR_S + CHAMAR_S + 10)
+        try:
+            return futuro.result(timeout=ABRIR_S + CHAMAR_S + 10)
+        except TimeoutError:
+            futuro.cancel()
+            raise
 
     def _em_pe(self) -> asyncio.AbstractEventLoop:
         with self._trava:
