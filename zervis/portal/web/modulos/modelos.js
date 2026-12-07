@@ -1,4 +1,5 @@
-import { $, api, botao, esc, item, mostrar, sub, valorCampo, xis } from "../painel.js";
+import { $, api, botao, esc, item, mostrar, ocupado, sub, toast, valorCampo, xis } from "../painel.js";
+import { ACOES } from "./acoes.js";
 import { compartilhado, carregadas } from "./estado.js";
 
 // --- Modelos: provedor, modelo e chave ---
@@ -206,14 +207,21 @@ export async function acompanharLogin(id) {
   }
 }
 
+function caixaInstalarCli(ag) {
+  const inst = ag.instalar || {};
+  const cmd = inst.comando ? `<div class="linha"><code>${esc(inst.comando)}</code>${botao("Copiar comando", "conta-copiar-comando", `data-comando="${esc(inst.comando)}"`)}</div>` : "";
+  const link = inst.url ? `<a class="externo" href="${esc(inst.url)}" target="_blank" rel="noopener">Instalar ${esc(ag.nome)} ↗</a>` : "";
+  return `<div class="item"><div><strong>CLI do ${esc(ag.nome)} não encontrado nesta máquina</strong><p class="nota">Instale o programa oficial no terminal/SSH e clique em conferir.</p>${cmd}</div><div class="linha">${link}${botao("Conferir de novo", "contas-conferir")}</div></div>`;
+}
+
 export function desenharContas() {
   const area = $("cartao-contas");
   if (!area) return;
   area.innerHTML = `<div class="cabeca"><h2>Contas</h2></div>
     ${sub("Contas dos agentes nesta máquina. O login é feito no próprio agente; o Zé só usa.")}
     ${compartilhado.contasTela.agentes.map((ag) => `<h3 class="subtitulo">${esc(ag.nome)}${ag.instalado ? "" : ' <span class="etiqueta">Não instalado</span>'}</h3>
-      <div class="itens">${ag.contas.map((c) => linhaConta(ag, c) + caixaLogin(c)).join("")}</div>
-      ${ag.varias === false ? "" : `<div class="add"><input data-nova-conta="${esc(ag.id)}" placeholder="Nome de outra conta do ${esc(ag.nome)}" maxlength="40" autocomplete="off">${botao("Adicionar", "conta-adicionar", `data-agente="${esc(ag.id)}"`)}</div>`}
+      <div class="itens">${ag.instalado ? ag.contas.map((c) => linhaConta(ag, c) + caixaLogin(c)).join("") : caixaInstalarCli(ag)}</div>
+      ${!ag.instalado || ag.varias === false ? "" : `<div class="add"><input data-nova-conta="${esc(ag.id)}" placeholder="Nome de outra conta do ${esc(ag.nome)}" maxlength="40" autocomplete="off">${botao("Adicionar", "conta-adicionar", `data-agente="${esc(ag.id)}"`)}</div>`}
       ${(ag.provedores || []).map(adicionarProvedor).join("")}`).join("")}
     <p class="resultado" id="resultado-contas"></p>`;
 }
@@ -251,6 +259,15 @@ export function desenharEscuta() {
 export const notaDoQuando = (quando, ativa) => ((quando || "live") === "live" ? "Responde na conversa em tempo real (o Live); no Normal e no teclado, vai tudo ao modelo principal." : "Responde a conversa simples em qualquer modo.") + (ativa ? " Em uso agora." : "");
 
 export const lerModelo = () => ({ ligada: /** @type {HTMLInputElement} */ (document.querySelector('[data-mudar="via-ligada"]')).checked, quando: compartilhado.modelo.quando || "live", motor: compartilhado.modelo.motor, modelo: valorCampo("modelo").value.trim(), endereco: valorCampo("endereco").value.trim() });
+
+Object.assign(ACOES, {
+  "conta-copiar-comando": async (b) => {
+    await navigator.clipboard.writeText(b.dataset.comando || ""); toast("Comando copiado.");
+  },
+  "contas-conferir": async (b) => {
+    await ocupado(b, () => carregadas.recarregarContas()); toast("CLIs conferidos.");
+  },
+});
 
 // Para o núcleo do painel (as ações, a navegação), que chama este módulo depois que ele carrega.
 Object.assign(carregadas, { acompanharLogin, campoModelo, completo, desenharAcesso, desenharChave, desenharContas, desenharEscuta, lerModelo, lerPerfil, modelosDaConta, mostrarLogin, notaDoQuando, recarregarContas });

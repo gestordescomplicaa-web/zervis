@@ -82,3 +82,10 @@ def test_a_sessao_usa_a_pasta_da_sua_conta(
     sessao = Sessao(id="00000001", nome="x", pasta="projeto", conta=nova.id)
     assert ambiente_da_conta(sessao) == {"CLAUDE_CONFIG_DIR": nova.pasta}
     assert ambiente_da_conta(Sessao(id="00000002", nome="x", pasta="projeto")) == {}
+
+
+def test_cada_agente_tem_atalho_oficial_de_instalacao() -> None:
+    for agente in contas.NOMES:
+        atalho = contas.INSTALAR_CLI[agente]
+        assert atalho["url"].startswith("https://")
+        assert atalho["comando"].strip()

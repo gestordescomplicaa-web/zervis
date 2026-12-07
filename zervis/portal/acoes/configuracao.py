@@ -124,7 +124,12 @@ class AcoesConfiguracao(Pagina):
     def contas(self) -> dict[str, Any]:
         cs = contas.Contas()
         instalados = {a["id"]: a["instalado"] for a in acesso.agentes()}
-        instalados.setdefault("antigravity", shutil.which("agy") is not None)
+        tem_agy = shutil.which("agy") is not None
+        instalados.setdefault("antigravity", tem_agy)
+        if tem_agy:
+            from zervis.oficina import antigravity
+
+            antigravity.esquecer_se_vazio()
         return {
             "sessoes": cs.agente_das_sessoes(),  # o agente das sessões novas ("": automático)
             "agentes": [
@@ -132,6 +137,7 @@ class AcoesConfiguracao(Pagina):
                     "id": agente,
                     "nome": nome,
                     "instalado": instalados.get(agente, False),
+                    "instalar": contas.INSTALAR_CLI.get(agente, {}),
                     "em_uso": cs.em_uso(agente).id,
                     "varias": agente not in contas.UMA_CONTA,  # o Antigravity: só a conta Google
                     "contas": [
