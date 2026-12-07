@@ -101,3 +101,32 @@ def test_sem_o_agente_na_maquina(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("PATH", str(tmp_path))
     with pytest.raises(contas.ContaErro, match="Claude indisponível"):
         logins.Logins().abrir(contas.Conta("claude:t", "claude", "T", pasta=str(tmp_path / "c")))
+
+
+def test_link_do_antigravity_sobrevive_as_divisorias_largas_da_tui(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Caso real na VPS (07/12/2026): com largura=2000, o agy desenha divisórias de 2000 traços
+    depois da URL do Google OAuth; sem encurtar divisórias e buscar links no buffer completo,
+    o link sumia do painel."""
+    url = "https://accounts.google.com/o/oauth2/auth?client_id=123&state=xyz"
+    borda = "─" * 2000
+    falso = tmp_path / "agy"
+    falso.write_text(
+        "#!/bin/sh\n"
+        "printf 'Select login method:\\n'\n"
+        "read _\n"
+        f"printf '{url}\\n{borda}\\n{borda}\\n{borda}\\nAfter authenticating, paste below:\\n'\n"
+        "sleep 5\n"
+    )
+    falso.chmod(0o755)
+    monkeypatch.setattr(logins, "comando", lambda _c: [str(falso)])
+    conta = contas.Conta("antigravity:padrao", "antigravity", "Conta Google")
+    ls = logins.Logins()
+    ls.abrir(conta)
+    try:
+        r = _ate(ls, conta.id, "After authenticating")
+        assert r["links"] == [url]
+        assert "─" * 50 not in str(r["texto"])
+    finally:
+        ls.fechar(conta.id)

@@ -26,13 +26,17 @@ from zervis.oficina.terminal import Terminal
 
 # CSI (cores, cursor), OSC (o hiperlink do Claude: ESC ] 8 ;; url ESC \) e o resto de controle.
 _CONTROLE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[@-_]|\r")
+# Em terminais largos (colunas=2000 para não quebrar o link do Google), divisórias TUI de 2000
+# traços enchiam o buffer e cortavam o link antes de chegar ao painel.
+_BORDA = re.compile(r"[─━═]{20,}")
 _LINK = re.compile(r"https://[^\s\x1b\x07\"'<>]+")
 TEXTO_MAX = 4000  # o fim do que o agente escreveu: o link e o pedido do código cabem com folga
 MENU_DO_GOOGLE = "login method"  # o menu do primeiro login do agy: Enter escolhe o Google OAuth
 
 
 def limpar(bruto: bytes) -> str:
-    return _CONTROLE.sub("", bruto.decode(errors="replace"))
+    sem_controle = _CONTROLE.sub("", bruto.decode(errors="replace"))
+    return _BORDA.sub("────────", sem_controle)
 
 
 def links(texto: str) -> list[str]:
@@ -98,7 +102,9 @@ class Logins:
             return {"ativo": False, "texto": "", "links": [], "codigo": None}
         _, _, vivo = t.ler(t.fim, espera_s if t.vivo else 0)
         _, bruto, _ = t.ler(t.inicio, 0)
-        texto = limpar(bruto)[-TEXTO_MAX:]
+        limpo = limpar(bruto)
+        texto = limpo[-TEXTO_MAX:]
+        achados = links(limpo)
         codigo = t.codigo
         if vivo and id_ in self._codigo_enviado and id_.startswith("antigravity:"):
             from zervis.oficina import antigravity
@@ -106,7 +112,7 @@ class Logins:
             antigravity.esquecer()
             if antigravity.cota() is not None:  # entrou: o agy já responde a cota da conta
                 codigo = 0
-        return {"ativo": vivo, "texto": texto, "links": links(texto), "codigo": codigo}
+        return {"ativo": vivo, "texto": texto, "links": achados, "codigo": codigo}
 
     def escrever(self, id_: str, texto: str) -> None:
         t = self._terminais.get(id_)
