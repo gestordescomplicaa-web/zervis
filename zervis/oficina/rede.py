@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from zervis.imersivo.capturas import Resolver, publico, resolver
-from zervis.oficina import rede_dentro
+from zervis.oficina import rede_dentro, seccomp
 from zervis.oficina.rede_dentro import encanar
 
 CABECA_MAX = 65536
@@ -285,9 +285,16 @@ def principal(argv: list[str]) -> int:
     """Abre os caminhos, roda o bubblewrap como filho e sai com o mesmo código dele."""
     corte = argv.index("--")
     portao = Portao(Path(argv[0]), Rede.dos_tokens(argv[1:corte]))
+    comando = list(argv[corte + 1 :])
+    usa_bwrap = bool(comando and Path(comando[0]).name == "bwrap")
     try:
         portao.abrir()
-        filho = subprocess.Popen(argv[corte + 1 :])  # noqa: S603 (o bwrap montado pelo Zé)
+        with seccomp.filtro_aberto() if usa_bwrap else contextlib.nullcontext() as fd:
+            passar: tuple[int, ...] = ()
+            if fd is not None:
+                comando = [comando[0], "--seccomp", str(fd), *comando[1:]]
+                passar = (fd,)
+            filho = subprocess.Popen(comando, pass_fds=passar)  # noqa: S603 (o bwrap do Zé)
     except OSError as erro:
         portao.fechar()
         print(f"Zé: a rede da sessão não abriu ({erro}).", file=sys.stderr)
