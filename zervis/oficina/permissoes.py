@@ -362,6 +362,8 @@ class Permissoes:
         # frase do pedido quando ela sabe dizer melhor.
         self.politica: Callable[[str, str, dict[str, Any]], tuple[str, str] | None] | None = None
         self.frase_extra: Callable[[str, str, dict[str, Any]], str | None] | None = None
+        # Ferramenta de MCP marcada como livre no projeto (usada pelo PreToolUse do Antigravity).
+        self.mcp_livre: Callable[[str, str], bool] | None = None
         self.endereco = ""  # a rota do painel; vazio = sem painel, sem gancho
         self._relogio = relogio
         self._chaves: dict[str, str] = {}  # resumo da chave → sessão
@@ -481,16 +483,24 @@ class Permissoes:
 
     def _pedir_antigravity(self, chave: str, entrada: dict[str, Any]) -> dict[str, Any]:
         """O `PreToolUse` do Antigravity (ADR 0151): comando e MCP passam pela voz e pelo painel,
-        como nas outras sessões; os comandos de teste vão liberados; o resto segue a regra do
-        próprio agy. A resposta volta no formato dele."""
+        como nas outras sessões; os comandos de teste e as ferramentas livres dos conectores vão
+        liberados; o resto segue a regra do próprio agy. A resposta volta no formato dele."""
         from zervis.oficina import antigravity
         from zervis.oficina.agentes import COMANDOS_LIVRES
 
+        sessao = self.sessao_da_chave(chave)
         chamada = antigravity.objeto(entrada.get("toolCall"))
         if not antigravity.precisa_do_ze(str(chamada.get("name", ""))):
             return {"decision": "allow"}
         ferramenta, argumentos, turno = antigravity.traduzir(entrada)
         if ferramenta == "Bash" and antigravity.livre(argumentos["command"], COMANDOS_LIVRES):
+            return {"decision": "auto_approve"}
+        if (
+            sessao is not None
+            and ferramenta.startswith("mcp__")
+            and self.mcp_livre is not None
+            and self.mcp_livre(sessao, ferramenta)
+        ):
             return {"decision": "auto_approve"}
         pedido = {"tool_name": ferramenta, "tool_input": argumentos, "turn_id": turno}
         return antigravity.decisao(self.pedir(chave, pedido))

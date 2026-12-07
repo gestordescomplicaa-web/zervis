@@ -53,8 +53,13 @@ como está nesta decisão, a pedido de quem usa, mas não deve ser usada com a a
 
 - "Abre uma sessão com o Antigravity na loja" usa o Gemini da assinatura, com a voz, o aviso de
   fim, as skills do Zé (`.agents/skills`) e as tarefas conferidas.
-- Ficam para depois: os conectores do projeto e os Apps nas sessões do Antigravity (o `agy` só lê
-  MCP de um arquivo global ou do projeto), o cérebro da conversa pelo `agy acp` e a troca da rota
-  do OmniRoute.
-- Provado em 05/12/2026 com o `agy` 1.5.25: os campos dos eventos, o `--settings`, o
-  `auto_approve`, e um comando aprovado pela permissão do Zé rodando de verdade.
+- Os conectores do projeto e os Apps (revisto em 07/12/2026): chegam ao `agy` por um plugin
+  temporário próprio do Zé na pasta da sessão (`.agents/plugins/zervis-conectores/mcp_config.json`,
+  0600, excluído do Git e limpo ao fechar a última sessão Antigravity daquela pasta), passando os
+  segredos pela ponte HTTP do Zé (ADR 0076) e aplicando `disabledTools`. No `PreToolUse`,
+  `call_mcp_tool` é traduzido para `mcp__<servidor>__<ferramenta>`, aprovando na hora as
+  ferramentas livres do projeto e perguntando as demais pela voz e pelo painel.
+- Ficam para depois: o cérebro da conversa pelo `agy acp` e a troca da rota do OmniRoute.
+- Provado em 05/12/2026 e 07/12/2026 com o `agy` 1.5.25: os campos dos eventos, o `--settings`, o
+  `auto_approve`, um comando aprovado pela permissão do Zé e um conector MCP via plugin + ponte
+  HTTP (inclusive retomando conversa existente com `--conversation` e em pastas sem `.git`).

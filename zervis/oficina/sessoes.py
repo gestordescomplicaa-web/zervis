@@ -269,10 +269,9 @@ class Sessoes:
         self.raizes = tuple(r.expanduser().resolve() for r in raizes)
         self.ao_terminar = ao_terminar
         self.ao_avisar: Callable[[Sessao, str], None] | None = None  # aprovação pedida no terminal
-        # Os pedidos de permissão do Claude, decididos também fora do terminal (ADR 0039).
-        self.permissoes = Permissoes()
-        # Os conectores com segredo passam pelo Zé (ADR 0076): o agente só leva a chave da sessão.
-        self.ponte = Ponte(
+        self.permissoes = Permissoes()  # pedidos de permissão decididos fora do terminal (ADR 0039)
+        self.permissoes.mcp_livre = lambda s, f: sessoes_eventos._mcp_livre(self, s, f)
+        self.ponte = Ponte(  # conectores com segredo pelo Zé (ADR 0076): agente leva só a chave
             self.permissoes.sessao_da_chave, self._conectores, self.permissoes.tem_chave
         )
         # Motivo para não aceitar trabalho agora (o Zé vai se atualizar, ADR 0028), ou None.

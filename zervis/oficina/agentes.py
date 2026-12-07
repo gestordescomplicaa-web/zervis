@@ -594,11 +594,12 @@ def comando_terminal(
 ) -> list[str]:
     """O agente interativo da sessão: retoma a conversa nativa e conta ao Zé o que acontece.
     `contexto` (a passagem) entra sem virar pedido. As skills do Zé chegam pela pasta do projeto
-    (`ligar_skills_no_projeto`); os conectores do projeto, pelo `arquivo_mcp` (Claude) ou pela
-    configuração do Codex, com os segredos no ambiente (`conectores_codex`). Com `permissao` (a
-    rota do painel), os pedidos de permissão do Claude vão também ao Zé (ADR 0039)."""
+    (`ligar_skills_no_projeto`); os conectores do projeto, pelo `arquivo_mcp` (Claude), pela
+    configuração do Codex (`conectores_codex`) ou pelo plugin do projeto no Antigravity
+    (`antigravity.preparar_conectores`). Com `permissao` (a rota do painel), os pedidos de
+    permissão vão também ao Zé (ADR 0039)."""
     externos = externos or mcp_externo.Externos()
-    if s.motor == antigravity.MOTOR:  # ADR 0151: ganchos no hooks.json do agy, sem conectores
+    if s.motor == antigravity.MOTOR:  # ADR 0151: ganchos no hooks.json e conectores no plugin
         return antigravity.comando(s, pedido)
     if s.motor == "codex":
         avisar = ["sh", "-c", 'printf "%s\\n" "$1" >> "$0"', str(eventos)]  # + o JSON do Codex
