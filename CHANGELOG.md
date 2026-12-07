@@ -1,23 +1,30 @@
 # Mudanças
 
-## Não lançado
+## 0.8.0 (07/12/2026)
 
-- **Conectores do projeto e Apps nas sessões do Antigravity:** ao abrir ou trocar uma sessão para o
-  Antigravity, os conectores ativos daquele projeto (e os Apps configurados) agora são entregues ao
-  `agy` via plugin temporário fora do Git (`.agents/plugins/zervis-conectores/mcp_config.json`,
-  0600), passando segredos pela ponte HTTP do Zé (ADR 0076), ocultando ferramentas bloqueadas,
-  aprovando na hora as ferramentas livres no `PreToolUse` e limpando o plugin ao fechar o terminal
-  (ADR 0151).
 - **Núcleo limpo com módulos opcionais e modo explícito PC/servidor:** instalações novas nascem
   apenas com o núcleo universal no menu e nas ferramentas do cérebro; *Redes sociais, Empresas,
   Marketing, Prospecção, Imersão 3D, Projetos 3D* e *Dispositivos* ficam em **Ajustes → Módulos**
   (ou `[modulos]` no `config.toml`). O modo da máquina agora pode ser fixado por `ZERVIS_MODO` ou
   `[maquina].modo` (`auto`, `pc`, `servidor`), aplicado automaticamente no Docker e no instalador
   de VPS (ADR 0158).
-- **A sessão protegida não alcança mais o painel nem a rede de casa:** o isolamento tem rede
-  própria. A internet segue por uma trava que recusa endereços locais, e do Zé a sessão alcança
-  só o gancho de permissão e os conectores. Antes, de dentro de uma sessão protegida, a página do
-  painel entregava o token e o pedido valia como o próprio computador (ADR 0157).
+- **`zervis doctor` consciente de servidor, módulos e Antigravity:** mostra o ambiente
+  (`PC` / `Servidor` respeitando `ZERVIS_MODO`) e os módulos ativos, reconhece o Antigravity e
+  marca áudio local e WhatsApp (Go) como "Não se aplica" quando não cabem no ambiente.
+- **Conectores do projeto e Apps nas sessões do Antigravity:** ao abrir ou trocar uma sessão para o
+  Antigravity, os conectores ativos daquele projeto (e os Apps configurados) agora são entregues ao
+  `agy` via plugin temporário fora do Git (`.agents/plugins/zervis-conectores/mcp_config.json`,
+  0600), passando segredos pela ponte HTTP do Zé (ADR 0076), ocultando ferramentas bloqueadas,
+  aprovando na hora as ferramentas livres no `PreToolUse` e limpando o plugin ao fechar o terminal
+  (ADR 0151). A ponte MCP sem estado agora responde `405` em `GET` SSE, eliminando o travamento no
+  handshake do `agy`.
+- **Tarefas de fundo com reserva no Codex:** revisão periódica, nota do dia e automações agora
+  caem para o Codex (`Claude → Antigravity → Codex`) quando não há Claude nem Antigravity na
+  máquina (como numa VPS só com Codex).
+- **Sessão protegida endurecida (rede própria + seccomp BPF):** o isolamento tem rede própria
+  bloqueando o painel e endereços locais (ADR 0157), recria links simbólicos intermediários do
+  Python dentro do `bwrap` e aplica filtro `seccomp` BPF em biblioteca padrão bloqueando 25
+  syscalls de superfície de kernel e ABIs não-x86-64 (ADR 0159).
 
 ## 0.7.0 (05/12/2026)
 

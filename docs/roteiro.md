@@ -66,8 +66,8 @@ Para quem continua o projeto, humano ou IA: comece por aqui; o resto do roteiro 
    com as quatro expressões, câmera, captura local e reprodução pelo Piper; contas e dados
    preservados com backup privado. Detalhes e limites em `docs/pc.md`. O item continua em
    andamento até a prova no Ubuntu e a confirmação da conversa por voz.
-2. **Revisão da conversa pelo cérebro em uso:** `habilidades/revisao.py` chama sempre o Claude; com
-   só o Codex conectado, falha no registro a cada conversa.
+2. **Revisão da conversa pelo cérebro em uso:** feito em 06/12/2026 (PR #322): tarefas de fundo
+   (`revisao.py`, nota do dia e automações) caem automaticamente para `Claude → Antigravity → Codex`.
 3. **Modelo padrão do Codex** que a conta aceite (o padrão deu "acesso inválido"; o gpt-6-luna
    funcionou).
 4. **Codex da máquina sem o auxiliar** `codex-code-mode-host`: o Zé deve usar o dele
@@ -76,7 +76,7 @@ Para quem continua o projeto, humano ou IA: comece por aqui; o resto do roteiro 
    `trycloudflare` muda quando o servidor reinicia.
 6. **Proteção da `master`** no GitHub (ADR 0036). Feito em 19/10/2026: só entra por PR com a CI
    verde, também para administradores; sem aprovação obrigatória (mantenedor único), sem
-   force-push nem apagar a branch. A primeira versão publicada é a `v0.1.0`; a atual, a `v0.7.0` (05/12/2026).
+   force-push nem apagar a branch. A primeira versão publicada é a `v0.1.0`; a atual, a `v0.8.0` (07/12/2026).
 
 **Depois** (sem urgência, decidido com dados): Opus na voz do navegador (o registro de um dia não
 mostrou buracos de áudio); Zé 3D animado no painel remoto, sem a câmera (hoje fora do PC aparece o
