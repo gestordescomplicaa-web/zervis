@@ -358,10 +358,11 @@ async def perguntar_ao_modelo(
                 uso = msg.usage
         return texto, uso
 
-    from zervis.cerebro import agy
+    from zervis.cerebro import agy, codex
 
     return await acesso.com_reserva(
         consultar,
         "a revisão e a nota do dia",
         reserva=lambda: agy.consultar(prompt, sistema or SISTEMA, pasta / "antigravity"),
+        codex_reserva=lambda: codex.consultar(prompt, sistema or SISTEMA, pasta / "codex"),
     )

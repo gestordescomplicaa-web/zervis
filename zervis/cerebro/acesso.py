@@ -239,37 +239,53 @@ def conferir(msg: Any) -> None:
 
 
 _pelo_antigravity: set[str] = set()  # os usos que já foram pela conta Google (Atividade uma vez)
+_pelo_codex: set[str] = set()  # os usos que já foram pelo Codex (Atividade uma vez)
+
+
+def _registrar_troca(vistos: set[str], uso: str, titulo: str) -> None:
+    if uso in vistos:
+        return
+    vistos.add(uso)
+    from zervis import atividade
+
+    atividade.PADRAO.registrar("falha", titulo, origem="acesso", uso=uso)
 
 
 async def com_reserva[T](
     consultar: Callable[[dict[str, str]], Awaitable[T]],
     uso: str,
     reserva: Callable[[], Awaitable[T]] | None = None,
+    codex_reserva: Callable[[], Awaitable[T]] | None = None,
 ) -> T:
     """Roda a consulta pelo Claude (com a chave recusada, de novo pela assinatura). Se o Claude
-    não responder e houver o Antigravity, `reserva` responde pela conta Google (ADR 0153); se ela
-    também falhar, o erro do Claude segue."""
+    não responder, tenta o Antigravity (`reserva`, ADR 0153) e depois o Codex (`codex_reserva`,
+    para instalações com só o Codex conectado); se tudo falhar, o erro do Claude segue."""
     try:
         return await _pelo_claude(consultar, uso)
     except Exception as erro:
-        from zervis.cerebro import agy
+        from zervis.cerebro import agy, codex
 
-        if reserva is None or not agy.instalado():
-            raise
-        log.warning("%s: o Claude não respondeu (%s); seguindo pelo Antigravity", uso, erro)
-        try:
-            resultado = await reserva()
-        except Exception as outro:
-            log.warning("%s: o Antigravity também não respondeu (%s)", uso, outro)
-            raise erro from None
-    if uso not in _pelo_antigravity:
-        _pelo_antigravity.add(uso)
-        from zervis import atividade
-
-        atividade.PADRAO.registrar(
-            "falha", "O Claude não respondeu: usando o Antigravity", origem="acesso", uso=uso
-        )
-    return resultado
+        if reserva is not None and agy.instalado():
+            log.warning("%s: o Claude não respondeu (%s); seguindo pelo Antigravity", uso, erro)
+            try:
+                resultado = await reserva()
+            except Exception as outro:
+                log.warning("%s: o Antigravity também não respondeu (%s)", uso, outro)
+            else:
+                _registrar_troca(
+                    _pelo_antigravity, uso, "O Claude não respondeu: usando o Antigravity"
+                )
+                return resultado
+        if codex_reserva is not None and codex.disponivel():
+            log.warning("%s: o Claude não respondeu (%s); seguindo pelo Codex", uso, erro)
+            try:
+                resultado = await codex_reserva()
+            except Exception as outro:
+                log.warning("%s: o Codex também não respondeu (%s)", uso, outro)
+            else:
+                _registrar_troca(_pelo_codex, uso, "O Claude não respondeu: usando o Codex")
+                return resultado
+        raise erro from None
 
 
 async def _pelo_claude[T](consultar: Callable[[dict[str, str]], Awaitable[T]], uso: str) -> T:
