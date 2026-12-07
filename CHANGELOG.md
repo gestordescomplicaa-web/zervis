@@ -1,5 +1,17 @@
 # Mudanças
 
+## 0.8.1 (07/12/2026)
+
+- **Detecção automática de CLIs e atalho oficial em Modelos → Contas:** quando um CLI compatível
+  (como o `agy` do Antigravity numa VPS limpa) não está instalado na máquina, o painel oculta o
+  botão *Entrar* quebrado e mostra link oficial, comando copiável (**Copiar comando**) e
+  **Conferir de novo** (sem executar scripts de terceiros pelo painel).
+- **Polimento de VPS Ubuntu 24.04:** `zervis doctor` passa a verificar `Isolamento (bwrap)`
+  diagnosticando o AppArmor do Ubuntu 24.04 e lê `zervis.service.d/modo.conf` para refletir o
+  modo `servidor` via SSH; `docs/vps.md` documenta `bubblewrap` e o perfil `/etc/apparmor.d/bwrap`;
+  o modo imersivo só sobe quando o módulo `imersao` está ativo; o log repetido de OmniRoute ausente
+  foi silenciado e a persona base deixa de citar módulos opcionais desligados.
+
 ## 0.8.0 (07/12/2026)
 
 - **Núcleo limpo com módulos opcionais e modo explícito PC/servidor:** instalações novas nascem
