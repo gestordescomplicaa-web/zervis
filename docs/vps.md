@@ -1,13 +1,17 @@
 # O Zé numa VPS
 
-Para testar o Zé num servidor Linux sem tela nem áudio. Estado em 16/10/2026: a instalação de
-um comando (ADR 0034, etapa I3) ainda não existe; este é o caminho verificado até lá.
+Para instalar e operar o Zérvis num servidor Linux sem tela nem áudio (VPS ou Docker).
 
-No servidor, o Zé tem o cérebro, a memória, as skills, o Foco, as sessões de código nos projetos
-do servidor, as automações, os avisos e o painel. Você fala com ele pelo navegador do computador
-ou pelo celular. O que depende do seu PC (microfone e alto-falante locais, janela, câmera e mãos
-na Imersão, ações do Omarchy) não existe no servidor, e o Zé sabe disso: a persona recebe "Esta
-máquina". A aba Imersão mostra o Zé animado e os cards no navegador, sem câmera (ADR 0100).
+No servidor, o Zé nasce com o **Zérvis Core** limpo (ADR 0158): cérebro, memória, skills, Foco,
+sessões de código isoladas nos projetos do servidor, navegador/roteiros, automações, apps,
+conectores, avisos e painel. O instalador fixa `ZERVIS_MODO=servidor` (e a imagem Docker também),
+evitando confusão com PC local mesmo se pacotes de áudio existirem no sistema.
+
+Você fala com ele pelo navegador do computador ou pelo app Android (`Zé Voz`). Recursos opcionais
+como *Redes sociais (WhatsApp/Instagram)*, *Empresas*, *Marketing*, *Prospecção* ou *Imersão 3D*
+ficam desligados por padrão e podem ser ativados em **Ajustes → Módulos** (ou em `[modulos]` no
+`config.toml`). O que depende de hardware local (microfone PipeWire, janela, câmera, impressora
+local, ações do Omarchy) não existe no servidor, e a persona já reflete isso.
 
 ## O que precisa
 

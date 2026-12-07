@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from zervis import cli, lugares
+from zervis import cli, lugares, modulos
 
 
 class Maquina:
@@ -30,6 +30,7 @@ def casa(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("HOME", str(tmp_path / "casa"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "dados"))
+    monkeypatch.setattr(modulos, "ARQUIVO", tmp_path / "config" / "zervis" / "modulos.json")
     return tmp_path
 
 
@@ -197,7 +198,27 @@ def test_doctor_marca_o_que_falta_e_como_resolver(
     saida = capsys.readouterr().out
     assert "✗ Serviço" in saida and "Resolver: systemctl --user start zervis" in saida
     assert "✗ Painel" in saida and "- Áudio local" in saida  # sem tela: não se aplica
+    assert "✓ Ambiente" in saida and "Servidor" in saida
+    assert "✓ Módulos" in saida and "Núcleo (sem módulos opcionais)" in saida
+    assert "✗ WhatsApp (Go)" not in saida  # sem Go no núcleo: não acusa falha
     assert "Indisponível" in saida and "Não se aplica" in saida
+
+
+def test_doctor_respeita_modo_servidor_explicito_e_reconhece_antigravity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from zervis.cerebro import acesso, agy
+
+    monkeypatch.setenv("DISPLAY", ":99")
+    monkeypatch.setenv("ZERVIS_MODO", "servidor")
+    monkeypatch.setattr(acesso, "agentes", lambda: [])
+    monkeypatch.setattr(agy, "instalado", lambda: True)
+    ok = Maquina(**{"systemctl_--user_is-active": (0, ""), "systemctl_--user_is-enabled": (0, "")})
+    itens = {v.funcao: v for v in cli.verificacoes(ok, responde=lambda _p: True)}
+    assert itens["Ambiente"].detalhe == "Servidor (modo: servidor)."
+    assert itens["Áudio local"].ok is None
+    assert itens["Agente (Claude, Codex ou Antigravity)"].ok is True
+    assert "Antigravity" in itens["Agente (Claude, Codex ou Antigravity)"].detalhe
 
 
 def test_a_porta_e_a_que_o_systemd_da_ao_servico() -> None:

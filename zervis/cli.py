@@ -126,11 +126,12 @@ def _ativo(rodar: Rodar, responde: Responde | None = None) -> bool:
 
 
 def verificacoes(rodar: Rodar = rodar, responde: Responde = painel_responde) -> list[Verificacao]:
-    from zervis import lugares
+    from zervis import lugares, modulos
     from zervis.atendimento import preparar_go
-    from zervis.cerebro import acesso
+    from zervis.cerebro import acesso, agy
     from zervis.config import ConfigInvalida, carregar
     from zervis.preparar import faltando
+    from zervis.sistema import maquina as maquina_atual
     from zervis.sistema.catalogo import tem_omarchy
     from zervis.voz.deepgram import ler_chave
 
@@ -170,11 +171,16 @@ def verificacoes(rodar: Rodar = rodar, responde: Responde = painel_responde) -> 
         else Verificacao("Painel", False, f"Sem resposta na porta {numero}.", "zervis logs")
     )
     agentes = [a["nome"] for a in acesso.agentes() if a["logado"]]
+    if agy.instalado():
+        agentes.append("Antigravity")
     lista.append(
-        Verificacao("Agente (Claude ou Codex)", True, ", ".join(agentes))
+        Verificacao("Agente (Claude, Codex ou Antigravity)", True, ", ".join(agentes))
         if agentes
         else Verificacao(
-            "Agente (Claude ou Codex)", False, "Nenhuma conta conectada.", "Painel: Contas."
+            "Agente (Claude, Codex ou Antigravity)",
+            False,
+            "Nenhuma conta conectada.",
+            "Painel: Modelos → Contas.",
         )
     )
     try:
@@ -182,6 +188,22 @@ def verificacoes(rodar: Rodar = rodar, responde: Responde = painel_responde) -> 
     except ConfigInvalida as erro:
         lista.append(Verificacao("Configuração", False, str(erro), "Corrija o config.toml."))
         return lista
+    modo = maquina_atual.modo_configurado()
+    tela = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    eh_servidor = modo == "servidor" if modo != "auto" else not tela
+    rotulos_modo = {"auto": "automático", "pc": "PC", "servidor": "servidor"}
+    onde = "Servidor" if eh_servidor else "Computador"
+    rotulo_modo = rotulos_modo.get(modo, modo)
+    lista.append(Verificacao("Ambiente", True, f"{onde} (modo: {rotulo_modo})."))
+    ativos_modulos = modulos.ler(cfg["modulos"])
+    ligados = [m.nome for m in modulos.OPCIONAIS if ativos_modulos.get(m.id, False)]
+    lista.append(
+        Verificacao(
+            "Módulos",
+            True,
+            f"Núcleo + {', '.join(ligados)}." if ligados else "Núcleo (sem módulos opcionais).",
+        )
+    )
     chave = ler_chave(cfg.caminho("escuta", "chave_deepgram"))
     lista.append(
         Verificacao("Escuta (Deepgram)", True, "Chave guardada.")
@@ -204,11 +226,10 @@ def verificacoes(rodar: Rodar = rodar, responde: Responde = painel_responde) -> 
             f'"{REPO}/.venv/bin/python" -m zervis.preparar',
         )
     )
-    tela = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
     audio = [p for p in ("parec", "paplay", "pactl") if shutil.which(p) is None]
-    if not tela:
+    if eh_servidor:
         lista.append(
-            Verificacao("Áudio local", None, "Sem tela: servidor, a voz vem do navegador.")
+            Verificacao("Áudio local", None, "Servidor: a voz vem do navegador ou do app.")
         )
     elif audio:
         lista.append(
@@ -226,6 +247,12 @@ def verificacoes(rodar: Rodar = rodar, responde: Responde = painel_responde) -> 
         go.append(Path(do_path))
     if any(preparar_go._executavel_compativel(str(g)) for g in go if g.exists()):
         lista.append(Verificacao("WhatsApp (Go)", True, "Pronto para compilar o WaCalls."))
+    elif not ativos_modulos.get("atendimento", False):
+        lista.append(
+            Verificacao(
+                "WhatsApp (Go)", None, "Módulo Redes sociais desativado (Ajustes → Módulos)."
+            )
+        )
     else:
         lista.append(
             Verificacao(
