@@ -13,12 +13,17 @@ evento responde o neutro na hora (o mesmo jeito do Orca). Dentro de uma sessão 
 - `PreInvocation` (o primeiro de um pedido), `PostToolUse` e `Stop` vão para os eventos da sessão:
   o começo e o fim do turno, as ações e o id da conversa, para retomar;
 - `PreToolUse` pergunta ao Zé pela mesma rota das outras sessões (ADR 0039): o comando e a
-  ferramenta de MCP passam pela voz e pelo painel; o resto segue a regra do próprio `agy`.
+  ferramenta de MCP passam pela voz e pelo painel (as livres do conector vão aprovadas na hora); o
+  resto segue a regra do próprio `agy`;
+- Os conectores do projeto e os Apps chegam por um plugin temporário na pasta da sessão
+  (`.agents/plugins/zervis-conectores/mcp_config.json`, 0600, fora do Git), com os segredos
+  passando pela ponte do Zé (ADR 0076) e limpo quando o terminal fecha.
 
-Provado em 05/12/2026 com o `agy` 1.5.25: os campos dos eventos, o `--settings` de uma sessão só e
-o `auto_approve` do `PreToolUse`.
+Provado em 05/12/2026 e 07/12/2026 com o `agy` 1.5.25: os campos dos eventos, o `--settings` de
+uma sessão só, o `auto_approve` do `PreToolUse` e os conectores via plugin + ponte HTTP.
 """
 
+import contextlib
 import json
 import os
 import shutil
@@ -30,12 +35,17 @@ import time
 from pathlib import Path
 from typing import Any
 
+from zervis.cerebro import mcp_externo
+
 MOTOR = "antigravity"
 NOME = "Antigravity"
 CONTA = "Conta Google"  # a única: a do Google em que quem usa entrou no próprio agy
 CACHE_S = 300.0  # a cota e os modelos, lidos do agy no máximo a cada 5 minutos
 GRUPO = "zervis"  # o grupo do Zé no hooks.json do agy; os outros (o do Orca) ficam como estão
 HOOKS = Path.home() / ".gemini" / "config" / "hooks.json"
+PLUGIN_CONECTORES = "zervis-conectores"  # plugin temporário no projeto com os conectores (MCP)
+PASTA_CONECTORES = Path(".agents") / "plugins" / PLUGIN_CONECTORES
+PREFIXO_CONECTOR = f"{PLUGIN_CONECTORES}_"  # o agy prefixa o ServerName com `<plugin>_`
 PRAZO_GANCHO_S = 330  # o gancho espera a decisão (até `permissoes.PRAZO_S`) e um pouco mais
 EVENTOS = ("SessionStart", "PreInvocation", "PreToolUse", "PostToolUse", "Stop")
 # O que responde cada evento quando o gancho não tem nada a dizer (fora do Zé, ou sem resposta).
@@ -116,6 +126,79 @@ def instalar_ganchos(arquivo: Path = HOOKS) -> None:
         temporario = Path(f.name)
     os.chmod(temporario, 0o600)
     temporario.replace(arquivo)
+
+
+def conectores(externos: mcp_externo.Externos) -> dict[str, dict[str, Any]]:
+    """Os conectores do projeto no formato `mcpServers` do `mcp_config.json` do agy: `serverUrl`
+    para HTTP (Streamable HTTP, inclusive pela ponte de segredos do Zé), `command`/`args`/`env`
+    para stdio e `disabledTools` para as ferramentas bloqueadas."""
+    servidores: dict[str, dict[str, Any]] = {}
+    for nome, config in externos.servidores.items():
+        prefixo = f"mcp__{nome}__"
+        bloqueadas = [f.removeprefix(prefixo) for f in externos.bloqueadas if f.startswith(prefixo)]
+        if config.get("type") == "stdio":
+            entrada: dict[str, Any] = {
+                "command": config["command"],
+                "args": list(config.get("args", [])),
+            }
+            if variaveis := config.get("env"):
+                entrada["env"] = dict(variaveis)
+        else:
+            entrada = {"serverUrl": config["url"]}
+            if cabecalhos := config.get("headers"):
+                entrada["headers"] = dict(cabecalhos)
+        if bloqueadas:
+            entrada["disabledTools"] = bloqueadas
+        servidores[nome] = entrada
+    return servidores
+
+
+def _gravar_json(arquivo: Path, dados: dict[str, Any], modo: int) -> None:
+    with tempfile.NamedTemporaryFile(
+        "w", dir=arquivo.parent, prefix=f".{arquivo.stem}-", suffix=".json", delete=False
+    ) as f:
+        json.dump(dados, f, ensure_ascii=False, indent=1)
+        temporario = Path(f.name)
+    os.chmod(temporario, modo)
+    temporario.replace(arquivo)
+
+
+def preparar_conectores(pasta: Path, externos: mcp_externo.Externos) -> Path | None:
+    """Grava os conectores do projeto num plugin próprio do Zé (`.agents/plugins/zervis-conectores`,
+    fora do Git) para o `agy` carregar sem colidir com o `.agents/mcp_config.json` do projeto.
+    Sem conectores, limpa o plugin."""
+    servidores = conectores(externos)
+    if not servidores:
+        limpar_conectores(pasta)
+        return None
+    destino = pasta / PASTA_CONECTORES
+    destino.mkdir(parents=True, exist_ok=True)
+    os.chmod(destino, 0o700)
+    manifesto = destino / "plugin.json"
+    esperado = {"name": PLUGIN_CONECTORES}
+    atual: Any = None
+    if manifesto.is_file():
+        with contextlib.suppress(OSError, ValueError):
+            atual = json.loads(manifesto.read_text())
+    if atual != esperado:
+        _gravar_json(manifesto, esperado, 0o600)
+    arquivo = destino / "mcp_config.json"
+    _gravar_json(arquivo, {"mcpServers": servidores}, 0o600)
+    from zervis.oficina.agentes import _fora_do_git
+
+    _fora_do_git(pasta, f"/{PASTA_CONECTORES.as_posix()}/")
+    return arquivo
+
+
+def limpar_conectores(pasta: Path) -> None:
+    """Remove o plugin temporário de conectores do Zé da pasta do projeto, deixando pastas
+    não-vazias (outros plugins ou skills) intactas."""
+    destino = pasta / PASTA_CONECTORES
+    for nome in ("mcp_config.json", "plugin.json"):
+        (destino / nome).unlink(missing_ok=True)
+    for vazia in (destino, destino.parent, destino.parent.parent):
+        with contextlib.suppress(OSError):
+            vazia.rmdir()
 
 
 def ambiente(eventos: Path, chave: str, endereco: str) -> dict[str, str]:
@@ -255,6 +338,11 @@ def traduzir(entrada: dict[str, Any]) -> tuple[str, dict[str, Any], str]:
     turno = str(entrada.get("conversationId", ""))
     if nome == "run_command":
         return "Bash", {"command": str(args.get("CommandLine", ""))}, turno
+    if nome == "call_mcp_tool":
+        servidor = str(args.get("ServerName", "")).removeprefix(PREFIXO_CONECTOR)
+        ferramenta = str(args.get("ToolName", ""))
+        if servidor and ferramenta:
+            return f"mcp__{servidor}__{ferramenta}", objeto(args.get("Arguments")), turno
     resumo = " ".join(str(args.get("toolSummary", "")).split())
     return (resumo or nome), {k: v for k, v in args.items() if k != "toolSummary"}, turno
 
@@ -342,6 +430,11 @@ def evento(n: Any, id_: str, e: dict[str, Any]) -> None:
         n._limite_visto.discard(id_)
         n._mudar(id_, **mudar)
     elif nome == "PostToolUse":
+        if precisa_do_ze(str(objeto(e.get("toolCall")).get("name", ""))):
+            from zervis.oficina.permissoes import assinatura
+
+            ferramenta, argumentos, _ = traduzir(e)
+            n.permissoes.retirar(id_, rodou=assinatura(ferramenta, argumentos))
         if texto := acao(e):
             n.anotar(id_, "ferramenta", texto)
     elif nome == "Stop":

@@ -2,6 +2,12 @@
 
 ## Não lançado
 
+- **Conectores do projeto e Apps nas sessões do Antigravity:** ao abrir ou trocar uma sessão para o
+  Antigravity, os conectores ativos daquele projeto (e os Apps configurados) agora são entregues ao
+  `agy` via plugin temporário fora do Git (`.agents/plugins/zervis-conectores/mcp_config.json`,
+  0600), passando segredos pela ponte HTTP do Zé (ADR 0076), ocultando ferramentas bloqueadas,
+  aprovando na hora as ferramentas livres no `PreToolUse` e limpando o plugin ao fechar o terminal
+  (ADR 0151).
 - **Núcleo limpo com módulos opcionais e modo explícito PC/servidor:** instalações novas nascem
   apenas com o núcleo universal no menu e nas ferramentas do cérebro; *Redes sociais, Empresas,
   Marketing, Prospecção, Imersão 3D, Projetos 3D* e *Dispositivos* ficam em **Ajustes → Módulos**

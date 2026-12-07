@@ -9,7 +9,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from zervis import atividade
+from zervis import apps, atividade
+from zervis.apps import sessao as apps_da_sessao
 from zervis.cerebro import contas
 from zervis.cerebro.consumo import mil
 from zervis.memoria import aimemory
@@ -165,6 +166,10 @@ def _abrir_terminal(
     )
     segredos = ses.conectores_codex(externos, bool(permissao))[1] if s.motor == "codex" else {}
     if s.motor == antigravity.MOTOR:
+        try:
+            antigravity.preparar_conectores(s.onde, externos)
+        except OSError as erro:
+            ses.log.warning("sessão %s sem conectores no Antigravity: %s", id_, erro)
         segredos = antigravity.ambiente(n.eventos(id_), chave, permissao)
     if chave:
         segredos = {**segredos, ses.VARIAVEL_PERMISSAO: chave}
@@ -233,8 +238,35 @@ def _terminal_saiu(n: "Sessoes", id_: str, codigo: int, *, resumo_chave: str = "
         s = n.ler(id_)
         if s.motor == "codex":
             aimemory.capturar_codex(s.sdk_sessao, s.onde, "", "", encerrar=True)
+        if s.motor == antigravity.MOTOR and not _antigravity_viva_na_pasta(n, s.onde):
+            with contextlib.suppress(OSError):
+                antigravity.limpar_conectores(s.onde)
         if s.estado == "trabalhando":  # fechou no meio de um pedido
             n._mudar(id_, estado="parada", interrompida=s.ultimo_pedido)
+
+
+def _antigravity_viva_na_pasta(n: "Sessoes", onde: Path) -> bool:
+    for outra, terminal in list(n.terminais.items()):
+        if not terminal.vivo:
+            continue
+        with contextlib.suppress(ses.SessaoErro):
+            s = n.ler(outra)
+            if s.motor == antigravity.MOTOR and s.onde == onde:
+                return True
+    return False
+
+
+def _mcp_livre(n: "Sessoes", id_: str, ferramenta: str) -> bool:
+    """Ferramenta de MCP liberada neste projeto (Conectores ou leitura dos Apps)."""
+    try:
+        externos, _ = n._conectores(id_)
+    except ses.SessaoErro:
+        return False
+    if ferramenta in externos.livres:
+        return True
+    return bool(
+        externos.projeto and apps.PADRAO.configurado() and ferramenta in apps_da_sessao.LIVRES
+    )
 
 
 def _olhar_saida(n: "Sessoes", id_: str, dados: bytes) -> None:

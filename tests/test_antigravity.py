@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from zervis.cerebro import contas, logins, modelos
+from zervis.cerebro import contas, logins, mcp_externo, modelos
 from zervis.cerebro.ferramentas.sessoes import motor_conectado
 from zervis.oficina import antigravity, sessoes_eventos
 from zervis.oficina.permissoes import Permissoes
@@ -320,3 +320,179 @@ def test_o_login_do_google_pelo_painel(
         esperar(lambda: lista.ler(conta.id, 0.2)["codigo"] == 0, prazo=10)
     finally:
         lista.fechar(conta.id)
+
+
+def test_conectores_do_projeto_vao_para_plugin_do_antigravity_fora_do_git(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)  # noqa: S607
+    do_usuario = tmp_path / ".agents" / "mcp_config.json"
+    do_usuario.parent.mkdir(parents=True)
+    do_usuario.write_text('{"mcpServers": {"proprio": {"command": "echo"}}}')
+
+    externos = mcp_externo.Externos(
+        servidores={
+            "n8n-arenafit": {
+                "type": "http",
+                "url": "http://127.0.0.1:9999/sessoes/conectores/n8n-arenafit",
+                "headers": {"Authorization": "Bearer chave-temporaria"},
+            },
+            "local-mcp": {
+                "type": "stdio",
+                "command": "npx",
+                "args": ["-y", "meu-mcp"],
+                "env": {"MODO": "leitura"},
+            },
+        },
+        livres=["mcp__n8n-arenafit__search_workflows"],
+        bloqueadas=["mcp__n8n-arenafit__delete_agent"],
+    )
+
+    arquivo = antigravity.preparar_conectores(tmp_path, externos)
+    assert arquivo == tmp_path / ".agents/plugins/zervis-conectores/mcp_config.json"
+    assert oct(arquivo.stat().st_mode & 0o777) == "0o600"
+    assert oct(arquivo.parent.stat().st_mode & 0o777) == "0o700"
+    assert json.loads((arquivo.parent / "plugin.json").read_text()) == {"name": "zervis-conectores"}
+    dados = json.loads(arquivo.read_text())["mcpServers"]
+    assert dados["n8n-arenafit"] == {
+        "serverUrl": "http://127.0.0.1:9999/sessoes/conectores/n8n-arenafit",
+        "headers": {"Authorization": "Bearer chave-temporaria"},
+        "disabledTools": ["delete_agent"],
+    }
+    assert dados["local-mcp"] == {
+        "command": "npx",
+        "args": ["-y", "meu-mcp"],
+        "env": {"MODO": "leitura"},
+    }
+    # O .agents/mcp_config.json do próprio projeto fica intacto e o plugin fora do Git.
+    assert json.loads(do_usuario.read_text()) == {"mcpServers": {"proprio": {"command": "echo"}}}
+    status = subprocess.run(  # noqa: S603
+        ["git", "-C", str(tmp_path), "status", "--short"],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "zervis-conectores" not in status.stdout
+
+    # Sem conectores: o plugin do Zé sai e o arquivo do usuário continua lá.
+    assert antigravity.preparar_conectores(tmp_path, mcp_externo.Externos()) is None
+    assert not (tmp_path / ".agents/plugins/zervis-conectores").exists()
+    assert do_usuario.is_file()
+
+
+def test_call_mcp_tool_traduz_aprova_livres_e_pede_as_demais(
+    sessoes: Sessoes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pasta = tmp_path / "casa/projetos/loja"
+    s = sessoes.criar("Loja", str(pasta), motor="antigravity")
+    externos = mcp_externo.Externos(
+        servidores={"n8n-arenafit": {"type": "http", "url": "https://n8n.exemplo/mcp"}},
+        livres=["mcp__n8n-arenafit__search_workflows"],
+        projeto=str(pasta),
+    )
+    monkeypatch.setattr(sessoes, "_conectores", lambda _id: (externos, pasta))
+    chave = sessoes.permissoes.chave(s.id)
+
+    livre = _ferramenta(
+        "call_mcp_tool",
+        ServerName="zervis-conectores_n8n-arenafit",
+        ToolName="search_workflows",
+        Arguments={"query": "agenda"},
+    )
+    assert antigravity.traduzir(livre) == (
+        "mcp__n8n-arenafit__search_workflows",
+        {"query": "agenda"},
+        CONVERSA,
+    )
+    assert sessoes.permissoes.pedir(chave, livre) == {"decision": "auto_approve"}
+    assert sessoes.permissoes.pendentes(s.id) == []
+
+    restrita = _ferramenta(
+        "call_mcp_tool",
+        ServerName="zervis-conectores_n8n-arenafit",
+        ToolName="publish_workflow",
+        Arguments={"id": "42"},
+    )
+    saida = _em_segundo_plano(sessoes.permissoes, chave, restrita)
+    (pedido,) = sessoes.permissoes.pendentes(s.id)
+    assert pedido["ferramenta"] == "mcp__n8n-arenafit__publish_workflow"
+    assert pedido["frase"] == "publicar um fluxo no n8n-arenafit: ele passa a rodar de verdade"
+    sessoes.permissoes.decidir(s.id, pedido["id"], True, "voz")
+    esperar(lambda: "volta" in saida)
+    assert saida["volta"] == {"decision": "auto_approve"}
+
+    # Se aprovada direto no terminal, o PostToolUse retira o pedido pendente do painel.
+    saida2 = _em_segundo_plano(sessoes.permissoes, chave, restrita)
+    assert len(sessoes.permissoes.pendentes(s.id)) == 1
+    sessoes_eventos._evento(
+        sessoes,
+        s.id,
+        _payload(
+            "PostToolUse",
+            toolCall={
+                "name": "call_mcp_tool",
+                "args": {
+                    "ServerName": "zervis-conectores_n8n-arenafit",
+                    "ToolName": "publish_workflow",
+                    "Arguments": {"id": "42"},
+                },
+            },
+        ),
+    )
+    esperar(lambda: "volta" in saida2)
+    assert sessoes.permissoes.pendentes(s.id) == []
+
+
+def test_abrir_e_fechar_terminal_antigravity_prepara_e_limpa_conectores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pasta = tmp_path / "casa/projetos/arenafit"
+    pasta.mkdir(parents=True)
+    ss = Sessoes(tmp_path / "sessoes", (tmp_path / "casa",), None, None)
+    ss.permissoes.endereco = "http://127.0.0.1:18765/sessoes/permissao"
+    ss.ponte.endereco = "http://127.0.0.1:18765/sessoes/conectores"
+    s1 = ss.criar("Arena Fit", str(pasta), motor="antigravity")
+    s2 = ss.criar("Arena Fit 2", str(pasta), motor="antigravity")
+
+    bruto = mcp_externo.Externos(
+        servidores={
+            "n8n-arenafit": {
+                "type": "http",
+                "url": "https://n8n.arenafit.exemplo/mcp",
+                "headers": {"Authorization": "Bearer segredo-real-nunca-no-disco"},
+            }
+        },
+        livres=["mcp__n8n-arenafit__search_workflows"],
+        bloqueadas=["mcp__n8n-arenafit__delete_agent"],
+        projeto=str(pasta),
+    )
+    monkeypatch.setattr(antigravity, "instalar_ganchos", lambda: None)
+    monkeypatch.setattr("zervis.oficina.sessoes.conectores_do_projeto", lambda _s: bruto)
+
+    class _TerminalFalso:
+        def __init__(self) -> None:
+            self.vivo = True
+
+        def rascunho(self, _texto: str) -> None:
+            pass
+
+    monkeypatch.setattr(ss, "_novo_terminal", lambda *_a, **_kw: _TerminalFalso())
+    ss.abrir_terminal(s1.id)
+
+    arquivo = pasta / ".agents/plugins/zervis-conectores/mcp_config.json"
+    assert arquivo.is_file()
+    texto = arquivo.read_text()
+    assert "segredo-real-nunca-no-disco" not in texto  # passa pela ponte do Zé
+    srv = json.loads(texto)["mcpServers"]["n8n-arenafit"]
+    assert srv["serverUrl"] == "http://127.0.0.1:18765/sessoes/conectores/n8n-arenafit"
+    assert srv["headers"]["Authorization"].startswith("Bearer ")
+    assert srv["disabledTools"] == ["delete_agent"]
+
+    # Com uma segunda sessão Antigravity viva na mesma pasta, fechar a primeira mantém o plugin.
+    ss.abrir_terminal(s2.id)
+    ss.terminais[s1.id].vivo = False  # type: ignore[misc]
+    ss._terminal_saiu(s1.id, 0)
+    assert arquivo.is_file()
+
+    # Fechando a última sessão Antigravity da pasta, o plugin temporário é limpo.
+    ss.terminais[s2.id].vivo = False  # type: ignore[misc]
+    ss._terminal_saiu(s2.id, 0)
+    assert not (pasta / ".agents/plugins/zervis-conectores").exists()
