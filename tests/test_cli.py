@@ -221,6 +221,51 @@ def test_doctor_respeita_modo_servidor_explicito_e_reconhece_antigravity(
     assert "Antigravity" in itens["Agente (Claude, Codex ou Antigravity)"].detalhe
 
 
+def test_doctor_le_modo_do_dropin_e_verifica_isolamento_bwrap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ZERVIS_MODO", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    dropin = tmp_path / "xdg/systemd/user/zervis.service.d/modo.conf"
+    dropin.parent.mkdir(parents=True)
+    dropin.write_text("[Service]\nEnvironment=ZERVIS_MODO=servidor\n")
+    monkeypatch.setattr("shutil.which", lambda p: "/usr/bin/bwrap" if p == "bwrap" else None)
+
+    bloqueado = Maquina(
+        **{
+            "systemctl_--user_is-active": (0, ""),
+            "systemctl_--user_is-enabled": (0, ""),
+            "bwrap_--unshare-net_--ro-bind": (1, ""),
+        }
+    )
+    # Simula o stderr real do AppArmor do Ubuntu 24.04.
+    original = bloqueado.__call__
+
+    def com_stderr(cmd: Sequence[str], **_kw: object) -> subprocess.CompletedProcess[str]:
+        r = original(list(cmd))
+        if cmd and cmd[0] == "bwrap":
+            return subprocess.CompletedProcess(
+                list(cmd), 1, "", "bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted"
+            )
+        return r
+
+    itens = {v.funcao: v for v in cli.verificacoes(com_stderr, responde=lambda _p: True)}
+    assert itens["Ambiente"].detalhe == "Servidor (modo: servidor)."
+    assert itens["Isolamento (bwrap)"].ok is False
+    assert "AppArmor" in itens["Isolamento (bwrap)"].detalhe
+    assert "/etc/apparmor.d/bwrap" in itens["Isolamento (bwrap)"].resolver
+
+    ok = Maquina(
+        **{
+            "systemctl_--user_is-active": (0, ""),
+            "systemctl_--user_is-enabled": (0, ""),
+            "bwrap_--unshare-net_--ro-bind": (0, ""),
+        }
+    )
+    itens_ok = {v.funcao: v for v in cli.verificacoes(ok, responde=lambda _p: True)}
+    assert itens_ok["Isolamento (bwrap)"].ok is True
+
+
 def test_a_porta_e_a_que_o_systemd_da_ao_servico() -> None:
     """22/10/2026: um ajuste em zervis.service.d dizia 8796, a unidade 8795, e o update esperou
     o painel na porta errada (e voltou para a versão anterior sem motivo)."""

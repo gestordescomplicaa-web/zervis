@@ -26,9 +26,27 @@ local, ações do Omarchy) não existe no servidor, e a persona já reflete isso
 ## 1. Preparar o servidor (uma vez, como root)
 
 ```sh
-apt update && apt install -y git make curl
+apt update && apt install -y git make curl bubblewrap
 adduser ze
 mkdir -p /home/ze/.ssh && cp ~/.ssh/authorized_keys /home/ze/.ssh/ && chown -R ze:ze /home/ze/.ssh
+```
+
+No **Ubuntu 24.04**, o AppArmor bloqueia namespaces de usuário sem perfil (`bwrap: setting up uid
+map: Permission denied`). Para sessões protegidas funcionarem (ADR 0074, 0157 e 0159), adicione
+uma vez, como root, o perfil específico do `bwrap`:
+
+```sh
+cat <<'EOF' > /etc/apparmor.d/bwrap
+abi <abi/4.0>,
+include <tunables/global>
+
+profile bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+
+  include if exists <local/bwrap>
+}
+EOF
+apparmor_parser -r /etc/apparmor.d/bwrap
 ```
 
 Rodar como root daria aos agentes de código acesso total ao servidor; o instalador recusa.

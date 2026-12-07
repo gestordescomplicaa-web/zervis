@@ -125,6 +125,37 @@ def _ativo(rodar: Rodar, responde: Responde | None = None) -> bool:
     return rodar(["systemctl", "--user", "is-active", "--quiet", SERVICO]).returncode == 0
 
 
+def _verificar_isolamento(rodar: Rodar) -> Verificacao:
+    """Confere `bubblewrap` e namespaces de usuário (no Ubuntu 24.04, AppArmor bloqueia por padrão
+    sem o perfil `/etc/apparmor.d/bwrap`)."""
+    if conteiner.em_conteiner():
+        return Verificacao("Isolamento (bwrap)", None, "Contêiner: o isolamento já vem do Docker.")
+    if shutil.which("bwrap") is None:
+        return Verificacao(
+            "Isolamento (bwrap)",
+            False,
+            "Sem bubblewrap: sessões protegidas indisponíveis.",
+            "No Ubuntu/Debian: sudo apt install bubblewrap",
+        )
+    feito = rodar(["bwrap", "--unshare-net", "--ro-bind", "/", "/", "true"])
+    if feito.returncode == 0:
+        return Verificacao("Isolamento (bwrap)", True, "Bubblewrap e rede isolada prontos.")
+    erro = (feito.stderr or "").lower()
+    if any(p in erro for p in ("permission denied", "operation not permitted", "uid map", "rtm_")):
+        return Verificacao(
+            "Isolamento (bwrap)",
+            False,
+            "Bloqueado pelo AppArmor do Ubuntu (userns).",
+            "Crie /etc/apparmor.d/bwrap (veja docs/vps.md).",
+        )
+    return Verificacao(
+        "Isolamento (bwrap)",
+        False,
+        "Falhou ao testar o bubblewrap.",
+        "Confira permissões de user namespace.",
+    )
+
+
 def verificacoes(rodar: Rodar = rodar, responde: Responde = painel_responde) -> list[Verificacao]:
     from zervis import lugares, modulos
     from zervis.atendimento import preparar_go
@@ -262,6 +293,7 @@ def verificacoes(rodar: Rodar = rodar, responde: Responde = painel_responde) -> 
                 f'"{REPO}/.venv/bin/python" -m zervis.atendimento.preparar_go',
             )
         )
+    lista.append(_verificar_isolamento(rodar))
     lista.append(
         Verificacao("Controle da máquina", True, "Omarchy.")
         if tem_omarchy()

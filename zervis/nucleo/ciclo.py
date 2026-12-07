@@ -11,6 +11,7 @@ import threading
 import time
 from typing import TYPE_CHECKING, Any
 
+from zervis import modulos
 from zervis.atendimento import whatsapp
 from zervis.avisos import mensagens
 from zervis.cerebro.baterias import do_omniroute
@@ -174,7 +175,8 @@ def rodar(n: "Nucleo") -> None:
         threading.Thread(target=n._subir_central, name="central", daemon=True).start()
     if mensagens.escolhido() and (mensagens.disponivel() or whatsapp.escolhido()):
         n.mensagens.iniciar()
-    n.imersivo.iniciar()
+    if modulos.ler(n.cfg["modulos"]).get("imersao", False):
+        n.imersivo.iniciar()
     n.buscador.preparar_em_segundo_plano()  # só baixa na primeira vez (ou numa versão nova)
     if n.presenca is not None:
         n.presenca.start()

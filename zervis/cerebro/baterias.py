@@ -81,6 +81,8 @@ def _janelas_da_conta(provedor: str, cota: dict[str, Any], agora: float) -> list
 
 
 def do_omniroute(banco: Path, agora: float) -> dict[str, Bateria]:
+    if not banco.is_file():
+        return {}
     try:
         con = sqlite3.connect(f"file:{banco}?mode=ro", uri=True, timeout=1)
         try:

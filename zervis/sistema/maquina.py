@@ -65,16 +65,36 @@ def nome_do_sistema(os_release: Path = Path("/etc/os-release")) -> str:
     return "Linux"
 
 
+def _modo_do_dropin() -> str:
+    """Lê `ZERVIS_MODO` gravado pelo instalador em `zervis.service.d/modo.conf` (ADR 0158),
+    para comandos fora do serviço (como `zervis doctor` via SSH) enxergarem o mesmo modo."""
+    base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    arquivo = base / "systemd" / "user" / "zervis.service.d" / "modo.conf"
+    try:
+        for linha in arquivo.read_text().splitlines():
+            linha = linha.strip()
+            if linha.startswith("Environment=ZERVIS_MODO="):
+                valor = linha.split("=", 2)[2].strip().strip("\"'").lower()
+                if valor in config.MODOS_MAQUINA:
+                    return valor
+    except OSError:
+        pass
+    return "auto"
+
+
 def modo_configurado() -> str:
-    """Modo explícito: `ZERVIS_MODO` no ambiente vence `config.toml [maquina].modo` (ADR 0158)."""
+    """Modo explícito: `ZERVIS_MODO` no ambiente vence `config.toml [maquina].modo`, que vence o
+    drop-in `zervis.service.d/modo.conf` gravado pelo instalador (ADR 0158)."""
     do_ambiente = ambiente.ler("MODO").strip().lower()
     if do_ambiente in config.MODOS_MAQUINA:
         return do_ambiente
     try:
         da_config = str(config.carregar()["maquina"]["modo"])
     except config.ConfigInvalida:
-        return "auto"
-    return da_config if da_config in config.MODOS_MAQUINA else "auto"
+        da_config = "auto"
+    if da_config in config.MODOS_MAQUINA and da_config != "auto":
+        return da_config
+    return _modo_do_dropin()
 
 
 @functools.cache
