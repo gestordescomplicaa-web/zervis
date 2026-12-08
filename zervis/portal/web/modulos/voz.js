@@ -36,14 +36,15 @@ export async function mudarModoFala(valor) {
 let salaVoz = null, vozConectando = false;
 
 export function desenharVozRemota() {
-  const on = !!salaVoz;
-  // O botão liga o microfone e o alto-falante deste aparelho ao Zé; o modo (Fala: Live, Normal)
-  // é outra escolha. Chamava-se "Ao vivo" e confundia com o modo Live (27/10/2026).
-  const html = `<button type="button" class="acao" data-acao="voz-remota" aria-pressed="${on}" title="${on ? "Desconectar a voz deste aparelho" : "Conectar o microfone e o alto-falante deste aparelho ao Zé"}" ${vozConectando ? "disabled" : ""}><svg class="i" aria-hidden="true"><use href="/icones/lucide.svg#headphones"/></svg><span class="rotulo-voz">${vozConectando ? "Conectando…" : on ? "Voz conectada" : "Conectar voz"}</span></button>`;
+  const on = !!salaVoz, chave = `${on}|${vozConectando}`;
+  const html = `<button type="button" class="acao" data-acao="voz-remota" aria-pressed="${on}" title="${on ? "Desconectar a voz deste aparelho" : "Conectar o microfone e o alto-falante deste aparelho ao Zé"}"${vozConectando ? " disabled" : ""}><svg class="i" aria-hidden="true"><use href="/icones/lucide.svg#headphones"></use></svg><span class="rotulo-voz">${vozConectando ? "Conectando…" : on ? "Voz conectada" : "Conectar voz"}</span></button>`;
   for (const caixa of [$("voz-remota"), $("voz-holo")]) {
     if (!caixa) continue;
     caixa.hidden = false;
-    if (caixa.innerHTML !== html) caixa.innerHTML = html;
+    if (caixa.dataset.vozEstado !== chave || !caixa.firstElementChild) {
+      caixa.dataset.vozEstado = chave;
+      caixa.innerHTML = html;
+    }
   }
 }
 

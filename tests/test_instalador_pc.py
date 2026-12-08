@@ -25,9 +25,10 @@ def instalacao(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, P
 nome=${0##*/}
 printf '%s %s\\n' "$nome" "$*" >> "$ZE_TESTE_LOG"
 case "$nome" in
-  uv) if [ "$1" = run ] && [ "$4" = zervis.atendimento.preparar_go ]; then
-       printf '%s\\n' "$HOME/.local/lib/zervis/bin"
-     fi ;;
+  uv) case "$1:$4" in
+        run:zervis.atendimento.preparar_go|run:zervis.navegador.preparar_node)
+          printf '%s\\n' "$HOME/.local/lib/zervis/bin" ;;
+      esac ;;
   id) case "$1" in -u) echo "${ZE_TESTE_UID:-1000}" ;; -un) echo teste ;; esac ;;
   getconf) echo 'glibc 2.39' ;;
   systemctl) if [ "$2" = show ] && [ -n "${ZE_TESTE_PORTA_EM_USO:-}" ]; then
@@ -79,6 +80,7 @@ def test_pc_instala_servico_atalho_e_abre_painel(instalacao: tuple[Path, Path]) 
     comandos = registro.read_text()
     assert "uv sync --frozen" in comandos
     assert "uv run python -m zervis.atendimento.preparar_go" in comandos
+    assert "uv run python -m zervis.navegador.preparar_node" in comandos
     assert "uv run python -m zervis.preparar" in comandos
     assert "uv run python -m zervis.cerebro.agentes_nativos" in comandos
     assert "systemctl --user import-environment DISPLAY" in comandos

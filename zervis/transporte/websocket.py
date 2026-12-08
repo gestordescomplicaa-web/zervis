@@ -9,6 +9,7 @@ mascarados, como manda a norma.
 import base64
 import contextlib
 import hashlib
+import socket
 import struct
 import threading
 from http.server import BaseHTTPRequestHandler
@@ -39,6 +40,9 @@ def aceitar(tratador: BaseHTTPRequestHandler) -> "Conexao | None":
         + f"Sec-WebSocket-Accept: {aceite(chave)}\r\n\r\n".encode()
     )
     tratador.wfile.flush()
+    # Sem atraso de Nagle: cada tecla no terminal e pedaço de voz sai na hora, sem segurar 40 ms.
+    with contextlib.suppress(OSError, AttributeError):
+        tratador.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     tratador.close_connection = True
     return Conexao(tratador.rfile, tratador.wfile)
 

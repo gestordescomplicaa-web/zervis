@@ -8,9 +8,10 @@ FROM ghcr.io/astral-sh/uv:0.11.32 AS uv
 FROM debian:13.7-slim
 
 # git: o histórico local do autodesenvolvimento; make: o `make check` das sessões; tini: recolhe
-# os processos que as sessões deixam (sem ele, zumbis contavam como vivos, ADR 0034, D18).
+# os processos que as sessões deixam (sem ele, zumbis contavam como vivos, ADR 0034, D18);
+# chromium + fontes: o navegador do Zé pronto fora da caixa em Linux, macOS e Windows.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl git make tini \
+    && apt-get install -y --no-install-recommends ca-certificates chromium curl fonts-liberation git make tini \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=uv /uv /uvx /usr/local/bin/
 
@@ -25,6 +26,7 @@ ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python \
     UV_COMPILE_BYTECODE=1 \
     ZERVIS_CONTEINER=1 \
     ZERVIS_MODO=servidor \
+    ZERVIS_NAVEGADOR_MCP=/opt/ferramentas/navegador-mcp \
     ZERVIS_PAINEL_PORTA=8795 \
     PATH=/opt/zervis/.venv/bin:/opt/ferramentas/bin:/home/ze/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/bin
 
@@ -36,10 +38,14 @@ COPY --chown=ze:ze pyproject.toml uv.lock .python-version README.md ./
 RUN uv sync --frozen --no-install-project
 COPY --chown=ze:ze . .
 RUN uv sync --frozen \
-    # O Go do WhatsApp e das ligações, conferido pelo SHA-256 (zervis/atendimento/preparar_go.py),
-    # fora do volume, e o mesmo histórico local que o instalador cria num pacote sem .git.
+    # O Go (WhatsApp/ligações) e o Node 22 + Playwright MCP (navegador do Zé), todos conferidos
+    # por SHA-256 fora do volume, e o histórico local que o instalador cria num pacote sem .git.
     && XDG_DATA_HOME=/opt/ferramentas .venv/bin/python -m zervis.atendimento.preparar_go \
     && ln -s /opt/ferramentas/zervis/ferramentas/go*/bin/go /opt/ferramentas/bin/go \
+    && XDG_DATA_HOME=/opt/ferramentas .venv/bin/python -m zervis.navegador.preparar_node \
+    && ln -s /opt/ferramentas/zervis/ferramentas/node-v*/bin/node /opt/ferramentas/bin/node \
+    && ln -s /opt/ferramentas/zervis/ferramentas/node-v*/bin/npm /opt/ferramentas/bin/npm \
+    && .venv/bin/python -m zervis.navegador.instalacao \
     && git init -q \
     && git add -A \
     && git -c user.name=Zérvis -c user.email=zervis@localhost commit -qm "Zé instalado nesta imagem"

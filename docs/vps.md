@@ -49,6 +49,17 @@ EOF
 apparmor_parser -r /etc/apparmor.d/bwrap
 ```
 
+Para o **navegador do Zé** funcionar na VPS (abrir sites, tirar prints e rodar roteiros em modo
+headless), instale o Google Chrome uma vez como root (no Ubuntu 24.04 o pacote `chromium-browser`
+do `apt` é um Snap e costuma falhar sem sessão gráfica; o Node 22 e o Playwright MCP o próprio
+instalador baixa sem `sudo`):
+
+```sh
+curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg
+echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] http://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list
+apt update && apt install -y google-chrome-stable
+```
+
 Rodar como root daria aos agentes de código acesso total ao servidor; o instalador recusa.
 
 ## 2. Instalar (como `ze`, numa sessão SSH desse usuário)
@@ -184,15 +195,15 @@ O painel não é publicado numa porta do servidor: o acesso é pelo endereço se
 servidor bloqueia o Cloudflare, suba na rede do servidor e use o túnel SSH de sempre:
 `docker compose -f compose.yaml -f deploy/conteiner/rede-do-servidor.yaml up -d`.
 
-No contêiner não há Chromium: os posts do Instagram e a leitura de páginas pelo navegador ficam
-de fora. Dentro dele, uma sessão de código ainda alcança os dados do Zé no volume (falta separar,
-ADR 0096).
+O contêiner já vem com **Chromium, Node 22 e `@playwright/mcp`** prontos para o navegador do Zé
+em Linux, macOS e Windows. Dentro dele, uma sessão de código ainda alcança os dados do Zé no volume
+(falta separar, ADR 0096).
 
 ## Opcionais
 
 | Para | Instale | Por quê |
 |---|---|---|
-| Autodesenvolvimento | Node 18 ou mais novo (Ubuntu 24.04: `sudo apt install nodejs npm`) | O `make check` confere os tipos do painel com o TypeScript |
+| Navegador do Zé (sem Docker) | `google-chrome-stable` ou `chromium` (no passo 1 acima) | O Node 22 LTS e o `@playwright/mcp` já são instalados automaticamente sem `sudo` pelo `deploy/instalar-servidor.sh` |
 
 ## Conferir e manter
 
