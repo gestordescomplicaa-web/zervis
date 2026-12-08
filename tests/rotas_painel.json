@@ -41,7 +41,8 @@
     "prospeccao",
     "marketing/videos",
     "navegador",
-    "roteiros"
+    "roteiros",
+    "cofre"
   ],
   "escritas": [
     "cerebro",
@@ -261,7 +262,9 @@
     "navegador/retorno",
     "navegador/lote/rodar",
     "navegador/lote/refazer",
-    "navegador/lote/cancelar"
+    "navegador/lote/cancelar",
+    "cofre/salvar",
+    "cofre/remover"
   ],
   "envios": [
     "conversa/anexo",
