@@ -77,6 +77,8 @@ SO_NO_PC = {
     "ze/descartar",
     "atualizacoes/canal",
     "atualizacoes/aplicar",
+    "cofre/salvar",
+    "cofre/remover",
     "orcamento/salvar",
 }
 

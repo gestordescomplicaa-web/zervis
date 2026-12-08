@@ -358,7 +358,10 @@ class ClaudeBrain:
         if self.fonte_de_fora or self.de_fora is None:
             return
         if fonte := self.de_fora(nome):
+            from zervis.memoria import protecao
+
             self.fonte_de_fora = fonte
+            protecao.PADRAO.marcar_externo(fonte)
             log.info("turno de fora: leu %s (%s)", fonte, nome)
 
     async def _antes_da_ferramenta(

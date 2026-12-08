@@ -107,6 +107,12 @@ echo "Preparando o Go para o WhatsApp e as ligações..."
 GO_BIN=$(uv run python -m zervis.atendimento.preparar_go) \
   || falta "Go verificado para o WhatsApp e as ligações. Confira o acesso a go.dev."
 PATH="$GO_BIN:$HOME/.local/bin:$PATH"
+echo "Preparando o Node 22 para o navegador do Zé..."
+if NODE_BIN=$(uv run python -m zervis.navegador.preparar_node); then
+  PATH="$NODE_BIN:$PATH"
+else
+  echo "Aviso: o Node 20+ não foi preparado agora; o navegador do Zé precisa dele."
+fi
 export PATH
 uv run python -m zervis.preparar || echo "Aviso: os modelos de som não baixaram. O Zé sobe sem \
 voz e baixa de novo no próximo início."
@@ -156,13 +162,15 @@ until curl --fail --silent --max-time 2 -o /dev/null "http://127.0.0.1:$PORTA/";
 done
 echo " pronto."
 
-for opcional in node; do
-  if ! command -v "$opcional" >/dev/null; then
-    case $opcional in
-      node) echo "Opcional: Node, para o autodesenvolvimento conferir o painel (make check)." ;;
-    esac
+if [ "$MODO" = servidor ]; then
+  navegador=
+  for programa in chromium chromium-browser google-chrome-stable google-chrome; do
+    if command -v "$programa" >/dev/null; then navegador=$programa; break; fi
+  done
+  if [ -z "$navegador" ]; then
+    echo "Opcional: Chromium/Chrome, para o navegador do Zé abrir sites (veja docs/vps.md)."
   fi
-done
+fi
 echo
 if [ "$MODO" = pc ]; then
   echo "Zérvis instalado. Painel: http://127.0.0.1:$PORTA/"

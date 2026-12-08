@@ -63,6 +63,7 @@ def instalado(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(instalacao, "CONFIG", tmp_path / "saida" / "config.json")
     reais = {"node": "/usr/bin/node", "npm": "/usr/bin/npm", "chromium": "/usr/bin/chromium"}
     monkeypatch.setattr(shutil, "which", lambda nome: reais.get(nome))
+    monkeypatch.setattr(instalacao, "versao_node", lambda _c: (22, 23, 5))
     return tmp_path
 
 
@@ -96,6 +97,38 @@ def test_versao_errada_conta_como_nao_instalado(instalado: Path) -> None:
     (instalacao.CLI.parent / "package.json").write_text(json.dumps({"version": "0.0.1"}))
     assert instalacao.falta() == "Navegador não instalado."
     assert instalacao.servidor() is None
+
+
+def test_node_antigo_recusa_antes_de_subir_o_playwright(
+    instalado: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(instalacao, "versao_node", lambda _c: (18, 19, 1))
+    assert instalacao.falta() == "Node 20 ou mais novo necessário (encontrado: 18.19)."
+    assert instalacao.servidor() is None
+
+
+def test_no_conteiner_usa_no_sandbox_e_acha_mcp_da_imagem(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    imagem = tmp_path / "imagem-mcp"
+    cli = imagem / "node_modules" / "@playwright" / "mcp" / "cli.js"
+    cli.parent.mkdir(parents=True)
+    cli.write_text("")
+    (cli.parent / "package.json").write_text(json.dumps({"version": instalacao.VERSAO}))
+    monkeypatch.setenv("ZERVIS_CONTEINER", "1")
+    monkeypatch.setattr(instalacao, "CLI", tmp_path / "nao-existe" / "cli.js")
+    monkeypatch.setattr(instalacao, "PASTA_IMAGEM", imagem)
+    monkeypatch.setattr(instalacao, "PERFIL", tmp_path / "perfil")
+    monkeypatch.setattr(instalacao, "SAIDA", tmp_path / "saida")
+    monkeypatch.setattr(instalacao, "CONFIG", tmp_path / "saida" / "config.json")
+    reais = {"node": "/opt/ferramentas/bin/node", "chromium": "/usr/bin/chromium"}
+    monkeypatch.setattr(shutil, "which", lambda nome: reais.get(nome))
+    monkeypatch.setattr(instalacao, "versao_node", lambda _c: (22, 23, 5))
+
+    bloco = instalacao.servidor()
+    assert bloco is not None and bloco["args"][0] == str(cli)
+    args = json.loads(instalacao.CONFIG.read_text())["browser"]["launchOptions"]["args"]
+    assert "--no-sandbox" in args and "--disable-dev-shm-usage" in args
 
 
 def test_o_lock_fixa_a_versao_com_integridade() -> None:

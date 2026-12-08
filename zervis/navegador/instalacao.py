@@ -22,13 +22,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from zervis import lugares
-from zervis.navegador import janela
+from zervis import conteiner, lugares
+from zervis.navegador import janela, preparar_node
 
 log = logging.getLogger(__name__)
 VERSAO = "0.0.83"  # a do package-lock.json; subir a versão é um commit próprio
+NODE_MINIMO = 20
 AQUI = Path(__file__).parent
 PASTA = lugares.DADOS / "navegador-mcp"
+PASTA_IMAGEM = Path(os.environ.get("ZERVIS_NAVEGADOR_MCP") or "/opt/ferramentas/navegador-mcp")
 CLI = PASTA / "node_modules" / "@playwright" / "mcp" / "cli.js"
 PERFIL = lugares.DADOS / "navegador" / "perfil"
 SAIDA = lugares.ESTADO / "navegador"  # o --output-dir: as leituras e os prints (cerebro/navegador)
@@ -38,6 +40,7 @@ LARGURA, ALTURA = 1280, 800
 OCIOSO_MS = 15 * 60 * 1000
 NAVEGADORES = ("chromium", "chromium-browser", "google-chrome-stable", "google-chrome")
 TEMPO_INSTALAR_S = 300.0
+_VERSOES_NODE: dict[tuple[str, int, int], tuple[int, int, int] | None] = {}
 
 # As ferramentas que só leem ou navegam: sem pergunta (as outras passam pela política de
 # `cerebro/navegador.autoaprovar`). As bloqueadas nem chegam ao cérebro: rodar código, soltar
@@ -79,40 +82,84 @@ def chromium() -> str | None:
     return None
 
 
+def _node_no_caminho() -> str | None:
+    return shutil.which("node")
+
+
+def versao_node(executavel: str) -> tuple[int, int, int] | None:
+    """Versão do Node, com cache por caminho e stat para não abrir processo a cada poll."""
+    try:
+        st = Path(executavel).stat()
+        chave = (executavel, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return preparar_node.versao_de(executavel)
+    if chave not in _VERSOES_NODE:
+        _VERSOES_NODE[chave] = preparar_node.versao_de(executavel)
+    return _VERSOES_NODE[chave]
+
+
+def node_compativel() -> str | None:
+    caminho = _node_no_caminho()
+    if caminho is None:
+        return None
+    versao = versao_node(caminho)
+    if versao is None or versao[0] < NODE_MINIMO:
+        return None
+    return caminho
+
+
+def _cli_valido(cli: Path) -> bool:
+    try:
+        pacote = json.loads((cli.parent / "package.json").read_text())
+    except (OSError, ValueError):
+        return False
+    return cli.is_file() and isinstance(pacote, dict) and pacote.get("version") == VERSAO
+
+
+def cli_instalado() -> Path | None:
+    for candidato in (CLI, PASTA_IMAGEM / "node_modules" / "@playwright" / "mcp" / "cli.js"):
+        if _cli_valido(candidato):
+            return candidato
+    return None
+
+
 def falta() -> str:
     """O que impede o navegador do Zé de funcionar nesta máquina ("" = nada)."""
     if chromium() is None:
         return "Chromium não instalado."
-    if shutil.which("node") is None:
+    node = _node_no_caminho()
+    if node is None:
         return "Node não instalado."
+    versao = versao_node(node)
+    if versao is None or versao[0] < NODE_MINIMO:
+        encontrado = f" (encontrado: {versao[0]}.{versao[1]})" if versao else ""
+        return f"Node {NODE_MINIMO} ou mais novo necessário{encontrado}."
     if not instalado():
         return "Navegador não instalado."
     return ""
 
 
 def instalado() -> bool:
-    try:
-        pacote = json.loads((CLI.parent / "package.json").read_text())
-    except (OSError, ValueError):
-        return False
-    return isinstance(pacote, dict) and pacote.get("version") == VERSAO
+    return cli_instalado() is not None
 
 
-def instalar(tempo_s: float = TEMPO_INSTALAR_S) -> None:
+def instalar(tempo_s: float = TEMPO_INSTALAR_S, pasta: Path | None = None) -> None:
     """`npm ci` com o lock deste pacote: a mesma versão e os mesmos bytes que o projeto testou."""
     npm = shutil.which("npm")
-    if npm is None:
-        raise NavegadorErro("Node não instalado.")
+    if npm is None or node_compativel() is None:
+        raise NavegadorErro(f"Node {NODE_MINIMO} ou mais novo não instalado.")
+    destino = pasta or PASTA
+    cli_destino = destino / "node_modules" / "@playwright" / "mcp" / "cli.js"
     with _instalando:
-        if instalado():
+        if _cli_valido(cli_destino):
             return
-        PASTA.mkdir(parents=True, exist_ok=True, mode=0o700)
+        destino.mkdir(parents=True, exist_ok=True, mode=0o700)
         for nome in ("package.json", "package-lock.json"):
-            shutil.copyfile(AQUI / nome, PASTA / nome)
+            shutil.copyfile(AQUI / nome, destino / nome)
         try:
             feito = subprocess.run(  # noqa: S603 (o npm da máquina, argumentos fixos)
                 [npm, "ci", "--no-audit", "--no-fund", "--ignore-scripts", "--omit=dev"],
-                cwd=PASTA,
+                cwd=destino,
                 capture_output=True,
                 text=True,
                 timeout=tempo_s,
@@ -120,16 +167,21 @@ def instalar(tempo_s: float = TEMPO_INSTALAR_S) -> None:
             )
         except (OSError, subprocess.TimeoutExpired) as erro:
             raise NavegadorErro(f"A instalação do navegador falhou: {erro}") from None
-        if feito.returncode != 0 or not instalado():
+        if feito.returncode != 0 or not _cli_valido(cli_destino):
             ultima = (feito.stderr or feito.stdout).strip().splitlines()[-1:] or [""]
             raise NavegadorErro(f"A instalação do navegador falhou: {ultima[0][:200]}")
     log.info("navegador: Playwright MCP %s instalado", VERSAO)
 
 
 def preparar(ao_terminar: Callable[[], Any] | None = None) -> None:
-    """Na subida: instala em segundo plano o que falta (só com Node e Chromium na máquina) e
+    """Na subida: instala em segundo plano o que falta (só com Node 20+ e Chromium na máquina) e
     avisa quem precisa remontar o cérebro com o navegador ligado."""
-    if instalado() or chromium() is None or shutil.which("npm") is None:
+    if (
+        instalado()
+        or chromium() is None
+        or node_compativel() is None
+        or shutil.which("npm") is None
+    ):
         return
 
     def _instalar() -> None:
@@ -168,6 +220,11 @@ def configuracao(executavel: str) -> dict[str, Any]:
                     "--lang=pt-BR",
                     "--mute-audio",
                     "--disable-blink-features=AutomationControlled",
+                    *(
+                        ["--no-sandbox", "--disable-dev-shm-usage"]
+                        if conteiner.em_conteiner()
+                        else []
+                    ),
                     *([f"--class={janela.CLASSE}"] if tela else []),
                 ],
             },
@@ -211,8 +268,8 @@ def pdf_baixa(perfil: Path | None = None) -> None:
 def servidor() -> dict[str, Any] | None:
     """O bloco MCP do navegador do Zé para o cérebro, ou None se a máquina não tem o que ele
     precisa (o painel diz o quê, por `falta`)."""
-    executavel, node = chromium(), shutil.which("node")
-    if executavel is None or node is None or not instalado():
+    executavel, node, cli = chromium(), node_compativel(), cli_instalado()
+    if executavel is None or node is None or cli is None:
         return None
     PERFIL.mkdir(parents=True, exist_ok=True, mode=0o700)
     _gravar(CONFIG, json.dumps(configuracao(executavel), indent=2))
@@ -221,7 +278,7 @@ def servidor() -> dict[str, Any] | None:
         "type": "stdio",
         "command": node,
         "args": [
-            str(CLI),
+            str(cli),
             "--config",
             str(CONFIG),
             "--output-dir",
@@ -230,3 +287,10 @@ def servidor() -> dict[str, Any] | None:
             str(OCIOSO_MS),
         ],
     }
+
+
+if __name__ == "__main__":
+    destino = (
+        Path(os.environ["ZERVIS_NAVEGADOR_MCP"]) if os.environ.get("ZERVIS_NAVEGADOR_MCP") else None
+    )
+    instalar(pasta=destino)

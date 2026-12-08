@@ -33,6 +33,16 @@ LIVRES = {
 }
 
 
+# Ícones e fontes estáticos podem ficar em cache no navegador (evita piscar
+# `<use href="/icones/lucide.svg#...">` em conexões remotas como a VPS); HTML, JS e CSS
+# continuam `no-store` para refletir atualizações na hora.
+CACHE_ESTATICO = {".svg", ".webp", ".woff2"}
+
+
+def cache_de(arquivo: Path) -> str:
+    return "private, max-age=3600" if arquivo.suffix in CACHE_ESTATICO else "no-store"
+
+
 def achar(web: Path, caminho: str) -> Path | None:
     """O arquivo de `web` para a rota `caminho` (`/` é a página inicial), ou None."""
     if caminho == "/":

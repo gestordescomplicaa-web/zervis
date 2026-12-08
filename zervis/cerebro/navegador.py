@@ -386,6 +386,7 @@ def sem_efeito(nome: str, entrada: dict[str, Any]) -> bool:
 # Repetir um roteiro (ADR 0145): a mesma regra, para o roteiro inteiro. As ferramentas, que
 # conhecem as skills, ligam a leitura dos roteiros salvos.
 ROTEIRO_USAR = "mcp__jarvis__roteiro_usar"
+COFRE_PREENCHER = "mcp__jarvis__navegador_cofre_preencher"
 LER_ROTEIRO: Callable[[str], dict[str, Any] | None] | None = None
 LOTE_RODAR = ("mcp__jarvis__roteiro_lote_rodar", "mcp__jarvis__roteiro_lote_refazer")
 LER_LOTE: Callable[[str], dict[str, Any] | None] | None = None
@@ -518,6 +519,11 @@ def descrever(nome: str, entrada: dict[str, Any]) -> str | None:
     """A frase falada da aprovação, dizendo exatamente o que vai para a página."""
     if nome == ROTEIRO_USAR:
         return descrever_roteiro(entrada)
+    if nome == COFRE_PREENCHER:
+        return (
+            f"Vou preencher {entrada.get('campo', 'o campo')} de "
+            f"{entrada.get('chave', 'o cofre')} pelo Cofre no site aberto."
+        )
     if nome in LOTE_RODAR:
         return descrever_lote(entrada)
     if not nome.startswith(PREFIXO):
@@ -579,6 +585,9 @@ def mascarar(texto: str) -> str:
         return "[cartão oculto]" if 13 <= len(digitos) <= 19 and _luhn(digitos) else m[0]
 
     texto = _CARTAO.sub(cartao, texto)
+    from zervis.navegador import cofre
+
+    texto = cofre.PADRAO.mascarar_texto(texto)
     return "\n".join(
         _CAMPO_SECRETO.sub(lambda m: m[1] + "[oculto]", linha) for linha in texto.split("\n")
     )

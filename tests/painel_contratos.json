@@ -43,6 +43,7 @@
     "Chaves e contas": [
       "marketing/fotos()"
     ],
+    "Cofre do navegador": [],
     "Conectores Integrações com outros sistemas.": [],
     "Configuração": [],
     "Contas": [],
@@ -64,6 +65,7 @@
     "Modelos Os modelos de IA e as contas.": [],
     "Modo de fala": [],
     "Módulos Recursos opcionais fora do núcleo.": [],
+    "Navegador e Skills Roteiros, skills e cofre de senhas.": [],
     "Nome e fuso": [],
     "Orçamento mensal de API": [],
     "Perfil Quem você é e como o dia começa.": [],
@@ -71,6 +73,7 @@
     "Reconhecimento de fala": [],
     "Redes sociais WhatsApp, Instagram e o atendimento.": [],
     "Respostas rápidas": [],
+    "Roteiros do navegador": [],
     "Sessões de código": [],
     "Site e blog": [
       "marketing/fotos()"
@@ -595,6 +598,7 @@
     ]
   },
   "skills": {
+    "Adicionar acesso": [],
     "Editar": [
       "skill/ver(nome)"
     ],

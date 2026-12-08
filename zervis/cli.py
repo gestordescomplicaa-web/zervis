@@ -156,6 +156,47 @@ def _verificar_isolamento(rodar: Rodar) -> Verificacao:
     )
 
 
+def _verificar_navegador() -> Verificacao:
+    """Confere Chrome/Chromium + Node 20+ para o navegador do Zé."""
+    from zervis.navegador import instalacao, preparar_node
+
+    bin_browser = instalacao.chromium()
+    if bin_browser is None:
+        return Verificacao(
+            "Navegador",
+            None,
+            "Sem Chrome/Chromium: navegação web desligada.",
+            "Instale google-chrome-stable ou chromium (veja docs/vps.md).",
+        )
+    nos = [Path.home() / ".local/lib/zervis/bin/node"]
+    if do_path := shutil.which("node"):
+        nos.append(Path(do_path))
+    versoes = [
+        (p, v) for p in nos if p.exists() and (v := preparar_node.versao_de(str(p))) is not None
+    ]
+    compativel = next(((p, v) for p, v in versoes if v[0] >= instalacao.NODE_MINIMO), None)
+    if compativel is None:
+        encontrado = f" (encontrado: {versoes[0][1][0]}.{versoes[0][1][1]})" if versoes else ""
+        return Verificacao(
+            "Navegador",
+            False,
+            f"Node {instalacao.NODE_MINIMO}+ necessário{encontrado}.",
+            f'"{REPO}/.venv/bin/python" -m zervis.navegador.preparar_node',
+        )
+    if not instalacao.instalado():
+        return Verificacao(
+            "Navegador",
+            None,
+            "Chrome e Node prontos; Playwright MCP instala ao subir o serviço.",
+        )
+    v = compativel[1]
+    return Verificacao(
+        "Navegador",
+        True,
+        f"{Path(bin_browser).name} + Node {v[0]}.{v[1]} + Playwright MCP.",
+    )
+
+
 def verificacoes(rodar: Rodar = rodar, responde: Responde = painel_responde) -> list[Verificacao]:
     from zervis import lugares, modulos
     from zervis.atendimento import preparar_go
@@ -294,6 +335,7 @@ def verificacoes(rodar: Rodar = rodar, responde: Responde = painel_responde) -> 
             )
         )
     lista.append(_verificar_isolamento(rodar))
+    lista.append(_verificar_navegador())
     lista.append(
         Verificacao("Controle da máquina", True, "Omarchy.")
         if tem_omarchy()

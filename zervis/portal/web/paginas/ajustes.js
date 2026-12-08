@@ -22,6 +22,8 @@ const ASSUNTOS = [
   ["prospeccao", "Prospecção", "Onde procurar clientes e o que dizer.", "cidade ramos oferta disparo",
     [["Configuração", "Configuração"], ["Mensagem", "Mensagem"], ["Fontes", "Fontes"]]],
   ["conectores", "Conectores", "Integrações com outros sistemas.", "mcp n8n navegador integracao", []],
+  ["skills", "Navegador e Skills", "Roteiros, skills e cofre de senhas.", "cofre vault senha 2fa totp navegador roteiros skills",
+    [["Roteiros do navegador", "#roteiros"], ["Cofre do navegador", "#cofre-navegador"]]],
   ["modulos", "Módulos", "Recursos opcionais fora do núcleo.", "modulos opcionais nucleo imersao atendimento marketing prospeccao dispositivos 3d", []],
   ["atualizacoes", "Atualizações", "Versões novas do Zé.", "versao canal atualizar",
     [["Canal", "Canal"], ["Versão", "Versão"]]],

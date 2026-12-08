@@ -545,7 +545,12 @@ class ServicoCerebro:
             return
         sozinho = bool(self.n.cfg["revisao"].get("gravar_fatos_novos", True))
         propostas = revisao.aprender(
-            propostas, self.n.memoria, self.n.skills, self.n.diario.registrar, sozinho
+            propostas,
+            self.n.memoria,
+            self.n.skills,
+            self.n.diario.registrar,
+            sozinho,
+            externo=revisao.conversa_externa(turnos),
         )
         log.info("revisão: %d sugestões para aprovar", len(propostas))
         if propostas:

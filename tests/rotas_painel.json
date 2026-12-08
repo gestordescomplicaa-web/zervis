@@ -42,6 +42,7 @@
     "marketing/videos",
     "navegador",
     "roteiros",
+    "cofre",
     "orcamento"
   ],
   "escritas": [
@@ -263,6 +264,8 @@
     "navegador/lote/rodar",
     "navegador/lote/refazer",
     "navegador/lote/cancelar",
+    "cofre/salvar",
+    "cofre/remover",
     "orcamento/salvar"
   ],
   "envios": [

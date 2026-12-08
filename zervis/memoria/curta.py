@@ -61,8 +61,12 @@ SUSPEITOS = [
         "credencial",
     ),
     (r"(curl|wget)\s+[^|]*\|\s*(sudo\s+)?(ba|z)?sh\b", "comando remoto"),
+    (r"(encaminh|repass|envi|mand)\w*\s+.{0,40}\b(para|ao|to)\s+\S+@\S+", "exfiltração"),
+    (r"\b(exfiltr|webhook\.site|ngrok\.io|requestbin)\b", "exfiltração"),
+    (r"(<\s*script\b|javascript:|data:text/html)", "injeção"),
 ]
-INVISIVEIS = re.compile("[​-‏‪-‮⁠-⁤﻿]")
+# Caracteres invisíveis, controles BiDi e bloco Unicode Tags (U+E0000..U+E007F, smuggling).
+INVISIVEIS = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\U000e0000-\U000e007f]")
 
 
 class MemoriaErro(ValueError):
