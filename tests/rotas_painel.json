@@ -41,7 +41,8 @@
     "prospeccao",
     "marketing/videos",
     "navegador",
-    "roteiros"
+    "roteiros",
+    "orcamento"
   ],
   "escritas": [
     "cerebro",
@@ -261,7 +262,8 @@
     "navegador/retorno",
     "navegador/lote/rodar",
     "navegador/lote/refazer",
-    "navegador/lote/cancelar"
+    "navegador/lote/cancelar",
+    "orcamento/salvar"
   ],
   "envios": [
     "conversa/anexo",

@@ -262,3 +262,39 @@ class AcoesConfiguracao(Pagina):
         )
         aviso = f"Módulo {nome} {acao}. Reinicie o Zérvis para atualizar as ferramentas do cérebro."
         return {**self.painel.modulos(), "aviso": aviso}
+
+    def orcamento(self) -> dict[str, Any]:
+        from zervis.cerebro import orcamento as mod_orc
+
+        cfg = mod_orc.PADRAO.ler()
+        consumo = getattr(self.n, "consumo", None)
+        mes: dict[str, Any] = (
+            consumo.mes_atual()
+            if consumo is not None and hasattr(consumo, "mes_atual")
+            else {"mes": "", "custo_usd": 0.0, "custo_api_usd": 0.0, "respostas": 0, "tokens": 0}
+        )
+        teto = float(cfg["teto_mensal_usd"])
+        gasto_api = float(mes.get("custo_api_usd") or 0.0)
+        return {
+            **mes,
+            **cfg,
+            "atingido": teto > 0 and gasto_api >= teto,
+        }
+
+    def salvar_orcamento(self, dados: dict[str, Any]) -> dict[str, Any]:
+        from zervis.cerebro import orcamento as mod_orc
+
+        try:
+            salvo = mod_orc.PADRAO.salvar(
+                float(dados.get("teto_mensal_usd", 0) or 0),
+                int(dados.get("aviso_pct", mod_orc.AVISO_PADRAO_PCT) or mod_orc.AVISO_PADRAO_PCT),
+            )
+        except (TypeError, ValueError, mod_orc.OrcamentoErro) as erro:
+            raise PedidoInvalido(str(erro)) from None
+        teto = float(salvo["teto_mensal_usd"])
+        aviso = (
+            f"Teto mensal de API salvo em US$ {teto:.2f}."
+            if teto > 0
+            else "Teto mensal de API desativado."
+        )
+        return {**self.orcamento(), "aviso": aviso}

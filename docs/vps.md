@@ -162,6 +162,16 @@ git checkout "$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n1)"   # a ve
 docker compose up -d --build
 ```
 
+**Sem compilar (Linux, macOS e Windows — imagem pronta no `ghcr.io`):**
+
+```sh
+docker compose -f compose.ghcr.yaml pull && docker compose -f compose.ghcr.yaml up -d
+docker compose -f compose.ghcr.yaml exec zervis python -m zervis.portal.primeiro_acesso
+```
+
+A imagem pré-compilada é publicada automaticamente em `ghcr.io/gestordescomplicaa-web/zervis:latest`
+a cada etiqueta `v*`.
+
 A imagem está disponível a partir da versão `v0.5.2`.
 
 A primeira subida baixa os modelos de som para o volume e leva alguns minutos;

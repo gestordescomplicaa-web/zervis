@@ -11,8 +11,8 @@ import { PAGINAS, cabeca, esc, sub } from "../painel.js";
 const ASSUNTOS = [
   ["voz", "Voz", "Como o Zé fala, ouve e avisa.", "fala ouvir microfone ei ze live silencioso celular",
     [["Voz do Zé", "Voz do Zé"], ["Modo de fala", "Modo de fala"], ["Escuta", "Escuta"], ["Ativação", "Ativação"], ["Espera", "Espera"], ["Avisos pelo WhatsApp", "WhatsApp"], ["Acesso pelo celular", "Acesso pelo celular"], ["App de voz", "App de voz"]]],
-  ["modelos", "Modelos", "Os modelos de IA e as contas.", "llm cerebro claude codex openai anthropic assinatura api chave whisper deepgram",
-    [["Cérebro", "#cartao-acesso"], ["Respostas rápidas", "Respostas rápidas"], ["Contas", "#cartao-contas"], ["Sessões de código", "Sessões de código"], ["Reconhecimento de fala", "#cartao-escuta"]]],
+  ["modelos", "Modelos", "Os modelos de IA e as contas.", "llm cerebro claude codex openai anthropic assinatura api chave whisper deepgram orcamento teto gasto",
+    [["Cérebro", "#cartao-acesso"], ["Respostas rápidas", "Respostas rápidas"], ["Contas", "#cartao-contas"], ["Orçamento mensal de API", "#cartao-orcamento"], ["Sessões de código", "Sessões de código"], ["Reconhecimento de fala", "#cartao-escuta"]]],
   ["perfil", "Perfil", "Quem você é e como o dia começa.", "nome jeito sobre horario dia",
     [["Nome e fuso", ""], ["Abertura do dia", "#cartao-abertura"]]],
   ["atendimento", "Redes sociais", "WhatsApp, Instagram e o atendimento.", "zap direct comentarios leads agente clientes",

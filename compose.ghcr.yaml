@@ -1,0 +1,19 @@
+# O Zé pronto em 1 comando pela imagem publicada no ghcr.io (Linux, macOS e Windows).
+#   docker compose -f compose.ghcr.yaml pull && docker compose -f compose.ghcr.yaml up -d
+#   docker compose -f compose.ghcr.yaml exec zervis python -m zervis.portal.primeiro_acesso
+name: zervis
+
+services:
+  zervis:
+    image: ghcr.io/gestordescomplicaa-web/zervis:latest
+    restart: unless-stopped
+    init: false # o tini já é o processo 1 da imagem
+    volumes:
+      - casa:/home/ze
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  casa:

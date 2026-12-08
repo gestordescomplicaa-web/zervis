@@ -1,5 +1,5 @@
 import { $, api, botao, esc, item, mostrar, ocupado, sub, toast, valorCampo, xis } from "../painel.js";
-import { ACOES } from "./acoes.js";
+import { ACOES, recarregar } from "./acoes.js";
 import { compartilhado, carregadas } from "./estado.js";
 
 // --- Modelos: provedor, modelo e chave ---
@@ -270,6 +270,12 @@ Object.assign(ACOES, {
   },
   "contas-conferir": async (b) => {
     await ocupado(b, () => carregadas.recarregarContas()); toast("CLIs conferidos.");
+  },
+  "orcamento-salvar": async (b) => {
+    const teto = Number(valorCampo("orc-teto").value || 0);
+    const r = await ocupado(b, () => api("orcamento/salvar", { teto_mensal_usd: teto }));
+    toast(r.aviso || "Teto salvo.");
+    await recarregar();
   },
 });
 
