@@ -196,24 +196,25 @@ function desenhar() {
     player = Object.assign(document.createElement(t === "lado" ? "aside" : "section"), { id: "navegador-ze" });
     player.setAttribute("aria-label", "Navegador do Zé");
   }
-  // A imagem fica: trocar o HTML todo reabriria a transmissão a cada leitura do estado. O
-  // endereço que quem usa está digitando também.
-  const img = player.querySelector("img");
-  const campo = /** @type {HTMLInputElement | null} */ (player.querySelector("[data-endereco]"));
-  const digitando = campo && document.activeElement === campo ? { valor: campo.value, cursor: campo.selectionStart } : null;
-  player.className = classe;
+  if (player.className !== classe) player.className = classe;
   player.tabIndex = editavel ? 0 : -1;
-  player.innerHTML = html;
-  const novoCampo = /** @type {HTMLInputElement | null} */ (player.querySelector("[data-endereco]"));
-  if (digitando && novoCampo) {
-    novoCampo.value = digitando.valor;
-    novoCampo.focus();
-    novoCampo.setSelectionRange(digitando.cursor, digitando.cursor);
+  if (player.dataset.ultimoHtml !== html) {
+    const img = player.querySelector("img");
+    const campo = /** @type {HTMLInputElement | null} */ (player.querySelector("[data-endereco]"));
+    const digitando = campo && document.activeElement === campo ? { valor: campo.value, cursor: campo.selectionStart } : null;
+    player.dataset.ultimoHtml = html;
+    player.innerHTML = html;
+    const novoCampo = /** @type {HTMLInputElement | null} */ (player.querySelector("[data-endereco]"));
+    if (digitando && novoCampo) {
+      novoCampo.value = digitando.valor;
+      novoCampo.focus();
+      novoCampo.setSelectionRange(digitando.cursor, digitando.cursor);
+    }
+    const lugar = player.querySelector("[data-tela] img");
+    if (img && lugar && img.src.endsWith(`v=${fonte}`)) lugar.replaceWith(img);
+    const passos = /** @type {HTMLDetailsElement | null} */ (player.querySelector(".passos-nav"));
+    if (passos) passos.open = aberto ?? (t === "lado" || gravando);
   }
-  const lugar = player.querySelector("[data-tela] img");
-  if (img && lugar && img.src.endsWith(`v=${fonte}`)) lugar.replaceWith(img);
-  const passos = /** @type {HTMLDetailsElement | null} */ (player.querySelector(".passos-nav"));
-  if (passos) passos.open = aberto ?? (t === "lado" || gravando);
   pagina.classList.toggle("com-navegador", t === "lado");
   pagina.classList.toggle("nav-cheia", t === "cheia");
   const destino = celular && t === "mini" ? pagina.querySelector(".pe-chat") : t === "mini" ? pagina.querySelector(".coluna-chat") : pagina;
@@ -231,7 +232,10 @@ function ultimaFala(pagina) {
     caixa = Object.assign(document.createElement("div"), { id: "ultima-fala-nav", className: "ultima-fala-nav" });
     pagina.querySelector(".pe-chat")?.prepend(caixa);
   }
-  caixa.innerHTML = `<img src="/ze.webp" alt="" width="22" height="22"><span>${esc(ultima)}</span>`;
+  if (caixa.dataset.ultima !== ultima) {
+    caixa.dataset.ultima = ultima;
+    caixa.innerHTML = `<img src="/ze.webp" alt="" width="22" height="22"><span>${esc(ultima)}</span>`;
+  }
 }
 
 /** Lê o estado de tempos em tempos enquanto o Início está aberto. @param {number} vez */

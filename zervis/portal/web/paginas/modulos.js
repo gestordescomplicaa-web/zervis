@@ -35,19 +35,26 @@ PAGINAS.modulos = async () => {
   if (d.ativos) aplicarModulos(d.ativos);
   const ambiente = d.servidor ? "Servidor" : "Computador";
   const modo = MODOS[d.modo] || d.modo;
-  const lista = d.itens.map((/** @type {{id: string, nome: string, descricao: string, ativo: boolean, so_pc: boolean}} */ m) => {
+  /** @param {{id: string, nome: string, descricao: string, ativo: boolean, so_pc: boolean}} m */
+  const linha = (m) => {
     const detalhe = m.so_pc && d.servidor ? `${m.descricao} Requer computador local.` : m.descricao;
-    const estado = `<span class="sinal">${m.ativo ? "Ativo" : "Desativado"}</span>`;
+    const estado = `<span class="sinal">${m.ativo ? "Ativo" : m.so_pc && d.servidor ? "Somente no PC" : "Desativado"}</span>`;
     return item(
       esc(m.nome),
       esc(detalhe),
       `${estado}${liga(m.ativo, "modulo-alterar", `data-modulo="${esc(m.id)}"`, `Alternar ${m.nome}`)}`,
       !m.ativo,
     );
-  }).join("");
+  };
+  const itens = /** @type {{id: string, nome: string, descricao: string, ativo: boolean, so_pc: boolean}[]} */ (d.itens);
+  const principais = d.servidor ? itens.filter((m) => !m.so_pc || m.ativo) : itens;
+  const soPc = d.servidor ? itens.filter((m) => m.so_pc && !m.ativo) : [];
+  const blocoPc = soPc.length
+    ? `<details class="cartao"><summary style="cursor:pointer;font-weight:600">Somente no computador local (${soPc.length})</summary>${soPc.map(linha).join("")}</details>`
+    : "";
   return `${cabeca("Módulos")}${sub("Recursos opcionais fora do núcleo.")}
     ${cartao("Ambiente", item(ambiente, `Modo de execução: ${esc(modo)}.`))}
-    ${cartao("Recursos opcionais", lista)}`;
+    ${cartao("Recursos opcionais", principais.map(linha).join(""))}${blocoPc}`;
 };
 
 Object.assign(MUDAR, {

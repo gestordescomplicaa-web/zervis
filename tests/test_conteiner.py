@@ -33,6 +33,9 @@ def test_so_a_imagem_declara_o_conteiner(monkeypatch: pytest.MonkeyPatch) -> Non
     assert conteiner.em_conteiner()
     dockerfile = (RAIZ / "Dockerfile").read_text()
     assert "ZERVIS_CONTEINER=1" in dockerfile and "zervis.conteiner" in dockerfile
+    assert "chromium" in dockerfile
+    assert "zervis.navegador.preparar_node" in dockerfile
+    assert "zervis.navegador.instalacao" in dockerfile
 
 
 def test_doctor_no_conteiner_olha_o_painel_e_nao_o_systemd(

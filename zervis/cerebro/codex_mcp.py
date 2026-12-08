@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import logging
 import os
 from contextlib import AsyncExitStack
 from typing import Any
@@ -12,6 +13,9 @@ from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared._httpx_utils import create_mcp_http_client
 from mcp.shared.memory import create_client_server_memory_streams
+
+log = logging.getLogger(__name__)
+TEMPO_EXTERNO_S = 15.0
 
 
 async def abrir_transporte(
@@ -59,51 +63,69 @@ class FerramentasCodex:
         self.tarefa = asyncio.create_task(self._rodar())
         await asyncio.wait_for(asyncio.shield(self.pronto), 20)
 
+    async def _conectar_servidor(
+        self, pilha: AsyncExitStack, nome: str, cfg: dict[str, Any]
+    ) -> None:
+        if cfg["type"] == "sdk":
+            cliente, servidor = await pilha.enter_async_context(
+                create_client_server_memory_streams()
+            )
+            instancia = cfg["instance"]
+            tarefa = asyncio.create_task(
+                instancia.run(*servidor, instancia.create_initialization_options())
+            )
+            pilha.push_async_callback(self._parar, tarefa)
+            leitura, escrita = cliente
+        else:
+            # As ferramentas do cérebro, com o ambiente do Zé, como no do Claude.
+            leitura, escrita = await abrir_transporte(pilha, cfg, herdar=True)
+        sessao = await pilha.enter_async_context(
+            ClientSession(leitura, escrita, read_timeout_seconds=120)
+        )
+        await sessao.initialize()
+        cursor = None
+        while True:
+            lista = await sessao.list_tools(params=types.PaginatedRequestParams(cursor=cursor))
+            for ferramenta in lista.tools:
+                chave = f"mcp__{nome}__{ferramenta.name}"
+                if chave in self.bloqueadas:
+                    continue
+                self.alvos[chave] = (sessao, ferramenta.name)
+                apelido = f"ze__{nome}__{ferramenta.name}"
+                self.apelidos[apelido] = chave
+                self.definicoes.append(
+                    {
+                        "type": "function",
+                        "name": apelido,
+                        "description": ferramenta.description or ferramenta.name,
+                        "inputSchema": ferramenta.input_schema,
+                    }
+                )
+            cursor = lista.next_cursor
+            if not cursor:
+                break
+
     async def _rodar(self) -> None:
         # As sessões MCP e seus cancel scopes são abertos e fechados na mesma tarefa.
         try:
             async with AsyncExitStack() as recursos:
                 for nome, cfg in self.servidores.items():
                     if cfg["type"] == "sdk":
-                        cliente, servidor = await recursos.enter_async_context(
-                            create_client_server_memory_streams()
+                        await self._conectar_servidor(recursos, nome, cfg)
+                        continue
+                    # Um servidor MCP externo quebrado (ex.: navegador sem Node 20+) não derruba
+                    # o cérebro inteiro: registra o aviso e segue com o restante das ferramentas.
+                    pilha = AsyncExitStack()
+                    try:
+                        await asyncio.wait_for(
+                            self._conectar_servidor(pilha, nome, cfg), TEMPO_EXTERNO_S
                         )
-                        instancia = cfg["instance"]
-                        tarefa = asyncio.create_task(
-                            instancia.run(*servidor, instancia.create_initialization_options())
-                        )
-                        recursos.push_async_callback(self._parar, tarefa)
-                        leitura, escrita = cliente
-                    else:
-                        # As ferramentas do cérebro, com o ambiente do Zé, como no do Claude.
-                        leitura, escrita = await abrir_transporte(recursos, cfg, herdar=True)
-                    sessao = await recursos.enter_async_context(
-                        ClientSession(leitura, escrita, read_timeout_seconds=120)
-                    )
-                    await sessao.initialize()
-                    cursor = None
-                    while True:
-                        lista = await sessao.list_tools(
-                            params=types.PaginatedRequestParams(cursor=cursor)
-                        )
-                        for ferramenta in lista.tools:
-                            chave = f"mcp__{nome}__{ferramenta.name}"
-                            if chave in self.bloqueadas:
-                                continue
-                            self.alvos[chave] = (sessao, ferramenta.name)
-                            apelido = f"ze__{nome}__{ferramenta.name}"
-                            self.apelidos[apelido] = chave
-                            self.definicoes.append(
-                                {
-                                    "type": "function",
-                                    "name": apelido,
-                                    "description": ferramenta.description or ferramenta.name,
-                                    "inputSchema": ferramenta.input_schema,
-                                }
-                            )
-                        cursor = lista.next_cursor
-                        if not cursor:
-                            break
+                    except Exception as erro:
+                        log.warning("mcp %s: falhou ao iniciar (%s); seguindo sem ele", nome, erro)
+                        with contextlib.suppress(Exception):
+                            await pilha.aclose()
+                        continue
+                    recursos.push_async_exit(pilha)
                 if self.pronto is not None and not self.pronto.done():
                     self.pronto.set_result(None)
                 while True:

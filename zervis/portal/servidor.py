@@ -162,12 +162,14 @@ class Portal:
             def log_message(self, *args: object) -> None:
                 return None
 
-            def _enviar(self, status: int, corpo: bytes, tipo: str) -> None:
+            def _enviar(
+                self, status: int, corpo: bytes, tipo: str, cache: str = "no-store"
+            ) -> None:
                 self.send_response(status)
                 texto = tipo.startswith("text/") or tipo.endswith(("json", "svg+xml"))
                 self.send_header("Content-Type", f"{tipo}; charset=utf-8" if texto else tipo)
                 self.send_header("Content-Length", str(len(corpo)))
-                self.send_header("Cache-Control", "no-store")
+                self.send_header("Cache-Control", cache)
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("Referrer-Policy", "no-referrer")
                 # Estilo inline: o terminal (xterm.js) gera o CSS de fonte e cores; scripts seguem
@@ -687,7 +689,12 @@ class Portal:
                             and portal.acesso.confiavel(self._cookie())
                         )
                         corpo = corpo.replace(b"__AJUSTES__", b"1" if ajustes else b"0")
-                    self._enviar(200, corpo, arquivos_web.TIPOS[arquivo.suffix])
+                    self._enviar(
+                        200,
+                        corpo,
+                        arquivos_web.TIPOS[arquivo.suffix],
+                        arquivos_web.cache_de(arquivo),
+                    )
                     return
                 if not caminho.startswith("/api/"):
                     self._json(404, {"erro": "não existe"})
