@@ -2537,6 +2537,7 @@ def test_ajustes_em_listas_e_a_busca_acha_pelo_que_saiu_da_descricao(tmp_path: P
                     "Cérebro",
                     "Respostas rápidas",
                     "Contas",
+                    "Orçamento mensal de API",
                     "Sessões de código",
                     "Reconhecimento de fala",
                 ]

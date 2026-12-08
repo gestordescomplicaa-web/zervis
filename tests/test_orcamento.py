@@ -53,6 +53,6 @@ def test_workflow_imagem_publica_no_ghcr_em_tags() -> None:
     yml = (RAIZ / ".github" / "workflows" / "imagem.yml").read_text()
     assert 'tags: ["v*"]' in yml
     assert "packages: write" in yml
-    assert "ghcr.io" in yml
-    compose = (RAIZ / "compose.ghcr.yaml").read_text()
-    assert "ghcr.io/gestordescomplicaa-web/zervis:latest" in compose
+    assert "publicar:" in yml
+    linhas = [linha.strip() for linha in (RAIZ / "compose.ghcr.yaml").read_text().splitlines()]
+    assert "image: ghcr.io/gestordescomplicaa-web/zervis:latest" in linhas
