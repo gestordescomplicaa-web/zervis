@@ -147,6 +147,11 @@ class ServicoMemoria:
 
     def _registrar_turno(self, turno: dict[str, str]) -> None:
         """O pedido e a resposta, com a hora do pedido; a página do dia sai em segundo plano."""
+        from zervis.memoria import protecao
+
+        if fontes := protecao.PADRAO.resumo():
+            turno["externo"] = fontes
+        protecao.PADRAO.iniciar()
         self.n._turno_gravado = turno  # a Conversa deixa de mostrá-lo como em andamento
         pedido = turno["pessoa"]
         if self.n.voz.muda and turno["jarvis"]:
