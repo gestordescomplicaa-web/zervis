@@ -7,7 +7,7 @@ from typing import Any
 
 from zervis import camera_ao_vivo
 from zervis import navegador as navegador_ze
-from zervis.navegador import controle, instalacao, lote, roteiros, tela
+from zervis.navegador import cofre, controle, instalacao, lote, roteiros, tela
 from zervis.portal.acoes.pagina import Pagina
 from zervis.portal.servidor import PedidoInvalido
 
@@ -158,6 +158,34 @@ class AcoesNavegador(Pagina):
             "roteiro": cartao,
             "aviso": "Roteiro mantido." if mantido else "Roteiro descartado.",
         }
+
+    def cofre(self) -> list[dict[str, Any]]:
+        return cofre.PADRAO.listar_seguro()
+
+    def salvar_cofre(self, dados: dict[str, Any]) -> dict[str, Any]:
+        campos_brutos = dados.get("campos")
+        campos = (
+            {str(k): str(v) for k, v in campos_brutos.items()}
+            if isinstance(campos_brutos, dict)
+            else {}
+        )
+        try:
+            salvo = cofre.PADRAO.salvar(
+                str(dados.get("chave", "")),
+                str(dados.get("rotulo", "")),
+                dados.get("dominios") or "",
+                campos,
+            )
+        except cofre.CofreErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+        return {"entrada": salvo, "aviso": "Salvo no cofre."}
+
+    def remover_cofre(self, dados: dict[str, Any]) -> dict[str, Any]:
+        try:
+            cofre.PADRAO.remover(str(dados.get("chave", "")))
+        except cofre.CofreErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+        return {"aviso": "Removido do cofre."}
 
     def tela_do_navegador(self, _consulta: dict[str, str]) -> tuple[str, Iterator[bytes]]:
         """A tela ao vivo, num `<img>`: um JPEG a cada mudança da página."""

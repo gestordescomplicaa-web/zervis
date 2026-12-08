@@ -129,6 +129,7 @@ class Acoes:
             "camera": self.camera,
             "navegador": self.navegador,
             "roteiros": self.roteiros,  # os roteiros do navegador, na página Skills (ADR 0145)
+            "cofre": self.cofre,
             "dispositivos": self.dispositivos,
             "marketing": self.marketing,
             "marketing/metricas": self.metricas,
@@ -159,6 +160,8 @@ class Acoes:
             "navegador/lote/rodar": self.rodar_lote,
             "navegador/lote/refazer": self.refazer_lote,
             "navegador/lote/cancelar": self.cancelar_lote,
+            "cofre/salvar": self.salvar_cofre,
+            "cofre/remover": self.remover_cofre,
             "fala/modo": self.mudar_modo_fala,
             "escuta/modo": self.mudar_escuta,
             "voz/token": self.token_voz,

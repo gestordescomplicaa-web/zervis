@@ -20,7 +20,7 @@ from zervis.cerebro import navegador
 from zervis.cerebro.ferramentas.comum import _erro, _texto
 from zervis.habilidades.skills import SkillErro, Skills
 from zervis.memoria import anexos, planilha
-from zervis.navegador import arquivos, executor, janela, lote, roteiros, tela
+from zervis.navegador import arquivos, cofre, executor, janela, lote, roteiros, tela
 
 MODOS = {"ze": "com o Zé", "pausado": "pausado", "voce": "com quem usa (assumiu)"}
 RESULTADOS = {
@@ -384,6 +384,39 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
             "pedir captcha ou login. Diga isso em uma frase."
         )
 
+    @tool(
+        "navegador_cofre_listar",
+        "Lista as credenciais guardadas no Cofre do navegador (apenas chave, rótulo, domínios "
+        "autorizados e nomes dos campos — nunca devolve senhas ou segredos).",
+        {},
+    )
+    async def navegador_cofre_listar(_args: dict[str, Any]) -> dict[str, Any]:
+        itens = await asyncio.to_thread(cofre.PADRAO.listar_seguro)
+        if not itens:
+            return _texto("Cofre vazio. Quem usa pode cadastrar acessos em Skills → Cofre.")
+        return _texto(itens)
+
+    @tool(
+        "navegador_cofre_preencher",
+        "Preenche um campo focado do navegador com um segredo do Cofre (usuario, senha, totp...) "
+        "diretamente pelo servidor, sem expor o valor ao modelo. Clique no campo antes de chamar. "
+        "Só funciona se a aba aberta estiver num domínio autorizado daquela entrada.",
+        {"chave": str, "campo": str},
+    )
+    async def navegador_cofre_preencher(args: dict[str, Any]) -> dict[str, Any]:
+        chave = str(args.get("chave", ""))
+        campo = str(args.get("campo", ""))
+
+        def _resolver(url_atual: str) -> tuple[str, str]:
+            valor, rotulo, host = cofre.PADRAO.resolver_valor(chave, campo, url_atual)
+            return valor, f"Campo '{campo}' de '{rotulo}' preenchido em {host} pelo Cofre."
+
+        try:
+            resumo_preenchido = await asyncio.to_thread(tela.inserir_segredo, _resolver)
+        except (cofre.CofreErro, tela.TelaErro) as erro:
+            return _erro(erro)
+        return _texto(resumo_preenchido)
+
     return [
         navegador_continuar,
         navegador_estado,
@@ -393,6 +426,8 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
         navegador_gravar,
         navegador_gravacao_concluir,
         navegador_resultado,
+        navegador_cofre_listar,
+        navegador_cofre_preencher,
         roteiro_usar,
         roteiro_lote,
         roteiro_lote_rodar,
