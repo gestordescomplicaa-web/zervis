@@ -155,6 +155,11 @@ class FerramentasCodex:
             await tarefa
 
     async def chamar(self, nome: str, argumentos: dict[str, Any]) -> Any:
+        from zervis.cerebro.ferramentas import de_fora
+        from zervis.memoria import protecao
+
+        if fonte := de_fora(nome):
+            protecao.PADRAO.marcar_externo(fonte)
         futuro: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
         await self.fila.put((nome, argumentos, futuro))
         return await asyncio.wait_for(futuro, 120)

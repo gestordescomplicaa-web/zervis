@@ -254,9 +254,18 @@ def mostrador(skills: Skills, apresentar: Any, pendencias: revisao.Pendencias | 
 
 
 def descritor(pendencias: revisao.Pendencias) -> Any:
-    """Para o ClaudeBrain: a frase da aprovação de uma sugestão diz o que ela é."""
+    """Para o ClaudeBrain: a frase da aprovação de uma sugestão diz o que ela é, e uma escrita
+    na memória depois de ler dados externos avisa explicitamente a origem."""
 
     def descrever_extra(nome: str, entrada: dict[str, Any]) -> str | None:
+        if nome == f"mcp__{SERVIDOR}__memoria":
+            from zervis.memoria import protecao
+
+            aviso = protecao.PADRAO.aviso_memoria()
+            if not aviso:
+                return None
+            resumo = revisao.resumo_da_memoria(_mudanca(entrada))
+            return f"Vou {resumo}.{aviso}"
         if nome != APROVAR_SUGESTAO:
             return None
         p = pendencias.achar(str(entrada.get("id", "")))
