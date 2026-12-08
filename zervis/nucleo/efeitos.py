@@ -100,6 +100,18 @@ def _executar(n: "Nucleo", efeito: e.Efeito) -> None:
                 modelo=str(getattr(n.cerebro, "modelo", "") or ""),
             )
             n.latencias.marcar(n._turno_atual, "cerebro_enviado")
+            from zervis.cerebro import orcamento
+
+            if hasattr(n, "consumo") and hasattr(n.consumo, "mes_atual"):
+                mes = n.consumo.mes_atual()
+                permitido, aviso_teto = orcamento.PADRAO.checar(
+                    float(mes.get("custo_api_usd") or 0.0),
+                    via_api=orcamento.usa_chave_api(n.provedor),
+                )
+                if not permitido:
+                    n.eventos.put(e.Frase(aviso_teto))
+                    n.eventos.put(e.RespostaFim())
+                    return
             n.ponte.perguntar(pedido, n.marca)
             n.motor_voz.aquecer()  # a conexão da voz abre enquanto o cérebro pensa
         case e.InterromperCerebro():

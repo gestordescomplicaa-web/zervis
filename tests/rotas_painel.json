@@ -42,7 +42,8 @@
     "marketing/videos",
     "navegador",
     "roteiros",
-    "cofre"
+    "cofre",
+    "orcamento"
   ],
   "escritas": [
     "cerebro",
@@ -264,7 +265,8 @@
     "navegador/lote/refazer",
     "navegador/lote/cancelar",
     "cofre/salvar",
-    "cofre/remover"
+    "cofre/remover",
+    "orcamento/salvar"
   ],
   "envios": [
     "conversa/anexo",

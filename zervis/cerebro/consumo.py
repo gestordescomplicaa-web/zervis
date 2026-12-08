@@ -15,6 +15,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from zervis.cerebro import orcamento
 from zervis.dados.documentos import Documentos, lista_json, objeto_json
 
 log = logging.getLogger(__name__)
@@ -121,15 +122,25 @@ class Consumo:
             hoje["locais"] = hoje.get("locais", 0) + 1
             self._salvar()
 
-    def somar(self, uso: dict[str, Any] | None, provedor: str) -> None:
+    def somar(
+        self,
+        uso: dict[str, Any] | None,
+        provedor: str,
+        modelo: str = "",
+        via_api: bool = False,
+    ) -> None:
         if not uso:
             return
+        usd = orcamento.estimar_usd(uso, modelo)
         with self.trava, self._dados.banco.transacao():
             hoje = self._do_dia()
             turno = {nome: int(uso.get(chave) or 0) for nome, chave in CAMPOS.items()}
             for nome, valor in turno.items():
                 hoje[nome] += valor
             hoje["respostas"] += 1
+            hoje["custo_usd"] = round(float(hoje.get("custo_usd") or 0.0) + usd, 6)
+            if via_api:
+                hoje["custo_api_usd"] = round(float(hoje.get("custo_api_usd") or 0.0) + usd, 6)
             # Por origem: o cérebro das mensagens, a pesquisa e o que roda em segundo plano.
             origem = hoje.setdefault("origens", {}).setdefault(
                 provedor, {"respostas": 0, **dict.fromkeys(CAMPOS, 0)}
@@ -146,6 +157,25 @@ class Consumo:
             turno["cache_criado"],
             turno["saida"],
         )
+
+    def mes_atual(self) -> dict[str, Any]:
+        """Totais acumulados no mês corrente (hoje + dias arquivados do mesmo YYYY-MM)."""
+        with self.trava, self._dados.banco.transacao():
+            hoje = dict(self._do_dia())
+            mes = str(hoje.get("dia") or date.today().isoformat())[:7]
+            dias = [d for d in self.historico() if str(d.get("dia") or "").startswith(mes)]
+            todos = [*dias, hoje]
+        custo_usd = sum(float(d.get("custo_usd") or 0.0) for d in todos)
+        custo_api_usd = sum(float(d.get("custo_api_usd") or 0.0) for d in todos)
+        respostas = sum(int(d.get("respostas") or 0) for d in todos)
+        tokens = sum(sum(int(d.get(c) or 0) for c in CAMPOS) for d in todos)
+        return {
+            "mes": mes,
+            "custo_usd": round(custo_usd, 4),
+            "custo_api_usd": round(custo_api_usd, 4),
+            "respostas": respostas,
+            "tokens": tokens,
+        }
 
     def resumo_falado(self) -> str:
         with self.trava, self._dados.banco.transacao():

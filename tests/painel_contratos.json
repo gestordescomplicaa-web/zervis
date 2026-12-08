@@ -67,6 +67,7 @@
     "Módulos Recursos opcionais fora do núcleo.": [],
     "Navegador e Skills Roteiros, skills e cofre de senhas.": [],
     "Nome e fuso": [],
+    "Orçamento mensal de API": [],
     "Perfil Quem você é e como o dia começa.": [],
     "Prospecção Onde procurar clientes e o que dizer.": [],
     "Reconhecimento de fala": [],
@@ -511,6 +512,9 @@
     ],
     "Salvar (3)": [
       "escuta/chave(chave)"
+    ],
+    "Salvar teto": [
+      "orcamento/salvar(teto_mensal_usd)"
     ],
     "Sempre": [
       "cerebro(endereco,ligada,modelo,motor,quando)"

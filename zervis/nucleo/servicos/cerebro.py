@@ -146,7 +146,23 @@ class ServicoCerebro:
             self.n.ponte.responder_aprovacao(False)  # pedido de uma resposta abandonada
 
     def _fim_do_cerebro(self, marca: int, erro: str | None) -> None:
-        self.n.consumo.somar(getattr(self.n.cerebro, "uso", None), self.n.provedor)
+        from zervis.cerebro import orcamento
+
+        uso = getattr(self.n.cerebro, "uso", None)
+        if isinstance(self.n.consumo, Consumo):
+            modelo_usado = str(
+                getattr(self.n.cerebro, "modelo_usado", None)
+                or getattr(self.n.cerebro, "modelo", "")
+                or ""
+            )
+            self.n.consumo.somar(
+                uso,
+                self.n.provedor,
+                modelo=modelo_usado,
+                via_api=orcamento.usa_chave_api(self.n.provedor),
+            )
+        else:
+            self.n.consumo.somar(uso, self.n.provedor)
         self.n.uso_ferramentas.somar(
             list(getattr(self.n.cerebro, "ferramentas_usadas", [])), time.time()
         )

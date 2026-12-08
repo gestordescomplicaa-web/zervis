@@ -79,6 +79,7 @@ SO_NO_PC = {
     "atualizacoes/aplicar",
     "cofre/salvar",
     "cofre/remover",
+    "orcamento/salvar",
 }
 
 
