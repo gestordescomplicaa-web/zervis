@@ -22,7 +22,7 @@ import logging
 import random
 import time
 import urllib.request
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import Any
 
@@ -441,6 +441,23 @@ def entrada(evento: dict[str, Any], gravacao: Gravacao | None = None) -> None:
                 raise TelaErro("Gesto não aceito.")
     except (OSError, WebSocketException) as erro:
         raise TelaErro("Sem conexão com o navegador.") from erro
+
+
+def inserir_segredo(resolver: Callable[[str], tuple[str, str]]) -> str:
+    """Injeta um valor do Cofre direto no campo em foco da aba aberta via CDP, conferindo o
+    endereço real da página antes de digitar e sem gravar nada em roteiros ou logs."""
+    alvo = pagina()
+    if alvo is None:
+        raise TelaErro("Navegador fechado.")
+    valor, resumo = resolver(str(alvo.get("url", "")))
+    if not valor or len(valor) > MAXIMO_TEXTO:
+        raise TelaErro("Valor do cofre inválido.")
+    try:
+        with _abrir(alvo) as ws:
+            _Cdp(ws).pedir("Input.insertText", {"text": valor})
+    except (OSError, WebSocketException) as erro:
+        raise TelaErro("Sem conexão com o navegador.") from erro
+    return resumo
 
 
 def situacao() -> dict[str, Any]:

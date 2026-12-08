@@ -49,14 +49,40 @@ function cartaoRoteiros(lista) {
     ${lista.length ? `<div class="itens">${linhas.join("")}</div>` : vazio("Nenhum roteiro ainda.")}</section>`;
 }
 
+/** @typedef {{ chave: string, rotulo: string, dominios: string[], campos: string[] }} EntradaCofre */
+
+/** Cofre do navegador: credenciais preenchidas pelo servidor sem passar pelo modelo.
+ * @param {EntradaCofre[]} lista */
+function cartaoCofre(lista) {
+  const linhas = lista.map((c) => item(
+    `${esc(c.rotulo)} <span class="etiqueta">${esc(c.chave)}</span>`,
+    `${esc(c.dominios.join(", "))} · campos: ${esc(c.campos.join(", "))}`,
+    xis("cofre-remover", `data-chave="${esc(c.chave)}"`, "Remover"),
+  ));
+  return `<section class="cartao" id="cofre-navegador"><div class="cabeca-cartao"><h2>Cofre do navegador</h2>${botao("Adicionar acesso", "cofre-novo", "", "discreta")}</div>
+    ${sub("Senhas e códigos 2FA preenchidos direto no navegador pelo servidor — o modelo nunca vê o valor.")}
+    <div id="cofre-form" hidden>
+      <label>Nome<input id="cf-rotulo" placeholder="Netflix" autocomplete="off"></label>
+      <label>Domínios autorizados<input id="cf-dominios" placeholder="netflix.com" autocomplete="off"></label>
+      <label>Usuário ou e-mail<input id="cf-usuario" placeholder="voce@exemplo.com" autocomplete="off"></label>
+      <label>Senha<input id="cf-senha" type="password" placeholder="••••••••" autocomplete="new-password"></label>
+      <label>Chave 2FA (TOTP Base32, opcional)<input id="cf-totp" type="password" placeholder="JBSWY3DPEHPK3PXP" autocomplete="off"></label>
+      <div class="linha">${botao("Salvar no cofre", "cofre-salvar", "", "principal")}${botao("Fechar", "cofre-fechar", "", "discreta")}<span class="resultado" id="cf-resultado"></span></div>
+    </div>
+    ${lista.length ? `<div class="itens">${linhas.join("")}</div>` : vazio("Nenhum acesso salvo no cofre.")}</section>`;
+}
+
 PAGINAS.skills = async () => {
-  const [s, dosAgentes, sugeridas, roteiros] = await Promise.all([api("skills"), api("skills/agentes"), api("skills/sugeridas"), api("roteiros")]);
+  const [s, dosAgentes, sugeridas, roteiros, cofre] = await Promise.all([
+    api("skills"), api("skills/agentes"), api("skills/sugeridas"), api("roteiros"), api("cofre").catch(() => []),
+  ]);
   const linhas = s.map((k) => item(`${esc(k.nome)}${k.sessoes ? ' <span class="etiqueta">Sessões</span>' : ""}`, esc(k.descricao),
     liga(k.ligada, "skill", `data-nome="${esc(k.nome)}"`, "Ligada") + botao("Editar", "skill-editar", `data-nome="${esc(k.nome)}"`, "discreta") + xis("skill-excluir", `data-nome="${esc(k.nome)}"`, "Excluir"), !k.ligada));
   return `${cabeca("Skills", botao("Nova skill", "skill-nova", "", "principal"))}${sub("Procedimentos do seu jeito: o Zé e as sessões seguem antes de agir.")}
     <section class="cartao" id="editor-skill" hidden></section>
     ${s.length ? `<div class="itens">${linhas.join("")}</div>` : vazio("Nenhuma skill ainda.")}
     ${cartaoRoteiros(roteiros)}
+    ${cartaoCofre(cofre)}
     ${sugeridas.length ? cartao("Comece com uma skill", `${sub("Sugestões para sessões de código. Ao instalar, ficam disponíveis para o Codex e o Claude.")}
       <div class="itens">${sugeridas.map((k) => item(esc(k.nome), esc(k.descricao), botao("Instalar", "skill-instalar-sugerida", `data-nome="${esc(k.nome)}"`, "discreta"))).join("")}</div>`) : ""}
     ${dosAgentes.length ? cartao("Skills dos agentes", `${sub("Instaladas no Claude Code e no Codex. Valem nas sessões de código daquele agente; gerenciadas no próprio agente.")}
@@ -158,6 +184,16 @@ Object.assign(ACOES, {
     toast("Skill instalada."); await recarregar();
   },
   "skill-excluir": (b) => confirmar(b, "Excluir?", async () => { await api("skill/excluir", { nome: b.dataset.nome }); toast("Excluída."); await recarregar(); }),
+  "cofre-novo": () => { $("cofre-form").hidden = false; $("cf-rotulo").focus(); },
+  "cofre-fechar": () => { $("cofre-form").hidden = true; },
+  "cofre-salvar": async (b) => {
+    const rotulo = valorCampo("cf-rotulo").value.trim(), dominios = valorCampo("cf-dominios").value.trim();
+    const campos = { usuario: valorCampo("cf-usuario").value.trim(), senha: valorCampo("cf-senha").value, totp: valorCampo("cf-totp").value.trim() };
+    if (!rotulo || !dominios) return mostrar("cf-resultado", false, "Informe nome e domínios.");
+    await ocupado(b, () => api("cofre/salvar", { rotulo, dominios, campos }));
+    toast("Salvo no cofre."); await recarregar();
+  },
+  "cofre-remover": (b) => confirmar(b, "Remover?", async () => { await api("cofre/remover", { chave: b.dataset.chave }); toast("Removido."); await recarregar(); }),
 });
 
 Object.assign(MUDAR, {
