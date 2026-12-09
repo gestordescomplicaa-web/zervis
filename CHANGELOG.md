@@ -1,5 +1,33 @@
 # Mudanças
 
+## 0.8.2 (08/12/2026)
+
+- **Login OAuth do Antigravity sem tela na VPS (#331):** colapsa divisórias largas da TUI antes
+  de fatiar a saída, extrai links OAuth do buffer completo e evita reescrever o DOM de `#login-links`
+  durante o polling.
+- **Navegador pronto por padrão + correções de painel na VPS (#332):** Node 22 LTS baixado sem
+  `sudo` com conferência SHA-256 (`zervis/navegador/preparar_node.py`), guard de `Node >= 20` em
+  `instalacao.py`, isolamento de falha de MCP externo em `codex_mcp.py`, Chromium + Node 22 +
+  `@playwright/mcp` embutidos no `Dockerfile`, checagem **Navegador** no `zervis doctor`, fim dos
+  ícones piscando na VPS (`Cache-Control` para `.svg/.webp/.woff2` + estabilidade de DOM em
+  `voz.js` e `navegador-player.js`), `TCP_NODELAY` no WebSocket e módulos exclusivos de PC
+  agrupados/recolhidos no modo `servidor`.
+- **Cofre do navegador / Vault (#333):** `zervis/navegador/cofre.py` (`0600`) com trava estrita de
+  domínio HTTPS, gerador TOTP RFC 6238 em stdlib pura, preenchimento direto no Chromium via CDP
+  (`Input.insertText`) sem expor segredos ao modelo, aprovação obrigatória e cartão **Cofre do
+  navegador** em **Skills** (protegido em `SO_NO_PC`).
+- **Memória anti-envenenamento (#334):** `zervis/memoria/protecao.py` rastreia dados externos em
+  Claude, Codex e Antigravity; a revisão em segundo plano nunca grava automaticamente fatos sem
+  apoio literal de uma fala do usuário em conversas com conteúdo externo; `varrer()` bloqueia o
+  bloco Unicode Tags (`U+E0000..U+E007F`) e padrões de exfiltração; aprovação avisa explicitamente
+  a origem externa.
+- **Teto mensal de gasto de API + imagem pré-compilada no `ghcr.io` (#335):**
+  `zervis/cerebro/orcamento.py` estima USD por família de modelo, alerta em 80% e bloqueia novas
+  chamadas pagas por chave de API ao atingir 100% (assinaturas nunca são bloqueadas), com cartão
+  em **Modelos**; `.github/workflows/imagem.yml` publica automaticamente
+  `ghcr.io/gestordescomplicaa-web/zervis:<tag>` e `:latest` em toda tag `v*` com `compose.ghcr.yaml`
+  pronto para Linux, macOS e Windows.
+
 ## 0.8.1 (07/12/2026)
 
 - **Detecção automática de CLIs e atalho oficial em Modelos → Contas:** quando um CLI compatível
