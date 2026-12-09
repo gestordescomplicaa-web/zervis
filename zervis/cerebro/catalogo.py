@@ -14,7 +14,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from zervis.cerebro import agy, contas, local, omniroute
+from zervis.cerebro import agy, api_brain, contas, local, omniroute
 from zervis.cerebro.base import Brain
 from zervis.cerebro.claude import ClaudeBrain, Vigia
 from zervis.cerebro.codex import CodexBrain
@@ -42,6 +42,9 @@ OPCOES = {
     "gemini": Opcao("gemini", "Gemini", "gemini", "agy/gemini-3.1-pro-high"),
     "auto": Opcao("auto", "Automático", None, ""),  # rota da config (omniroute_rota)
     "local": Opcao("local", "Local", "local", None),  # o Ollama desta máquina (ADR 0063)
+    "gemini_api": Opcao("gemini_api", "Gemini API", "gemini", None),
+    "openrouter": Opcao("openrouter", "OpenRouter", None, None),
+    "openai": Opcao("openai", "OpenAI API", "gpt", None),
 }
 
 
@@ -81,6 +84,9 @@ def inicial(cfg: Config) -> str:
         "antigravity": "antigravity",
         "omniroute": "auto",
         "local": "local",
+        "gemini_api": "gemini_api",
+        "openrouter": "openrouter",
+        "openai": "openai",
     }.get(cfg["cerebro"]["provedor"], "eco")
 
 
@@ -144,6 +150,13 @@ def criar(
             contexto=int(c["local_contexto"]),
             **{**comum, "mcp": {k: v for k, v in x.mcp.items() if k in local.SERVIDORES}},
         )
+    if id_ in api_brain.PROVEDORES:
+        info = api_brain.PROVEDORES[id_]
+        chave_api = api_brain.ler_chave(id_)
+        if not chave_api:
+            raise Indisponivel(f"falta a chave de API do {info.nome}")
+        modelo_api = str(c.get(CHAVE_DO_MODELO[id_]) or info.modelo_padrao)
+        return api_brain.ApiBrain(id_, modelo_api, pasta / id_, chave=chave_api, **comum)
     if opcao.rota is None:
         if id_ == "codex":
             if shutil.which("codex") is None:
@@ -193,6 +206,9 @@ CHAVE_DO_MODELO = {
     "antigravity": "modelo_antigravity",
     "omniroute": "omniroute_rota",
     "local": "modelo_local",
+    "gemini_api": "modelo_gemini_api",
+    "openrouter": "modelo_openrouter",
+    "openai": "modelo_openai",
 }
 PROVEDOR_DO_AGENTE = {"omniroute": "auto"}  # o OmniRoute é a opção "auto" do catálogo
 

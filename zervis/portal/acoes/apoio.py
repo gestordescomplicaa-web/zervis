@@ -45,6 +45,12 @@ MOTORES = [
         "modelo": "claude-sonnet-5-5",
     },
     {
+        "id": "gemini",
+        "nome": "Gemini API",
+        "detalhe": "Chave de API do Google AI Studio.",
+        "modelo": "gemini-2.5-flash",
+    },
+    {
         "id": "openai",
         "nome": "OpenAI",
         "detalhe": "Chave de API da OpenAI.",
@@ -82,6 +88,9 @@ AGENTES = [
     {"id": "claude", "nome": "Claude", "disponivel": True},
     {"id": "codex", "nome": "Codex", "disponivel": True},
     {"id": "antigravity", "nome": "Antigravity", "disponivel": True},  # a conta Google (ADR 0152)
+    {"id": "gemini_api", "nome": "Gemini API", "disponivel": True},
+    {"id": "openrouter", "nome": "OpenRouter", "disponivel": True},
+    {"id": "openai", "nome": "OpenAI API", "disponivel": True},
     {"id": "omniroute", "nome": "OmniRoute", "disponivel": True},
     {"id": "local", "nome": "Local", "disponivel": True},  # o Ollama desta máquina (ADR 0063)
 ]

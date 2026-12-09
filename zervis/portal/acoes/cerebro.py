@@ -4,7 +4,7 @@ import asyncio
 import logging
 from typing import Any
 
-from zervis.cerebro import catalogo, local, modelos, rapido
+from zervis.cerebro import api_brain, catalogo, local, modelos, rapido
 from zervis.portal.acoes.apoio import (
     AGENTES,
     AGENTES_SESSOES,
@@ -20,6 +20,7 @@ log = logging.getLogger(__name__)
 class AcoesCerebro(Pagina):
     dependencias = (
         "_chave_do_omniroute",
+        "aplicar_acesso",
         "aplicar_via_rapida",
         "cerebro",
         "cfg",
@@ -49,6 +50,7 @@ class AcoesCerebro(Pagina):
                     ("plano", modelos.do_cerebro("claude")),
                     ("codex", modelos.do_cerebro("codex")),
                     ("antigravity", modelos.do_cerebro("antigravity")),
+                    ("gemini", api_brain.modelos_padrao("gemini_api")),
                     ("anthropic", modelos.CLAUDE),
                     ("omniroute", [{"id": r, "nome": r} for r in self.n.modelos_do_omniroute()]),
                 )
@@ -59,6 +61,7 @@ class AcoesCerebro(Pagina):
                 )
                 for m in MOTORES
             },
+            "api_provedores": {p: api_brain.info_painel(p) for p in api_brain.PROVEDORES},
             "completo": self.painel._completo(),
             # Cérebro e sessões de código usam as contas cadastradas (ADR 0020).
             "agentes": AGENTES,
@@ -94,6 +97,14 @@ class AcoesCerebro(Pagina):
                     "preparando": not getattr(cerebro, "pronto", True),
                 },
             }
+        if provedor in api_brain.PROVEDORES:
+            return {
+                "provedor": provedor,
+                "modelo": c[catalogo.CHAVE_DO_MODELO[provedor]],
+                "modelos": api_brain.modelos_padrao(provedor),
+                "omniroute": omni,
+                "api": api_brain.info_painel(provedor),
+            }
         com_lista = ("claude", "codex", "antigravity")
         lista = modelos.do_cerebro(provedor) if provedor in com_lista else []
         return {
@@ -122,7 +133,8 @@ class AcoesCerebro(Pagina):
 
     def escolher_cerebro(self, dados: dict[str, Any]) -> dict[str, Any]:
         agente = str(dados.get("agente", ""))
-        if agente not in ("claude", "codex", "antigravity", "omniroute", "local"):
+        permitidos = ("claude", "codex", "antigravity", "omniroute", "local", *api_brain.PROVEDORES)
+        if agente not in permitidos:
             raise PedidoInvalido("Agente desconhecido.")
         aviso = self.n.trocar_cerebro(catalogo_provedor(agente))
         return {**self.painel.cerebro(), "aviso": aviso}
@@ -142,6 +154,11 @@ class AcoesCerebro(Pagina):
         except rapido.MotorErro as erro:
             raise PedidoInvalido(str(erro)) from None
         aviso = self.n.aplicar_via_rapida() if motor == self.painel._via()["motor"] else ""
+        if (
+            self.n.provedor in api_brain.PROVEDORES
+            and api_brain.PROVEDORES[self.n.provedor].chave_motor == motor
+        ):
+            aviso = self.n.aplicar_acesso() or aviso
         return {**self.painel.cerebro(), "aviso": aviso}
 
     def apagar_chave(self, dados: dict[str, Any]) -> dict[str, Any]:
@@ -151,6 +168,11 @@ class AcoesCerebro(Pagina):
         except rapido.MotorErro as erro:
             raise PedidoInvalido(str(erro)) from None
         aviso = self.n.aplicar_via_rapida() if motor == self.painel._via()["motor"] else ""
+        if (
+            self.n.provedor in api_brain.PROVEDORES
+            and api_brain.PROVEDORES[self.n.provedor].chave_motor == motor
+        ):
+            aviso = self.n.aplicar_acesso() or aviso
         return {**self.painel.cerebro(), "aviso": aviso}
 
     def testar(self, dados: dict[str, Any]) -> dict[str, Any]:

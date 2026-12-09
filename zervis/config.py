@@ -104,6 +104,9 @@ PADRAO: dict[str, dict[str, Any]] = {
         "modelo": "claude-sonnet-5-5",
         "modelo_codex": "",  # vazio: o padrão da conta do Codex, sem lista fixa
         "modelo_antigravity": "",  # vazio: o padrão da conta Google do agy (ADR 0152)
+        "modelo_gemini_api": "gemini-2.5-flash",
+        "modelo_openrouter": "google/gemini-2.5-flash",
+        "modelo_openai": "gpt-4o",
         "ferramentas": ["WebSearch", "WebFetch"],
         "tempo_limite_s": 30.0,
         # Conversa parada há tanto tempo recomeça do zero (a memória fica): o histórico longo é
@@ -142,7 +145,7 @@ PADRAO: dict[str, dict[str, Any]] = {
         "historico": 12,
     },
 }
-PROVEDORES = {"eco", "claude", "codex", "omniroute", "local"}
+PROVEDORES = {"eco", "claude", "codex", "omniroute", "local", "gemini_api", "openrouter", "openai"}
 RESERVAS = {"eco", "claude", "codex"}
 MODOS_MAQUINA = {"auto", "pc", "servidor"}
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
@@ -201,6 +204,7 @@ def validar(dados: dict[str, Any], origem: str) -> Config:
         "codex",
         "contas",
         "anthropic",
+        "gemini",
         "openai",
         "openrouter",
         "ponte",
@@ -208,7 +212,7 @@ def validar(dados: dict[str, Any], origem: str) -> Config:
     ):
         raise ConfigInvalida(
             f"{origem}: via_rapida.motor deve ser plano, codex, contas, "
-            "anthropic, openai, openrouter ou ponte"
+            "anthropic, gemini, openai, openrouter ou ponte"
         )
     if secoes["via_rapida"]["quando"] not in ("live", "sempre"):
         raise ConfigInvalida(f"{origem}: via_rapida.quando deve ser live ou sempre")

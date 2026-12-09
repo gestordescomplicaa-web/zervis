@@ -12,7 +12,7 @@ from typing import Any, Protocol
 
 from zervis import atividade, usuario
 from zervis import navegador as navegador_ze
-from zervis.cerebro import acesso, catalogo, local, mcp_externo, omniroute, rapido
+from zervis.cerebro import acesso, api_brain, catalogo, local, mcp_externo, omniroute, rapido
 from zervis.cerebro import modelos as modelos_dos_agentes
 from zervis.cerebro.base import Brain, Ponte
 from zervis.cerebro.baterias import Bateria, da_assinatura
@@ -410,6 +410,10 @@ class ServicoCerebro:
                 self.n.cfg["cerebro"]["omniroute_rota"],
             }:
                 raise ValueError("Modelo indisponível neste OmniRoute.")
+        elif agente in api_brain.PROVEDORES:
+            modelo = modelo.strip()
+            if not modelo or len(modelo) > 120 or any(c.isspace() for c in modelo):
+                raise ValueError("Informe um identificador de modelo válido.")
         elif not padrao and modelo not in {m["id"] for m in modelos_dos_agentes.do_cerebro(agente)}:
             raise ValueError("Modelo indisponível para esta conta.")
         if agente == "claude" and (recusa := self.n._testar_modelo(modelo)):
@@ -433,9 +437,12 @@ class ServicoCerebro:
                 "minutos (a placa de vídeo fica no máximo nesse tempo)."
             )
         nomes = (
-            {} if agente == "local"
+            {}
+            if agente == "local"
+            else {m["id"]: m["nome"] for m in api_brain.modelos_padrao(agente)}
+            if agente in api_brain.PROVEDORES
             else {m["id"]: m["nome"] for m in modelos_dos_agentes.do_cerebro(agente)}
-        )  # fmt: skip
+        )
         return f"Modelo do cérebro: {nomes.get(modelo, modelo or 'padrão da conta')}."
 
     def _chave_do_omniroute(self) -> str | None:
@@ -483,6 +490,9 @@ class ServicoCerebro:
             "antigravity": catalogo.rotulo(c["modelo_antigravity"]) or "Padrão da conta",
             "gpt": catalogo.rotulo(catalogo.OPCOES["gpt"].rota or ""),
             "gemini": catalogo.rotulo(catalogo.OPCOES["gemini"].rota or ""),
+            "gemini_api": catalogo.rotulo(c["modelo_gemini_api"]),
+            "openrouter": catalogo.rotulo(c["modelo_openrouter"]),
+            "openai": catalogo.rotulo(c["modelo_openai"]),
             "auto": self.n.modelo_auto or "OmniRoute escolhe",
         }
         usado = getattr(self.n.cerebro, "modelo_usado", None)

@@ -1935,6 +1935,7 @@ def test_o_sino_conta_so_o_novo_e_o_ponto_some_no_clique(tmp_path: Path) -> None
             await _esperar(nav, f"!{contador}.hidden && {contador}.textContent === '2'")
             await nav.avaliar("document.getElementById('sino').click()")
             await _esperar(nav, f"{contador}.hidden && {nao_lidas} === 3")
+            await _esperar_pedido(pedidos, lambda: bool(pedidos))
             assert pedidos[0] == ("visto", ["a1b2c3d4e5f60718", "e1b2c3d4e5f60718"]), pedidos
             assert await nav.avaliar("document.querySelectorAll('#avisos .dia-avisos').length") == 2
             await nav.avaliar(
