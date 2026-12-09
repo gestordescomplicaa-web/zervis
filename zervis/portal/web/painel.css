@@ -328,7 +328,8 @@ details.detalhes p { margin: 8px 0 0; }
 .add input { flex: 1 1 auto; }
 /* Segmentos: as opções lado a lado, a escolhida em destaque. */
 .segmentos { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px; background: var(--fundo-2); border: 1px solid var(--borda-forte); justify-self: start; }
-.segmentos button { font: 500 13px var(--sans); padding: 6px 12px; border-radius: 7px; cursor: pointer; color: var(--suave); background: transparent; border: 0; transition: background .15s, color .15s; }
+.segmentos button { display:inline-flex; align-items:center; gap:6px; font: 500 13px var(--sans); padding: 6px 12px; border-radius: 7px; cursor: pointer; color: var(--suave); background: transparent; border: 0; transition: background .15s, color .15s; }
+.logo-marca { flex:none; vertical-align:-2px; }
 .segmentos button:hover { color: var(--texto); }
 .segmentos button[aria-pressed="true"] { color: var(--texto); background: var(--vidro-forte); box-shadow: 0 1px 2px rgb(0 0 0 / .4), inset 0 0 0 1px var(--borda-forte); }
 .segmentos button:disabled { opacity: .55; cursor: not-allowed; }

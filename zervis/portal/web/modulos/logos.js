@@ -1,0 +1,56 @@
+// Logos SVG das empresas/provedores (API, assinaturas e agentes de sessões).
+// Módulo carregado sob demanda (Modelos e Sessões): zero bytes no pacote de abertura.
+
+/** @type {Record<string, string>} */
+const MARCAS = {
+  // Anthropic / Claude — estrela solar característica em terracota (#D97757)
+  claude: '<g fill="#D97757"><path d="M12 2l1.3 6.2L17.9 4l-2.6 5.7 6.2-1.2-5 3.9 5.5 2.4-6.3.7 3.7 5.2-5.4-3.3-.7 6.6-2-6.1-4.8 4.4 2.4-5.9-6.4.4 5.2-3.7-5.2-3.2 6.3.2-3.2-5.5 5.1 3.7L12 2z"/></g>',
+  // OpenAI / Codex — flor hexagonal entrelaçada (#10A37F)
+  openai: '<path fill="#10A37F" d="M22.28 9.82a5.98 5.98 0 0 0-.52-4.91 6.05 6.05 0 0 0-6.51-2.9A6.07 6.07 0 0 0 4.98 4.18a5.98 5.98 0 0 0-4 2.9 6.05 6.05 0 0 0 .74 7.1 5.98 5.98 0 0 0 .51 4.91 6.05 6.05 0 0 0 6.51 2.9A5.98 5.98 0 0 0 13.26 24a6.06 6.06 0 0 0 5.77-4.2 5.99 5.99 0 0 0 4-2.9 6.06 6.06 0 0 0-.75-7.08zm-9.02 12.6a4.48 4.48 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.8.8 0 0 0 .4-.68v-6.74l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.5 4.5zm-9.66-4.12a4.47 4.47 0 0 1-.54-3.01l.14.08 4.78 2.76a.77.77 0 0 0 .78 0l5.84-3.37v2.33a.08.08 0 0 1-.03.06L9.74 19.95a4.5 4.5 0 0 1-6.14-1.65zM2.34 7.9a4.49 4.49 0 0 1 2.37-1.97V11.6a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0L4.04 14.04A4.5 4.5 0 0 1 2.34 7.9zm16.6 3.86-5.84-3.37 2.02-1.16a.08.08 0 0 1 .07 0l4.83 2.79a4.5 4.5 0 0 1-.68 8.1v-5.68a.79.79 0 0 0-.4-.68zm2.01-3.02-.14-.09-4.77-2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.68 4.66zM8.31 12.86 6.29 11.7a.08.08 0 0 1-.04-.06V6.07a4.5 4.5 0 0 1 7.38-3.45l-.14.08-4.78 2.76a.8.8 0 0 0-.4.68zm1.1-2.36 2.6-1.5 2.6 1.5v3l-2.6 1.5-2.6-1.5z"/>',
+  // Google / Antigravity — G oficial de 4 cores do Google
+  google: '<path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.1a6.97 6.97 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>',
+  // Google Gemini — estrela de 4 pontas do Gemini (#4285F4)
+  gemini: '<path fill="#4285F4" d="M12 2c.7 5.2 4.8 9.3 10 10-5.2.7-9.3 4.8-10 10-.7-5.2-4.8-9.3-10-10 5.2-.7 9.3-4.8 10-10z"/>',
+  // OpenRouter — roteador com dois caminhos (#6366F1)
+  openrouter: '<path fill="none" stroke="#818CF8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="M3 12h6l4-5h7m0 0-3-3m3 3-3 3M9 12l4 5h7m0 0-3-3m3 3-3 3"/>',
+  // OpenCode — moldura geométrica de terminal/código (#F59E0B)
+  opencode: '<rect x="3" y="4" width="18" height="16" rx="3.5" fill="none" stroke="#F59E0B" stroke-width="2"/><path fill="none" stroke="#F59E0B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 9.5 11 12l-3 2.5M13 14.5h3.5"/>',
+  // OmniRoute — hub multi-provedor (#38BDF8)
+  omniroute: '<circle cx="12" cy="12" r="3" fill="#38BDF8"/><path fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" d="M12 3v4m0 10v4M3 12h4m10 0h4M5.6 5.6l2.8 2.8m7.2 7.2 2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/>',
+  // Local / Ollama — processador local (#94A3B8)
+  local: '<rect x="6" y="6" width="12" height="12" rx="2.5" fill="none" stroke="#94A3B8" stroke-width="2"/><path fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4M18 9h4m-4 6h4"/>',
+  // Ponte — conexão direta (#94A3B8)
+  ponte: '<path fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 7H6a5 5 0 0 0 0 10h3m6-10h3a5 5 0 0 1 0 10h-3M8 12h8"/>',
+};
+
+/** @type {Record<string, string>} */
+const MAPA = {
+  claude: "claude",
+  plano: "claude",
+  anthropic: "claude",
+  codex: "openai",
+  openai: "openai",
+  gpt: "openai",
+  antigravity: "google",
+  gemini: "gemini",
+  gemini_api: "gemini",
+  openrouter: "openrouter",
+  opencode: "opencode",
+  omniroute: "omniroute",
+  auto: "omniroute",
+  local: "local",
+  ponte: "ponte",
+};
+
+/**
+ * Devolve o SVG da marca para um agente ou provedor (API ou assinatura), ou string vazia.
+ * @param {string | undefined | null} id
+ * @param {number} [tamanho]
+ * @returns {string}
+ */
+export function logoMarca(id, tamanho = 16) {
+  const chave = MAPA[String(id || "").toLowerCase()];
+  const corpo = chave ? MARCAS[chave] : "";
+  if (!corpo) return "";
+  return `<svg class="logo-marca" data-marca="${chave}" width="${tamanho}" height="${tamanho}" viewBox="0 0 24 24" aria-hidden="true">${corpo}</svg>`;
+}
