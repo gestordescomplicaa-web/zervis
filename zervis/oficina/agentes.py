@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 from zervis import caminhos
 from zervis.cerebro import contas, mcp_externo
 from zervis.memoria import aimemory
-from zervis.oficina import antigravity, isolamento, rede
+from zervis.oficina import antigravity, isolamento, opencode, rede
 from zervis.oficina.permissoes import PRAZO_CODEX_S, PRAZO_S
 
 if TYPE_CHECKING:
@@ -78,6 +78,7 @@ LIVRES = frozenset({"SSH_AUTH_SOCK"})  # um endereço, não um segredo (na prote
 PROPRIOS = {
     "claude": frozenset({"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"}),
     "codex": frozenset({"OPENAI_API_KEY", "CODEX_API_KEY"}),
+    "opencode": opencode.VARIAVEIS_PROPRIAS,
 }
 # O Claude Code pela Bedrock ou pela Vertex entra com as credenciais da nuvem.
 NUVEM = {"CLAUDE_CODE_USE_BEDROCK": "AWS_", "CLAUDE_CODE_USE_VERTEX": "GOOGLE_"}
@@ -136,7 +137,12 @@ def _comando_codex(s: "Sessao", texto: str, conectores: list[str] | None = None)
     return ["codex", "exec", *comum, texto]
 
 
-NOMES_MOTORES = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity"}
+NOMES_MOTORES = {
+    "claude": "Claude",
+    "codex": "Codex",
+    "antigravity": "Antigravity",
+    "opencode": "OpenCode",
+}
 
 
 def _nome_da_conta(s: "Sessao") -> str:
@@ -601,6 +607,8 @@ def comando_terminal(
     externos = externos or mcp_externo.Externos()
     if s.motor == antigravity.MOTOR:  # ADR 0151: ganchos no hooks.json e conectores no plugin
         return antigravity.comando(s, pedido)
+    if s.motor == opencode.MOTOR:
+        return opencode.comando(s, pedido)
     if s.motor == "codex":
         avisar = ["sh", "-c", 'printf "%s\\n" "$1" >> "$0"', str(eventos)]  # + o JSON do Codex
         cmd = [
@@ -709,6 +717,8 @@ def pastas_da_conta(s: "Sessao") -> list[Path]:
         conta = cs.achar(s.conta) if s.conta else cs.em_uso(s.motor)
     except contas.ContaErro:
         return []
+    if s.motor == opencode.MOTOR:
+        return opencode.pastas()
     pastas = [conta.onde]
     if s.motor == "claude" and conta.onde == Path.home() / ".claude":
         pastas.append(Path.home() / ".claude.json")

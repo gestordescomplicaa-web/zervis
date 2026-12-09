@@ -62,6 +62,10 @@ def da_conta(conta: Conta) -> list[dict[str, Any]]:
         from zervis.oficina import antigravity
 
         return [{**m, "esforcos": [], "padrao": ""} for m in antigravity.modelos()]
+    if conta.agente == "opencode":
+        from zervis.oficina import opencode
+
+        return [{**m, "esforcos": [], "padrao": ""} for m in opencode.modelos()]
     return do_codex(conta) if conta.agente == "codex" else list(CLAUDE)
 
 

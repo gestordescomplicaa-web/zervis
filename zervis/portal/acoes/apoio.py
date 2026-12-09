@@ -89,6 +89,7 @@ AGENTES_SESSOES = [
     {"id": "claude", "nome": "Claude", "disponivel": True},
     {"id": "codex", "nome": "Codex", "disponivel": True},
     {"id": "antigravity", "nome": "Antigravity", "disponivel": True},  # ADR 0151
+    {"id": "opencode", "nome": "OpenCode", "disponivel": True},
 ]
 
 

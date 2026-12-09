@@ -31,7 +31,7 @@ from zervis import lugares
 
 ARQUIVO = lugares.CONFIG / "contas.json"
 PASTA = lugares.DADOS / "contas"
-NOMES = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity"}
+NOMES = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity", "opencode": "OpenCode"}
 # Onde e como instalar cada CLI oficial quando falta na máquina: exibido no painel como atalho
 # (o Zé não executa scripts de terceiros automaticamente).
 INSTALAR_CLI: dict[str, dict[str, str]] = {
@@ -47,10 +47,13 @@ INSTALAR_CLI: dict[str, dict[str, str]] = {
         "url": "https://antigravity.google/docs/getting-started",
         "comando": "curl -fsSL https://antigravity.google/cli/install.sh | bash",
     },
+    "opencode": {
+        "url": "https://opencode.ai/docs",
+        "comando": "curl -fsSL https://opencode.ai/install | bash",
+    },
 }
-# O Antigravity (ADR 0151) tem uma conta só: a do Google em que quem usa entrou no próprio agy, com
-# o login no chaveiro do sistema, que o Zé não lê. A cota e os modelos vêm do agy.
-UMA_CONTA = frozenset({"antigravity"})
+# Antigravity (ADR 0151) e OpenCode têm uma única conta/instalação nesta máquina.
+UMA_CONTA = frozenset({"antigravity", "opencode"})
 VARIAVEIS = {"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}
 ORIGINAL = {v: os.environ.get(v, "") for v in VARIAVEIS.values()}
 PADRAO = "padrao"
@@ -100,6 +103,8 @@ class Conta:
             return Path(ORIGINAL["CLAUDE_CONFIG_DIR"] or "~/.claude").expanduser()
         if self.agente == "antigravity":
             return Path.home() / ".gemini"
+        if self.agente == "opencode":
+            return Path.home() / ".local" / "share" / "opencode"
         return Path(ORIGINAL["CODEX_HOME"] or "~/.codex").expanduser()
 
     @property
@@ -140,6 +145,8 @@ class Conta:
     def comando_login(self) -> list[str]:
         if self.agente == "antigravity":  # o login do Google acontece dentro do próprio agy
             return ["env", "agy"]
+        if self.agente == "opencode":
+            return ["env", "opencode", "auth", "login"]
         variavel = [f"{VARIAVEIS[self.agente]}={self.pasta}"] if self.pasta else []
         agente = (
             ["claude", "auth", "login"]
@@ -167,6 +174,11 @@ def quem(conta: Conta) -> dict[str, Any]:
         linhas = antigravity.cota()
         resumo = antigravity.resumo_da_cota(linhas or [])
         return {"logado": linhas is not None, "email": "", "plano": resumo}
+    if conta.agente == "opencode":
+        from zervis.oficina import opencode
+
+        logado, plano = opencode.credenciais_presentes()
+        return {"logado": logado, "email": "", "plano": plano}
     if not conta.login.is_file():
         return {"logado": False, "email": "", "plano": ""}
     email = plano = ""
@@ -208,7 +220,8 @@ class Contas:
 
     def listar(self, agente: str | None = None) -> list[Conta]:
         contas = [
-            Conta(f"{a}:{PADRAO}", a, "Conta Google" if a in UMA_CONTA else "Padrão") for a in NOMES
+            Conta(f"{a}:{PADRAO}", a, "Conta Google" if a == "antigravity" else "Padrão")
+            for a in NOMES
         ]
         for c in self._ler().get("contas", []):
             campos = {k: str(c.get(k, "")) for k in ("id", "agente", "nome", "pasta", "provedor")}
@@ -229,7 +242,9 @@ class Contas:
 
     def adicionar(self, agente: str, nome: str) -> Conta:
         if agente in UMA_CONTA:
-            raise ContaErro("O Antigravity usa a conta Google em que você entrou nele.")
+            if agente == "antigravity":
+                raise ContaErro("O Antigravity usa a conta Google em que você entrou nele.")
+            raise ContaErro(f"O {NOMES[agente]} usa uma única conta nesta máquina.")
         nome = " ".join(nome.split())[:40]
         if agente not in NOMES:
             raise ContaErro("agente desconhecido")

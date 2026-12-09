@@ -126,6 +126,7 @@ class AcoesConfiguracao(Pagina):
         instalados = {a["id"]: a["instalado"] for a in acesso.agentes()}
         tem_agy = shutil.which("agy") is not None
         instalados.setdefault("antigravity", tem_agy)
+        instalados.setdefault("opencode", shutil.which("opencode") is not None)
         if tem_agy:
             from zervis.oficina import antigravity
 

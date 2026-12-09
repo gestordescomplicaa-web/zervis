@@ -289,10 +289,10 @@ def _trocar(n: "Sessoes", id_: str, motor: str, conta_id: str) -> tuple[ses.Sess
         terminal.encerrar()  # reabre na conta (ou no agente) novo, com resume
     fios = {**s.fios, **({s.motor: s.sdk_sessao} if s.sdk_sessao else {})}
     fio = fios.get(motor, "")
-    # O Antigravity tem uma conta só: a conversa dele já está no lugar.
+    # Antigravity e OpenCode têm uma conta só: a conversa deles já está no lugar.
     if (
         fio
-        and motor != "antigravity"
+        and motor not in ("antigravity", "opencode")
         and not ses.copiar_conversa(motor, fio, cs.listar(motor), nova)
     ):
         fio = ""  # a conversa nativa sumiu: segue pela passagem

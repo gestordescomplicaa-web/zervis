@@ -52,7 +52,7 @@ export async function formSessao() {
   $("lado-sessao").innerHTML = `<div class="nova-sessao">${cartao("Nova sessão", `
     <label>Nome<input id="ns-nome" placeholder="Ligatia — testes" autocomplete="off"></label>
     <div class="segmentos" role="group" aria-label="Onde">${botao("Pasta existente", "ns-onde", 'data-onde="existente" aria-pressed="true"')}${botao("Projeto novo", "ns-onde", 'data-onde="novo" aria-pressed="false"')}</div>
-    <div class="segmentos" role="group" aria-label="Agente">${botao("Claude", "ns-motor", `data-motor="claude" aria-pressed="${padrao === "claude"}"`)}${botao("Codex", "ns-motor", `data-motor="codex" aria-pressed="${padrao === "codex"}"`)}${botao("Antigravity", "ns-motor", `data-motor="antigravity" aria-pressed="${padrao === "antigravity"}"`)}</div>
+    <div class="segmentos" role="group" aria-label="Agente">${botao("Claude", "ns-motor", `data-motor="claude" aria-pressed="${padrao === "claude"}"`)}${botao("Codex", "ns-motor", `data-motor="codex" aria-pressed="${padrao === "codex"}"`)}${botao("Antigravity", "ns-motor", `data-motor="antigravity" aria-pressed="${padrao === "antigravity"}"`)}${botao("OpenCode", "ns-motor", `data-motor="opencode" aria-pressed="${padrao === "opencode"}"`)}</div>
     <label id="ns-campo-pasta">Pasta<input id="ns-pasta" class="mono" list="ns-pastas" placeholder="~/projetos/…" autocomplete="off" spellcheck="false"></label>
     <datalist id="ns-pastas">${pastas.map((p) => `<option value="${esc(p)}">`).join("")}</datalist>
     <label id="ns-campo-projeto" hidden>Nome da pasta<input id="ns-projeto" class="mono" placeholder="minha-loja" autocomplete="off" spellcheck="false"></label>
