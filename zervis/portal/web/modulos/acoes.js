@@ -15,7 +15,6 @@ export const ACOES = {
     const pedido = b.dataset.agente;
     const c = await ocupado(b, () => api("cerebro/escolher", { agente: pedido }));
     Object.assign(compartilhado.acessoTela, carregadas.completo(c));
-    // Sem a conexão, o OmniRoute não sobe: os campos aparecem e a troca sai depois de salvar.
     if (pedido === "omniroute" && c.completo.provedor !== "omniroute") Object.assign(compartilhado.acessoTela, { cerebro: "omniroute", omniPendente: true });
     carregadas.desenharAcesso(); toast(c.aviso || "Agente atualizado.");
   },

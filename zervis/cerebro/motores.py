@@ -26,6 +26,7 @@ ENDERECOS = {
     "openai": "https://api.openai.com/v1",
     "openrouter": "https://openrouter.ai/api/v1",
     "anthropic": "https://api.anthropic.com/v1",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
 }
 _FIM = object()
 
@@ -227,7 +228,11 @@ class MotorOpenAI:
             corpo["max_completion_tokens"] = self.max_tokens
         else:
             corpo["max_tokens"] = self.max_tokens
-        if self.http.host in ("api.openai.com", "openrouter.ai"):
+        if self.http.host in (
+            "api.openai.com",
+            "openrouter.ai",
+            "generativelanguage.googleapis.com",
+        ):
             # O último pedaço traz o uso (outras pontes podem recusar a opção).
             corpo["stream_options"] = {"include_usage": True}
         if self.raciocinio and _raciocina(self.modelo):

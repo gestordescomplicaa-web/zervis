@@ -110,6 +110,7 @@ VARIAVEIS = {
     "openai": "OPENAI_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
     "anthropic": "ANTHROPIC_API_KEY",
+    "gemini": "GEMINI_API_KEY",
     "ponte": "ZERVIS_PONTE_API_KEY",
 }
 LEGADO = {"ponte": "JARVIS_PONTE_API_KEY"}  # o nome até 20/10/2026, ainda aceito
@@ -124,7 +125,7 @@ def _do_ambiente(motor: str) -> str:
 
 MOTORES = {
     *("plano", "codex", "contas", "antigravity"),
-    *("openai", "openrouter", "anthropic", "ponte", "omniroute"),
+    *("gemini", "openai", "openrouter", "anthropic", "ponte", "omniroute"),
 }
 SEM_MODELO = ("codex", "contas", "antigravity")  # vazio: o padrão da conta
 

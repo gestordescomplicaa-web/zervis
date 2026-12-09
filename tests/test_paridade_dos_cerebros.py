@@ -23,6 +23,7 @@ from claude_agent_sdk import (
 from zervis import atividade
 from zervis.cerebro import agy, codex
 from zervis.cerebro.agy import AntigravityBrain
+from zervis.cerebro.api_brain import ApiBrain
 from zervis.cerebro.base import Resposta
 from zervis.cerebro.claude import ClaudeBrain
 from zervis.cerebro.codex import CodexBrain
@@ -54,6 +55,9 @@ def _cerebros(pasta: Path) -> dict[str, Callable[..., ClaudeBrain]]:
         "codex": lambda **kw: CodexBrain("", [], pasta / "codex", **kw),
         "antigravity": lambda **kw: AntigravityBrain("", [], pasta / "agy", **kw),
         "local": lambda **kw: LocalBrain("gemma", pasta / "local", **kw),
+        "api": lambda **kw: ApiBrain(
+            "gemini_api", "gemini-2.5-flash", pasta / "api", chave="k", **kw
+        ),
     }
 
 
@@ -233,7 +237,7 @@ def test_a_mesma_persona_em_todo_cerebro(tmp_path: Path, monkeypatch: pytest.Mon
             if id_ == "claude":
                 brain.persona = persona
                 recebidas[id_] = str(brain.opcoes().system_prompt)
-            elif isinstance(brain, LocalBrain):
+            elif isinstance(brain, LocalBrain | ApiBrain):
                 brain.persona = persona
                 await brain._preparar()
                 recebidas[id_] = brain.mensagens[0]["content"]
@@ -242,7 +246,7 @@ def test_a_mesma_persona_em_todo_cerebro(tmp_path: Path, monkeypatch: pytest.Mon
                 await brain.close()
 
     asyncio.run(rodar())
-    assert set(recebidas) == {"claude", "codex", "antigravity", "local"}
+    assert set(recebidas) == {"claude", "codex", "antigravity", "local", "api"}
     for id_, prompt in recebidas.items():
         assert prompt.startswith(persona) and foto in prompt, id_
 

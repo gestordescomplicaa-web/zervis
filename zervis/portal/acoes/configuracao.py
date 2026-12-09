@@ -114,6 +114,12 @@ class AcoesConfiguracao(Pagina):
                 )
             )
             return {"ok": ok, "mensagem": mensagem}
+        from zervis.cerebro import api_brain, catalogo
+
+        if self.n.provedor in api_brain.PROVEDORES:
+            modelo_api = self.n.cfg["cerebro"][catalogo.CHAVE_DO_MODELO[self.n.provedor]]
+            ok, mensagem = asyncio.run(api_brain.testar(self.n.provedor, modelo_api))
+            return {"ok": ok, "mensagem": mensagem}
         if not acesso.situacao()["metodo"]:
             return {"ok": False, "mensagem": "Acesso não configurado."}
         modelo = self.n.cfg["cerebro"]["modelo"]

@@ -1,4 +1,4 @@
-import { $, api, botao, esc, item, mostrar, ocupado, sub, toast, valorCampo, xis } from "../painel.js";
+import { $, api, botao, confirmar, esc, item, mostrar, ocupado, sub, toast, valorCampo, xis } from "../painel.js";
 import { ACOES, recarregar } from "./acoes.js";
 import { compartilhado, carregadas } from "./estado.js";
 
@@ -47,7 +47,7 @@ export async function modelosDaConta() {
   if ($("campo-modelo")) $("campo-modelo").innerHTML = "Modelo" + campoModelo(compartilhado.modelo.motor, valorCampo("modelo")?.value);
 }
 
-export const completo = (c) => ({ cerebro: c.completo.provedor, modelo: c.completo.modelo, modelos: c.completo.modelos, omniroute: c.completo.omniroute, local: c.completo.local });
+export const completo = (c) => ({ cerebro: c.completo.provedor, modelo: c.completo.modelo, modelos: c.completo.modelos, omniroute: c.completo.omniroute, local: c.completo.local, api: c.completo.api, apiProvedores: c.api_provedores });
 
 // O modelo das Respostas rápidas: lista com a versão para Claude, Codex e Anthropic; campo livre
 // para os motores com modelos demais (OpenAI, OpenRouter, Ponte).
@@ -96,12 +96,27 @@ function cartaoLocal(a) {
     <p class="resultado" id="resultado-acesso"></p>`;
 }
 
+// O cérebro por chave de API (Gemini API, OpenRouter, OpenAI): mesma chave das Respostas rápidas.
+function cartaoApi(a) {
+  const info = a.api || a.apiProvedores?.[a.cerebro] || {}, k = info.chave || {};
+  const pronto = Boolean(k.tem) && !a.apiPendente;
+  const remover = k.tem && k.origem === "painel" ? botao("Remover", "api-chave-apagar", `data-motor="${esc(info.motor || "")}"`, "discreta") : "";
+  return `<div class="cabeca"><h2>Cérebro</h2><span class="etiqueta ${pronto ? "bom" : "alerta"}">${pronto ? "Configurado" : "Não configurado"}</span></div>
+    ${sub("Entende os pedidos com ação e usa as ferramentas do Zé pela API do provedor. Pago por uso; respeita o teto mensal de API.")}${seletorAgente(a.cerebro)}
+    <div class="linha"><input id="api-chave" type="password" class="mono" placeholder="${k.tem ? "•••• " + esc(k.fim) : "Chave de API"}" autocomplete="off" spellcheck="false" aria-label="Chave de API de ${esc(info.nome || a.cerebro)}">
+      ${botao("Salvar", "api-chave-salvar", `data-agente="${esc(a.cerebro)}" data-motor="${esc(info.motor || "")}"`, "principal")}${remover}${pronto ? botao("Testar conexão", "acesso-testar") : ""}</div>
+    <p class="nota">${info.link ? `<a href="${esc(info.link)}" target="_blank" rel="noopener">Obter chave de API ↗</a> ` : ""}A mesma chave vale também nas Respostas rápidas.</p>
+    ${pronto && a.modelos?.length ? seletorModelo(a) : ""}
+    <p class="resultado" id="resultado-acesso"></p>`;
+}
+
 export function desenharAcesso() {
   const area = $("cartao-acesso");
   if (!area) return;
   const a = compartilhado.acessoTela, cerebro = area.dataset.contexto === "cerebro";
   if (cerebro && a.cerebro === "omniroute") { area.innerHTML = cartaoOmni(a); return; }
   if (cerebro && a.cerebro === "local") { area.innerHTML = cartaoLocal(a); return; }
+  if (cerebro && (a.api || a.apiProvedores?.[a.cerebro])) { area.innerHTML = cartaoApi(a); return; }
   // O Codex e o Antigravity (ADR 0152) usam a conta em uso; o Claude também aceita a chave de API.
   const agente = cerebro && ["codex", "antigravity"].includes(a.cerebro) ? a.cerebro : "claude";
   const cs = compartilhado.contasTela.agentes.find((x) => x.id === agente);
@@ -265,12 +280,40 @@ export const notaDoQuando = (quando, ativa) => ((quando || "live") === "live" ? 
 export const lerModelo = () => ({ ligada: /** @type {HTMLInputElement} */ (document.querySelector('[data-mudar="via-ligada"]')).checked, quando: compartilhado.modelo.quando || "live", motor: compartilhado.modelo.motor, modelo: valorCampo("modelo").value.trim(), endereco: valorCampo("endereco").value.trim() });
 
 Object.assign(ACOES, {
+  "cerebro-escolher": async (b) => {
+    const pedido = b.dataset.agente;
+    const c = await ocupado(b, () => api("cerebro/escolher", { agente: pedido }));
+    Object.assign(compartilhado.acessoTela, completo(c));
+    if (pedido === "omniroute" && c.completo.provedor !== "omniroute") Object.assign(compartilhado.acessoTela, { cerebro: "omniroute", omniPendente: true, apiPendente: false });
+    else if (c.api_provedores?.[pedido] && c.completo.provedor !== pedido) Object.assign(compartilhado.acessoTela, { cerebro: pedido, apiPendente: true, omniPendente: false, api: c.api_provedores[pedido], modelos: c.api_provedores[pedido].modelos });
+    else Object.assign(compartilhado.acessoTela, { omniPendente: false, apiPendente: false });
+    desenharAcesso(); toast(c.aviso || "Agente atualizado.");
+  },
   "conta-copiar-comando": async (b) => {
     await navigator.clipboard.writeText(b.dataset.comando || ""); toast("Comando copiado.");
   },
   "contas-conferir": async (b) => {
     await ocupado(b, () => carregadas.recarregarContas()); toast("CLIs conferidos.");
   },
+  "api-chave-salvar": async (b) => {
+    const agente = b.dataset.agente || compartilhado.acessoTela.cerebro;
+    const motor = b.dataset.motor || "";
+    let c = await ocupado(b, () => api("chave", { motor, chave: valorCampo("api-chave").value }));
+    if (compartilhado.acessoTela.apiPendente || c.completo.provedor !== agente) {
+      c = await api("cerebro/escolher", { agente });
+    }
+    const trocou = c.completo.provedor === agente;
+    compartilhado.modelo.chaves = c.chaves;
+    Object.assign(compartilhado.acessoTela, completo(c), trocou ? { apiPendente: false } : { cerebro: agente, apiPendente: true, api: c.api_provedores?.[agente] });
+    desenharAcesso(); desenharChave();
+    mostrar("resultado-acesso", trocou, c.aviso || "Chave salva.");
+  },
+  "api-chave-apagar": (b) => confirmar(b, "Remover a chave?", async () => {
+    const c = await api("chave/apagar", { motor: b.dataset.motor || "" });
+    compartilhado.modelo.chaves = c.chaves;
+    Object.assign(compartilhado.acessoTela, completo(c), { apiPendente: false });
+    desenharAcesso(); desenharChave(); toast(c.aviso || "Chave removida.");
+  }),
   "orcamento-salvar": async (b) => {
     const teto = Number(valorCampo("orc-teto").value || 0);
     const r = await ocupado(b, () => api("orcamento/salvar", { teto_mensal_usd: teto }));

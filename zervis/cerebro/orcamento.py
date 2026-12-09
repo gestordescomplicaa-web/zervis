@@ -30,11 +30,14 @@ PRECOS_POR_MILHAO: tuple[tuple[str, tuple[float, float, float, float]], ...] = (
     ("codex", (2.00, 0.20, 2.00, 8.00)),
     ("o3", (2.00, 0.50, 2.00, 8.00)),
     ("o4", (1.10, 0.275, 1.10, 4.40)),
+    ("flash-lite", (0.075, 0.01875, 0.075, 0.30)),
     ("flash", (0.15, 0.0375, 0.15, 0.60)),
     ("gemini", (1.25, 0.31, 1.25, 5.00)),
 )
 PRECO_PADRAO = (3.00, 0.30, 3.75, 15.00)
-PROVEDORES_API = frozenset({"omniroute", "openai", "anthropic", "google", "openrouter"})
+PROVEDORES_API = frozenset(
+    {"omniroute", "openai", "anthropic", "google", "gemini", "gemini_api", "openrouter"}
+)
 
 
 class OrcamentoErro(ValueError):
