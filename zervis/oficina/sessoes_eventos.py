@@ -14,7 +14,7 @@ from zervis.apps import sessao as apps_da_sessao
 from zervis.cerebro import contas
 from zervis.cerebro.consumo import mil
 from zervis.memoria import aimemory
-from zervis.oficina import antigravity, continuidade, custo, fallback
+from zervis.oficina import antigravity, continuidade, custo, fallback, opencode
 from zervis.oficina import sessoes as ses
 from zervis.oficina.permissoes import PRAZO_CODEX_S, assinatura, resumo
 from zervis.oficina.supervisor import TerminalRemoto
@@ -125,8 +125,10 @@ def _abrir_terminal(
     contexto = rascunho = ""
     if s.passagem and pedido:  # já há um pedido de verdade: vai junto com ele
         pedido = f"{s.passagem}{ses.PEDIDO_AGORA}{pedido}"
-    elif s.passagem and (s.motor == antigravity.MOTOR or (s.motor == "codex" and s.sdk_sessao)):
-        rascunho = f"{s.passagem}{ses.PEDIDO_AGORA}"  # o agy não recebe contexto sem pedido
+    elif s.passagem and (
+        s.motor in (antigravity.MOTOR, opencode.MOTOR) or (s.motor == "codex" and s.sdk_sessao)
+    ):
+        rascunho = f"{s.passagem}{ses.PEDIDO_AGORA}"  # sem hook de passagem sem pedido
     elif s.passagem:
         contexto = s.passagem
     if s.motor == "claude":
@@ -137,6 +139,8 @@ def _abrir_terminal(
             s = n._mudar(id_, sdk_sessao="")
     elif s.motor == "codex":
         ses.confiar_pasta_codex(s)
+    elif s.motor == opencode.MOTOR:
+        pass
     else:
         try:
             antigravity.instalar_ganchos()
@@ -171,6 +175,8 @@ def _abrir_terminal(
         except OSError as erro:
             ses.log.warning("sessão %s sem conectores no Antigravity: %s", id_, erro)
         segredos = antigravity.ambiente(n.eventos(id_), chave, permissao)
+    elif s.motor == opencode.MOTOR:
+        segredos = opencode.ambiente_chaves()
     if chave:
         segredos = {**segredos, ses.VARIAVEL_PERMISSAO: chave}
         if s.motor == "codex":

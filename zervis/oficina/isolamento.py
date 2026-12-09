@@ -35,6 +35,7 @@ DA_CASA = (
     ".local/share/mise",
     ".local/share/claude",
     ".codex/packages",  # o Codex instalado pelo instalador dele (o ~/.local/bin/codex aponta aqui)
+    ".opencode",  # o OpenCode instalado pelo script oficial (~/.opencode/bin/opencode)
     ".local/share/uv/python",
     ".config/mise",
     ".config/git",
