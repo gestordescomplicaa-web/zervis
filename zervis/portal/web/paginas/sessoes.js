@@ -4,6 +4,7 @@ import { carregarPagina } from "../modulos/navegacao.js";
 import { divisor, larguraSalva } from "../modulos/paineis-sessao.js";
 import { atualizarPermissao, rotuloSessao } from "../modulos/permissoes-sessao.js";
 import { abrirTerminal, travarAjustes } from "../modulos/terminal.js";
+import { logoMarca } from "../modulos/logos.js";
 import { $, PAGINAS, api, botao, cartao, esc, escolha, estadoSessao, fecharEscolhas, relogio, toast, vazio } from "../painel.js";
 import { compartilhado, carregadas } from "../modulos/estado.js";
 
@@ -24,8 +25,16 @@ PAGINAS.sessoes = async () => `<div class="sessoes" style="${larguraSalva("lista
 // No celular, uma coisa por vez: a lista ou a sessão aberta (com "Sessões" para voltar).
 export const mostrarLado = (sim) => /** @type {HTMLElement} */ (document.querySelector(".sessoes"))?.classList.toggle("no-lado", sim);
 
+const avatarSessao = (s) => {
+  const logo = logoMarca(s.motor, 20);
+  const cls = `avatar${logo ? " avatar-marca" : ""}${s.estado === "trabalhando" ? " trabalhando" : ""}`;
+  return logo
+    ? `<span class="${cls}" data-motor="${esc(s.motor || "")}" title="${esc(s.agente || s.motor || "")}">${logo}</span>`
+    : `<span class="${cls}" data-matiz="${matiz(s.nome)}">${inicial(s.nome)}</span>`;
+};
+
 const itemSessao = (s) => `<button type="button" class="item-sessao" data-acao="sessao-abrir" data-id="${s.id}" aria-current="${s.id === compartilhado.sessaoAberta}">
-  <span class="avatar ${s.estado === "trabalhando" ? "trabalhando" : ""}" data-matiz="${matiz(s.nome)}">${inicial(s.nome)}</span>
+  ${avatarSessao(s)}
   <strong>${esc(s.nome)}</strong><time>${ha(s.atualizada)}</time><small>${rotuloSessao(s)}</small></button>`;
 
 export async function listaSessoes() {
@@ -49,10 +58,11 @@ export async function formSessao() {
   // O Antigravity guarda o login no chaveiro do sistema, que a sessão protegida não alcança (ADR 0151).
   const agy = padrao === "antigravity";
   const protegida = protecao.disponivel && !agy ? "checked" : "disabled";
+  const motores = ct.agentes?.length ? ct.agentes : [{ id: "claude", nome: "Claude" }, { id: "codex", nome: "Codex" }, { id: "antigravity", nome: "Antigravity" }, { id: "opencode", nome: "OpenCode" }];
   $("lado-sessao").innerHTML = `<div class="nova-sessao">${cartao("Nova sessão", `
     <label>Nome<input id="ns-nome" placeholder="Ligatia — testes" autocomplete="off"></label>
     <div class="segmentos" role="group" aria-label="Onde">${botao("Pasta existente", "ns-onde", 'data-onde="existente" aria-pressed="true"')}${botao("Projeto novo", "ns-onde", 'data-onde="novo" aria-pressed="false"')}</div>
-    <div class="segmentos" role="group" aria-label="Agente">${botao("Claude", "ns-motor", `data-motor="claude" aria-pressed="${padrao === "claude"}"`)}${botao("Codex", "ns-motor", `data-motor="codex" aria-pressed="${padrao === "codex"}"`)}${botao("Antigravity", "ns-motor", `data-motor="antigravity" aria-pressed="${padrao === "antigravity"}"`)}${botao("OpenCode", "ns-motor", `data-motor="opencode" aria-pressed="${padrao === "opencode"}"`)}</div>
+    <div class="segmentos" role="group" aria-label="Agente">${motores.map((a) => botao(`${logoMarca(a.id)}${esc(a.nome)}`, "ns-motor", `data-motor="${esc(a.id)}" aria-pressed="${padrao === a.id}"`)).join("")}</div>
     <label id="ns-campo-pasta">Pasta<input id="ns-pasta" class="mono" list="ns-pastas" placeholder="~/projetos/…" autocomplete="off" spellcheck="false"></label>
     <datalist id="ns-pastas">${pastas.map((p) => `<option value="${esc(p)}">`).join("")}</datalist>
     <label id="ns-campo-projeto" hidden>Nome da pasta<input id="ns-projeto" class="mono" placeholder="minha-loja" autocomplete="off" spellcheck="false"></label>
@@ -107,7 +117,7 @@ export async function trocarSessao(motor, conta, continuar) {
   const r = await api("sessao/trocar", { id, motor, conta, continuar });
   if (compartilhado.sessaoAberta !== id) return;
   toast(r.aviso);
-  await abrirSessao(compartilhado.sessaoAberta);
+  await Promise.all([abrirSessao(compartilhado.sessaoAberta), listaSessoes()]);
 }
 
 export async function carregarCopia(id) {
@@ -150,7 +160,7 @@ export async function abrirSessao(id) {
   const lado = $("lado-sessao");
   const trabalhando = sessao.estado === "trabalhando";
   lado.innerHTML = `<div class="sessao-aberta ${compartilhado.explorador ? "" : "sem-explorador"}" style="${larguraSalva("explorador")}"><section class="conversa">
-    <header class="conversa-topo"><span class="avatar" data-matiz="${matiz(sessao.nome)}">${inicial(sessao.nome)}</span>
+    <header class="conversa-topo">${avatarSessao(sessao)}
       <div class="titulo-sessao"><div class="nome-sessao"><h2 title="${esc(sessao.nome)}">${esc(sessao.nome)}</h2><button type="button" class="icone" data-acao="sessao-renomear" title="Renomear" aria-label="Renomear">✎</button>
         <span class="etiqueta ${trabalhando ? "bom" : sessao.limite ? "alerta" : ""}" id="estado-sessao" data-estado="${esc(sessao.estado)}">${esc(estadoSessao(sessao))}</span></div>
         <small title="${esc(sessao.pasta)}">${esc(sessao.pasta)}${sessao.branch ? " · cópia isolada" : ""}${sessao.protegida ? " · protegida" : ""}</small></div>
@@ -204,10 +214,16 @@ export async function acompanharSessao() {
   const id = compartilhado.sessaoAberta;
   const { sessao } = await api("sessao/ler", { id, desde: 1e9 });
   if (compartilhado.sessaoAberta !== id || !$("estado-sessao")) return;
-  if (compartilhado.sessaoAtual?.conta_id !== sessao.conta_id || compartilhado.sessaoAtual?.motor !== sessao.motor || compartilhado.sessaoAtual?.modelo !== sessao.modelo) {
+  const mudouMotor = compartilhado.sessaoAtual?.motor !== sessao.motor;
+  if (compartilhado.sessaoAtual?.conta_id !== sessao.conta_id || mudouMotor || compartilhado.sessaoAtual?.modelo !== sessao.modelo) {
     fecharEscolhas(undefined, $("ajustes-sessao"));
     $("ajustes-sessao").innerHTML = seletorConta(sessao) + seletorModeloSessao(sessao);
   }
+  const avatarTopo = document.querySelector(".conversa-topo > .avatar");
+  if (avatarTopo && (mudouMotor || compartilhado.sessaoAtual?.estado !== sessao.estado)) {
+    avatarTopo.outerHTML = avatarSessao(sessao);
+  }
+  if (mudouMotor) listaSessoes();
   compartilhado.sessaoAtual = sessao;
   const etiqueta = $("estado-sessao");
   if (etiqueta.dataset.estado === "trabalhando" && sessao.estado !== "trabalhando") {

@@ -586,12 +586,12 @@
   },
   "sessoes": {
     "Nova sessão": [],
-    "P Projeto 1 # d trabalhando…": [
+    "Projeto 1 # d trabalhando…": [
       "sessao/arquivos(id,pasta)",
       "terminal/abrir(colunas,id,linhas)",
       "ze/melhorias()"
     ],
-    "P Projeto 2 # d Exemplo": [
+    "Projeto 2 # d Exemplo": [
       "sessao/arquivos(id,pasta)",
       "terminal/abrir(colunas,id,linhas)",
       "ze/melhorias()"

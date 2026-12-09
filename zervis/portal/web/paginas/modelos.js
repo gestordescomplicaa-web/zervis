@@ -1,4 +1,5 @@
 import { campoModelo, completo, notaDoQuando, prepararAcesso } from "../modulos/modelos.js";
+import { logoMarca } from "../modulos/logos.js";
 import { NOME_MOTOR, PAGINAS, api, botao, cabeca, cartao, esc, liga, sub } from "../painel.js";
 import { compartilhado } from "../modulos/estado.js";
 
@@ -42,7 +43,7 @@ PAGINAS.modelos = async function() {
         ${sub("Parte do cérebro: conversa simples com um modelo leve. Pedidos com ação vão ao modelo principal.")}
         <div class="segmentos" role="group" aria-label="Quando">${[["live", "Só no Live"], ["sempre", "Sempre"]].map(([v, n]) => `<button type="button" data-acao="via-quando" data-quando="${v}" aria-pressed="${v === (c.via.quando || "live")}">${n}</button>`).join("")}</div>
         <p class="nota" id="nota-quando">${notaDoQuando(c.via.quando, c.ativa)}</p>
-        <div class="segmentos" role="group" aria-label="Provedor">${c.motores.map((m) => `<button type="button" data-acao="motor" data-motor="${m.id}" data-modelo="${esc(m.modelo)}" aria-pressed="${m.id === c.via.motor}">${esc(NOME_MOTOR[m.id] || m.nome)}</button>`).join("")}</div>
+        <div class="segmentos" role="group" aria-label="Provedor">${c.motores.map((m) => `<button type="button" data-acao="motor" data-motor="${m.id}" data-modelo="${esc(m.modelo)}" aria-pressed="${m.id === c.via.motor}">${logoMarca(m.id)}${esc(NOME_MOTOR[m.id] || m.nome)}</button>`).join("")}</div>
         <div class="linha"><label id="campo-modelo">Modelo${campoModelo(c.via.motor, c.via.modelo)}</label>
           <label id="campo-endereco">Endereço<input id="endereco" class="mono" value="${esc(c.via.endereco)}" placeholder="http://127.0.0.1:20128/v1" autocomplete="off" spellcheck="false"></label></div>
         <div id="area-chave"></div>
@@ -51,7 +52,7 @@ PAGINAS.modelos = async function() {
       ${cartaoOrcamento(orc)}
       ${cartao("", `<div class="cabeca"><h2>Sessões de código</h2><span class="etiqueta">${sessoes} ${sessoes === 1 ? "sessão" : "sessões"}</span><a class="externo" href="#sessoes">Abrir sessões</a></div>
         ${sub("Agentes que trabalham nos seus projetos e continuam de onde pararam.")}
-        <div class="segmentos" role="group" aria-label="Agente padrão">${[{ id: "", nome: "Automático" }, ...c.sessoes.agentes.filter((a) => a.disponivel)].map((a) => `<button type="button" data-acao="sessoes-agente" data-agente="${esc(a.id)}" aria-pressed="${a.id === (ct.sessoes || "")}">${esc(a.nome)}</button>`).join("")}</div>
+        <div class="segmentos" role="group" aria-label="Agente padrão">${[{ id: "", nome: "Automático" }, ...c.sessoes.agentes.filter((a) => a.disponivel)].map((a) => `<button type="button" data-acao="sessoes-agente" data-agente="${esc(a.id)}" aria-pressed="${a.id === (ct.sessoes || "")}">${logoMarca(a.id)}${esc(a.nome)}</button>`).join("")}</div>
         <p class="nota">Agente das sessões novas, também as abertas pela voz. Automático: o primeiro com conta conectada. A conta é a que está em uso em Contas.</p>`)}
       <section class="cartao" id="cartao-escuta"></section>`;
   };

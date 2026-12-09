@@ -16,6 +16,12 @@
 .item-sessao small { grid-column: 2 / 4; color: var(--suave); font-size: 12.5px; }
 .item-sessao time { color: var(--apagado); font-size: 12px; }
 .avatar { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; font-weight: 600; color: #041417; background: hsl(var(--matiz, 185) 60% 62%); }
+.avatar-marca { background: var(--fundo-2); border: 1px solid var(--borda-forte); color: var(--texto); }
+.avatar-marca svg { width: 20px; height: 20px; display: block; }
+.avatar-marca[data-motor="claude"] { background: rgb(217 119 87 / .15); border-color: rgb(217 119 87 / .42); }
+.avatar-marca[data-motor="codex"] { background: rgb(16 163 127 / .15); border-color: rgb(16 163 127 / .42); }
+.avatar-marca[data-motor="antigravity"] { background: rgb(66 133 244 / .15); border-color: rgb(66 133 244 / .42); }
+.avatar-marca[data-motor="opencode"] { background: rgb(245 158 11 / .15); border-color: rgb(245 158 11 / .42); }
 .avatar.trabalhando { box-shadow: 0 0 0 2px var(--fundo), 0 0 0 4px var(--acento); animation: pulso-sessao 1.6s ease-in-out infinite; }
 @keyframes pulso-sessao { 50% { box-shadow: 0 0 0 2px var(--fundo), 0 0 0 4px rgb(70 217 222 / .3); } }
 .lado { display: grid; min-height: 0; min-width: 0; }
