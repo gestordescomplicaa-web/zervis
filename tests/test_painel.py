@@ -18,6 +18,9 @@ def test_mostra_os_sete_com_o_ativo_e_as_baterias(tmp_path: Path) -> None:
         "gemini",
         "auto",
         "local",
+        "gemini_api",
+        "openrouter",
+        "openai",
     ]
     gpt = dados["lista"][3]
     assert gpt["ativo"] and gpt["bateria"]["restante"] == 12
