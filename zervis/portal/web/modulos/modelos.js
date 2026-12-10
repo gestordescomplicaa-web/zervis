@@ -161,6 +161,13 @@ function contaEmUso(agente) {
 
 function linhaConta(ag, c) {
   if (c.provedor) return linhaProvedor(c);
+  if (ag.id === "opencode") {
+    const estado = c.logado ? '<span class="etiqueta bom">Em uso</span>' : '<span class="etiqueta alerta">Sem chave</span>';
+    const detalhe = c.logado
+      ? `${esc(c.plano || "Pronto")} · ou rode <code>${esc(c.comando)}</code> no terminal`
+      : `Salve uma chave de API acima (Gemini, OpenRouter, OpenAI ou Anthropic) ou rode <code>${esc(c.comando)}</code> no terminal.`;
+    return item(esc(c.nome), detalhe, estado);
+  }
   const emUso = ag.em_uso === c.id;
   const estado = emUso && c.logado ? '<span class="etiqueta bom">Em uso</span>'
     : c.logado ? '<span class="etiqueta">Conectada</span>' : '<span class="etiqueta alerta">Sem login</span>';
@@ -307,13 +314,14 @@ Object.assign(ACOES, {
     compartilhado.modelo.chaves = c.chaves;
     Object.assign(compartilhado.acessoTela, completo(c), trocou ? { apiPendente: false } : { cerebro: agente, apiPendente: true, api: c.api_provedores?.[agente] });
     desenharAcesso(); desenharChave();
+    recarregarContas().catch(() => {});
     mostrar("resultado-acesso", trocou, c.aviso || "Chave salva.");
   },
   "api-chave-apagar": (b) => confirmar(b, "Remover a chave?", async () => {
     const c = await api("chave/apagar", { motor: b.dataset.motor || "" });
     compartilhado.modelo.chaves = c.chaves;
     Object.assign(compartilhado.acessoTela, completo(c), { apiPendente: false });
-    desenharAcesso(); desenharChave(); toast(c.aviso || "Chave removida.");
+    desenharAcesso(); desenharChave(); recarregarContas().catch(() => {}); toast(c.aviso || "Chave removida.");
   }),
   "orcamento-salvar": async (b) => {
     const teto = Number(valorCampo("orc-teto").value || 0);
