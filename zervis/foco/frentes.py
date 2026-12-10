@@ -19,9 +19,11 @@ só, ou no máximo três: nunca a lista inteira. Fica em `~/.local/share/zervis/
 
 import difflib
 import json
+import math
 import re
+import secrets
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -31,8 +33,10 @@ from zervis import fuso
 
 FUSO = fuso.local()
 LIMITE = 3
+MAX_ITENS = 50
 ESTADOS = ("ativa", "pausada", "bloqueada", "concluida", "ideia", "descartada")
 ABERTAS = ("ativa", "bloqueada", "pausada")
+_VISUAL_ID = re.compile(r"^[0-9a-f]{16}$")
 
 
 class FocoErro(ValueError):
@@ -58,6 +62,51 @@ def _id(titulo: str, usados: set[str]) -> str:
     return candidato
 
 
+def _parse_valor(bruto: Any) -> float | None:
+    if bruto is None or bruto == "" or isinstance(bruto, bool):
+        return None
+    if isinstance(bruto, str):
+        limpo = bruto.strip().replace("R$", "").replace(" ", "")
+        if not limpo:
+            return None
+        if "," in limpo and "." in limpo:
+            limpo = limpo.replace(".", "").replace(",", ".")
+        elif "," in limpo:
+            limpo = limpo.replace(",", ".")
+        bruto = limpo
+    try:
+        num = float(bruto)
+    except (TypeError, ValueError):
+        raise FocoErro("valor inválido para o item") from None
+    if not math.isfinite(num) or num < 0:
+        raise FocoErro("valor inválido para o item")
+    return round(num, 2)
+
+
+def _normalizar_item(bruto: Any, usados: set[str]) -> dict[str, Any]:
+    if isinstance(bruto, str):
+        texto, feito, valor, id_ = bruto, False, None, ""
+    elif isinstance(bruto, dict):
+        texto = str(bruto.get("texto", ""))
+        feito = bool(bruto.get("feito", False))
+        valor = _parse_valor(bruto.get("valor"))
+        id_ = str(bruto.get("id", "")).strip()
+    else:
+        raise FocoErro("item inválido")
+    texto = " ".join(texto.split())[:160]
+    if not texto:
+        raise FocoErro("o item precisa de um texto")
+    if not id_ or id_ in usados:
+        id_ = secrets.token_hex(4)
+        while id_ in usados:
+            id_ = secrets.token_hex(4)
+    usados.add(id_)
+    item: dict[str, Any] = {"id": id_, "texto": texto, "feito": feito}
+    if valor is not None:
+        item["valor"] = valor
+    return item
+
+
 @dataclass
 class Frente:
     id: str
@@ -72,6 +121,8 @@ class Frente:
     atual: bool = False
     concluida_em: str = ""
     notas: list[str] = field(default_factory=list)  # "08/10 14:03 o agente terminou: …"
+    itens: list[dict[str, Any]] = field(default_factory=list)
+    visual_id: str = ""
 
     def resumo(self) -> str:
         partes = [self.titulo]
@@ -182,10 +233,15 @@ class Foco:
         projeto: str = "",
         origem: str = "voz",
         ideia: bool = False,
+        itens: Sequence[Any] | None = None,
+        visual_id: str = "",
     ) -> Frente:
         titulo = " ".join(titulo.split())[:120]
         if not titulo:
             raise FocoErro("a frente precisa de um nome")
+        visual_limpo = visual_id.strip()
+        if visual_limpo and not _VISUAL_ID.match(visual_limpo):
+            raise FocoErro("visual inválido")
         try:  # a mesma frente aberta: atualiza em vez de duplicar
             existente = self.achar(titulo)
         except FocoErro:
@@ -193,12 +249,21 @@ class Foco:
         if existente is not None and not ideia:
             if proximo_passo:
                 existente.proximo_passo = proximo_passo
+            if itens:
+                self._anexar_itens(existente, itens)
+            if visual_limpo:
+                existente.visual_id = visual_limpo
             self._tocar(existente)
             self._gravar()
             return existente
         cheia = not ideia and len(self.com_estado("ativa")) >= LIMITE
         estado = "ideia" if ideia else ("pausada" if cheia else "ativa")
         momento = agora().isoformat(timespec="seconds")
+        lista_itens: list[dict[str, Any]] = []
+        if itens:
+            usados: set[str] = set()
+            for bruto in list(itens)[:MAX_ITENS]:
+                lista_itens.append(_normalizar_item(bruto, usados))
         f = Frente(
             id=_id(titulo, {x.id for x in self.frentes}),
             titulo=titulo,
@@ -208,12 +273,69 @@ class Foco:
             proximo_passo=proximo_passo,
             projeto=projeto,
             origem=origem,
+            itens=lista_itens,
+            visual_id=visual_limpo,
         )
         self.frentes.append(f)
         if estado == "ativa" and len(self.com_estado("ativa")) == 1:
             self._marcar_atual(f)
         self._gravar()
         self._avisar("ideia" if ideia else ("fila" if cheia else "criada"), f)
+        return f
+
+    def _anexar_itens(self, f: Frente, novos: Sequence[Any]) -> None:
+        usados = {str(x.get("id", "")) for x in f.itens}
+        existentes = {_simples(str(x.get("texto", ""))) for x in f.itens}
+        for bruto in novos:
+            if len(f.itens) >= MAX_ITENS:
+                break
+            item = _normalizar_item(bruto, usados)
+            if _simples(item["texto"]) in existentes:
+                continue
+            existentes.add(_simples(item["texto"]))
+            f.itens.append(item)
+
+    def item_adicionar(
+        self, nome: str, texto: str, valor: Any = None, feito: bool = False
+    ) -> tuple[Frente, dict[str, Any]]:
+        f = self.achar(nome, (*ABERTAS, "ideia"))
+        if len(f.itens) >= MAX_ITENS:
+            raise FocoErro(f"limite de {MAX_ITENS} itens nesta frente")
+        usados = {str(x.get("id", "")) for x in f.itens}
+        item = _normalizar_item({"texto": texto, "valor": valor, "feito": feito}, usados)
+        f.itens.append(item)
+        self._tocar(f, f"+ {item['texto']}")
+        self._gravar()
+        return f, item
+
+    def item_alternar(self, nome: str, item_id: str) -> tuple[Frente, dict[str, Any]]:
+        f = self.achar(nome, (*ABERTAS, "ideia"))
+        item = next((x for x in f.itens if x.get("id") == item_id), None)
+        if item is None:
+            raise FocoErro("item não encontrado")
+        item["feito"] = not bool(item.get("feito"))
+        self._tocar(f, f"{'feito' if item['feito'] else 'reaberto'}: {item['texto']}")
+        self._gravar()
+        return f, item
+
+    def item_remover(self, nome: str, item_id: str) -> Frente:
+        f = self.achar(nome, (*ABERTAS, "ideia"))
+        antes = len(f.itens)
+        f.itens = [x for x in f.itens if x.get("id") != item_id]
+        if len(f.itens) == antes:
+            raise FocoErro("item não encontrado")
+        self._tocar(f)
+        self._gravar()
+        return f
+
+    def vincular_visual(self, nome: str, visual_id: str) -> Frente:
+        f = self.achar(nome, (*ABERTAS, "ideia"))
+        limpo = visual_id.strip()
+        if limpo and not _VISUAL_ID.match(limpo):
+            raise FocoErro("visual inválido")
+        f.visual_id = limpo
+        self._tocar(f, "micro-ferramenta fixada" if limpo else "micro-ferramenta removida")
+        self._gravar()
         return f
 
     def atualizar(
@@ -330,6 +452,16 @@ class Foco:
 
         def cartao(f: Frente) -> dict[str, Any]:
             mexida = datetime.fromisoformat(f.atualizada).strftime("%d/%m %H:%M")
+            feitos = sum(1 for i in f.itens if i.get("feito"))
+            com_valor = [i for i in f.itens if isinstance(i.get("valor"), (int, float))]
+            soma = (
+                {
+                    "feito": round(sum(float(i["valor"]) for i in com_valor if i.get("feito")), 2),
+                    "total": round(sum(float(i["valor"]) for i in com_valor), 2),
+                }
+                if com_valor
+                else None
+            )
             return {
                 "id": f.id,
                 "titulo": f.titulo,
@@ -337,6 +469,10 @@ class Foco:
                 "bloqueio": f.bloqueio,
                 "projeto": f.projeto,
                 "mexida": mexida,
+                "itens": list(f.itens),
+                "progresso": {"feitos": feitos, "total": len(f.itens)},
+                "soma": soma,
+                "visual_id": f.visual_id,
             }
 
         atual = self.atual()

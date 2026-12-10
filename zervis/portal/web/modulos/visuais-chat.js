@@ -1,14 +1,14 @@
-import { esc, toast } from "../painel.js";
+import { api, esc, toast } from "../painel.js";
 import { icone } from "./casca.js";
 
-// Os visuais do chat (ADR 0138): apresentações, diagramas, gráficos e painéis que o Zé monta. Cada
-// um abre numa moldura isolada (/fluxo/visual: sem rede, numa origem à parte, sem o painel), vai
-// para a tela cheia e se baixa em HTML interativo, imagem (PNG) ou PDF.
+// Os visuais do chat (ADR 0138): apresentações, diagramas, gráficos, painéis e micro-ferramentas
+// que o Zé monta. Cada um abre numa moldura isolada (/fluxo/visual: sem rede, numa origem à parte,
+// sem o painel), vai para a tela cheia, pode ser fixado no Foco e se baixa em HTML, PNG ou PDF.
 
 /** @typedef {{ id: string, titulo: string, especie?: string }} Visual */
 
 /** @type {Record<string, string>} */
-const ESPECIES = { apresentacao: "Apresentação", diagrama: "Diagrama", grafico: "Gráfico", painel: "Painel", pagina: "Página" };
+const ESPECIES = { apresentacao: "Apresentação", diagrama: "Diagrama", grafico: "Gráfico", painel: "Painel", pagina: "Página", ferramenta: "Micro-ferramenta" };
 /** @type {Map<string, Visual>} */
 const vistos = new Map();
 const endereco = (/** @type {string} */ id, formato = "") => `/fluxo/visual?id=${encodeURIComponent(id)}${formato ? `&formato=${formato}` : ""}`;
@@ -21,7 +21,7 @@ export function visualNaFala(v) {
   vistos.set(v.id, v);
   return `<section class="visual">
     <header><span class="icone-visual">${icone("presentation")}</span><span class="nome-visual"><b>${esc(v.titulo)}</b><small>${ESPECIES[v.especie || ""] || "Visual"} · Interativo</small></span>
-      <span class="botoes-visual">${botao("maximize-2", "Tela cheia", "cheio", v.id)}${botao("download", "Baixar", "menu", v.id)}</span></header>
+      <span class="botoes-visual">${botao("target", "Fixar no Foco", "fixar", v.id)}${botao("maximize-2", "Tela cheia", "cheio", v.id)}${botao("download", "Baixar", "menu", v.id)}</span></header>
     <iframe sandbox="allow-scripts" src="${endereco(v.id)}" title="${esc(v.titulo)}" loading="lazy" referrerpolicy="no-referrer"></iframe>
   </section>`;
 }
@@ -74,6 +74,11 @@ document.addEventListener("click", (ev) => {
   else if (acao === "fechar") fechar();
   else if (acao === "menu") menuBaixar(b, v);
   else if (acao === "baixar") baixar(v, b.dataset.formato || "html");
+  else if (acao === "fixar") {
+    api("foco/acao", { acao: "visual_fixar", visual_id: v.id, titulo: v.titulo })
+      .then(() => toast("Fixado no Foco."))
+      .catch((/** @type {Error} */ erro) => toast(erro.message));
+  }
 });
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") fechar(); });
 

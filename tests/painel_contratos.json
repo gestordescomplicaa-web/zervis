@@ -253,7 +253,8 @@
   "configurar": {
     "Continuar": [
       "perfil(fuso,nome,sobre)"
-    ]
+    ],
+    "Pular e usar agora": []
   },
   "dispositivos": {
     "Abrir": [],
@@ -269,12 +270,14 @@
     "Remover": []
   },
   "foco": {
+    "Adicionar": [],
     "Concluir": [
       "foco/acao(acao,id)"
     ],
     "Concluir (2)": [
       "foco/acao(acao,id)"
     ],
+    "Criar espaço": [],
     "Descartar": [],
     "Descartar (2)": [],
     "Focar": [

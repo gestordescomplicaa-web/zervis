@@ -47,11 +47,13 @@ def ferramentas(visuais: Visuais | None) -> list[SdkMcpTool[Any]]:
 
     @tool(
         "visual_criar",
-        "Cria um visual no chat do Início: apresentação, diagrama, gráfico, painel com parâmetros "
-        "ou página, em HTML animado, para ver em tela cheia e baixar (HTML, PNG ou PDF). Use "
-        "quando pedirem para mostrar, apresentar, comparar, simular ou explicar com imagem, ou "
-        "quando um visual explica melhor que a fala. Depois, diga em uma frase que está no chat; "
-        "não leia o conteúdo. " + KIT,
+        "Cria um visual ou micro-ferramenta no chat do Início: apresentação, diagrama, gráfico, "
+        "painel com parâmetros, página ou micro-ferramenta sob demanda (especie='ferramenta': "
+        "simulador, controle de despesas, planejador de viagem, calculadora interativa que o "
+        "usuário pode fixar no Foco), em HTML animado, para ver em tela cheia e baixar (HTML, PNG "
+        "ou PDF). Use quando pedirem para mostrar, apresentar, comparar, simular, acompanhar ou "
+        "explicar com imagem, ou quando um visual explica melhor que a fala. Depois, diga em uma "
+        "frase que está no chat; não leia o conteúdo. " + KIT,
         {
             "type": "object",
             "properties": {
