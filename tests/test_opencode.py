@@ -2,29 +2,35 @@
 
 from __future__ import annotations
 
+import json
 import shutil
+import stat
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from zervis.cerebro import contas, logins
+from zervis.cerebro import contas, logins, mcp_externo
 from zervis.oficina import agentes, isolamento, opencode
+from zervis.oficina.permissoes import Permissoes
 from zervis.oficina.sessoes import Sessao, Sessoes
 
 
-def test_comando_opencode_com_modelo_sessao_e_pedido() -> None:
+def test_comando_opencode_com_standalone_sessao_e_pedido() -> None:
     s = SimpleNamespace(modelo="google/gemini-2.5-flash", sdk_sessao="sess_123")
     assert opencode.comando(s, "rode os testes") == [
         "opencode",
-        "-m",
-        "google/gemini-2.5-flash",
+        "--standalone",
         "-s",
         "sess_123",
         "--prompt",
         "rode os testes",
     ]
-    assert opencode.comando(SimpleNamespace(modelo="", sdk_sessao=""), "") == ["opencode"]
+    assert opencode.comando(SimpleNamespace(modelo="", sdk_sessao=""), "") == [
+        "opencode",
+        "--standalone",
+    ]
 
 
 def test_chaves_do_cofre_e_isolamento_de_segredos(tmp_path: Path) -> None:
@@ -114,7 +120,7 @@ def test_sessao_opencode_aceita_isolamento_bwrap(
         "analise o projeto",
         tmp_path / "ev.jsonl",
     )
-    assert cmd == ["opencode", "-m", "google/gemini-2.5-flash", "--prompt", "analise o projeto"]
+    assert cmd == ["opencode", "--standalone", "--prompt", "analise o projeto"]
 
 
 def test_login_opencode_nunca_cai_no_codex(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -126,3 +132,130 @@ def test_login_opencode_nunca_cai_no_codex(monkeypatch: pytest.MonkeyPatch) -> N
         logins.comando(conta)
     with pytest.raises(contas.ContaErro, match="desconhecido"):
         logins.comando(contas.Conta("x:padrao", "desconhecido", "Padrão"))
+
+
+def test_conectores_mcp_e_modelo_via_opencode_config_content(tmp_path: Path) -> None:
+    pasta = str(tmp_path)
+    externos = mcp_externo.Externos(
+        servidores={
+            "crm": {
+                "type": "http",
+                "url": "http://127.0.0.1:9999/mcp/crm",
+                "headers": {"Authorization": "Bearer sessao-xyz"},
+            },
+            "fs": {
+                "type": "stdio",
+                "command": "npx",
+                "args": ["-y", "@modelcontextprotocol/server-filesystem", pasta],
+                "env": {"NODE_ENV": "production"},
+            },
+        },
+        livres=["mcp__crm__listar"],
+        bloqueadas=["mcp__crm__apagar"],
+    )
+    s = SimpleNamespace(modelo="google/gemini-2.5-flash")
+    env = opencode.ambiente(
+        s, tmp_path / "ev.jsonl", "chave-1", "http://127.0.0.1:8765/p", externos
+    )
+    cfg = json.loads(env["OPENCODE_CONFIG_CONTENT"])
+    assert cfg["model"] == "google/gemini-2.5-flash"
+    assert cfg["mcp"]["servers"]["crm"] == {
+        "type": "remote",
+        "url": "http://127.0.0.1:9999/mcp/crm",
+        "headers": {"Authorization": "Bearer sessao-xyz"},
+    }
+    assert cfg["mcp"]["servers"]["fs"] == {
+        "type": "local",
+        "command": ["npx", "-y", "@modelcontextprotocol/server-filesystem", pasta],
+        "environment": {"NODE_ENV": "production"},
+    }
+    assert cfg["permission"] == {"crm_apagar": "deny"}
+    assert env["ZE_PERMISSAO"] == "chave-1"
+    assert env["ZE_PERMISSAO_URL"] == "http://127.0.0.1:8765/p"
+
+
+def test_plugin_temporario_cria_0600_e_limpa_sem_sujar_pasta(tmp_path: Path) -> None:
+    plugin = opencode.preparar_plugin(tmp_path)
+    assert plugin == tmp_path / ".opencode" / "plugins" / "zervis.js"
+    assert plugin.is_file()
+    assert stat.S_IMODE(plugin.stat().st_mode) == 0o600
+    assert 'ctx.permission.hook("evaluate"' in plugin.read_text()
+    opencode.limpar_plugin(tmp_path)
+    assert not plugin.exists()
+    assert not (tmp_path / ".opencode").exists()
+
+
+def test_aprovacao_por_voz_e_painel_no_opencode() -> None:
+    perguntados: list[str] = []
+
+    def ao_pedir(p: object) -> None:
+        perguntados.append(str(getattr(p, "ferramenta", "")))
+        pid = str(getattr(p, "id", ""))
+        threading.Thread(
+            target=lambda: perms.decidir("s1", pid, aprovado=True, por="voz"), daemon=True
+        ).start()
+
+    perms = Permissoes(prazo_s=5.0)
+    perms.ao_pedir = ao_pedir
+    perms.mcp_livre = lambda sid, nome: sid == "s1" and nome == "mcp__crm__listar"
+    chave = perms.chave("s1")
+
+    # Comando de teste livre: aprova sem perguntar
+    r_teste = perms.pedir(
+        chave,
+        {
+            opencode.SINAL: {
+                "sessionID": "oc_1",
+                "action": "bash",
+                "resources": ["pytest -q"],
+                "effect": "ask",
+            }
+        },
+    )
+    assert r_teste == {"effect": "allow"}
+    assert perguntados == []
+
+    # Ferramenta livre de conector MCP: aprova sem perguntar
+    r_mcp_livre = perms.pedir(
+        chave,
+        {
+            opencode.SINAL: {
+                "sessionID": "oc_1",
+                "action": "mcp",
+                "resources": ["crm:listar"],
+                "effect": "ask",
+            }
+        },
+    )
+    assert r_mcp_livre == {"effect": "allow"}
+    assert perguntados == []
+
+    # Comando comum: pergunta pela voz/painel e devolve allow ao aprovar
+    r_voz = perms.pedir(
+        chave,
+        {
+            opencode.SINAL: {
+                "sessionID": "oc_1",
+                "action": "bash",
+                "resources": ["rm -rf dist"],
+                "effect": "ask",
+            }
+        },
+    )
+    assert r_voz == {"effect": "allow"}
+    assert perguntados == ["Bash"]
+
+    # Ação que não exige o Zé (ex: read allow): devolve efeito original sem perguntar
+    r_read = perms.pedir(
+        chave,
+        {
+            opencode.SINAL: {
+                "sessionID": "oc_1",
+                "action": "read",
+                "resources": ["README.md"],
+                "effect": "allow",
+            }
+        },
+    )
+    assert r_read == {"effect": "allow"}
+    assert perguntados == ["Bash"]
