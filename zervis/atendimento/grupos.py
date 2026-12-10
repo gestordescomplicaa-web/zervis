@@ -359,6 +359,32 @@ async def _juntar_texto(partes: Any) -> str:
     return "".join([x async for x in partes]).strip()
 
 
+def descrever_evento(evento: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
+    """Devolve `(titulo_atividade, texto_aviso, extras)` para um evento de grupo da Central."""
+    empresa, quem = str(evento.get("empresa", "")), str(evento.get("quem", ""))
+    area = str(evento.get("area", ""))
+    rotulo = f"{empresa} ({area})" if area else empresa
+    tipo = evento.get("tipo")
+    if tipo == "grupo_resposta":
+        return (
+            f"Grupo {rotulo}: respondeu a {quem}",
+            "",
+            {
+                "pergunta": str(evento.get("pergunta", "")),
+                "resposta": str(evento.get("resposta", "")),
+            },
+        )
+    if tipo == "grupo_alerta":
+        alerta = str(evento.get("alerta", "")).strip()
+        return alerta, alerta, {}
+    pedido_txt = str(evento.get("pedido", ""))
+    return (
+        f"Grupo {rotulo}: pedido encaminhado",
+        f"{rotulo}: {quem} pediu no grupo: {pedido_txt}.",
+        {"pedido": pedido_txt},
+    )
+
+
 def registro(
     ident: str,
     cadastro: empresas_mod.Empresas | None = None,
