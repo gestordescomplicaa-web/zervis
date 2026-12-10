@@ -176,7 +176,14 @@ def _abrir_terminal(
             ses.log.warning("sessão %s sem conectores no Antigravity: %s", id_, erro)
         segredos = antigravity.ambiente(n.eventos(id_), chave, permissao)
     elif s.motor == opencode.MOTOR:
-        segredos = opencode.ambiente_chaves()
+        try:
+            opencode.preparar_plugin(s.onde)
+        except OSError as erro:
+            ses.log.warning("sessão %s sem plugin no OpenCode: %s", id_, erro)
+        segredos = {
+            **opencode.ambiente_chaves(),
+            **opencode.ambiente(s, n.eventos(id_), chave, permissao, externos),
+        }
     if chave:
         segredos = {**segredos, ses.VARIAVEL_PERMISSAO: chave}
         if s.motor == "codex":
@@ -247,19 +254,26 @@ def _terminal_saiu(n: "Sessoes", id_: str, codigo: int, *, resumo_chave: str = "
         if s.motor == antigravity.MOTOR and not _antigravity_viva_na_pasta(n, s.onde):
             with contextlib.suppress(OSError):
                 antigravity.limpar_conectores(s.onde)
+        if s.motor == opencode.MOTOR and not _motor_vivo_na_pasta(n, opencode.MOTOR, s.onde):
+            with contextlib.suppress(OSError):
+                opencode.limpar_plugin(s.onde)
         if s.estado == "trabalhando":  # fechou no meio de um pedido
             n._mudar(id_, estado="parada", interrompida=s.ultimo_pedido)
 
 
-def _antigravity_viva_na_pasta(n: "Sessoes", onde: Path) -> bool:
+def _motor_vivo_na_pasta(n: "Sessoes", motor: str, onde: Path) -> bool:
     for outra, terminal in list(n.terminais.items()):
         if not terminal.vivo:
             continue
         with contextlib.suppress(ses.SessaoErro):
             s = n.ler(outra)
-            if s.motor == antigravity.MOTOR and s.onde == onde:
+            if s.motor == motor and s.onde == onde:
                 return True
     return False
+
+
+def _antigravity_viva_na_pasta(n: "Sessoes", onde: Path) -> bool:
+    return _motor_vivo_na_pasta(n, antigravity.MOTOR, onde)
 
 
 def _mcp_livre(n: "Sessoes", id_: str, ferramenta: str) -> bool:
@@ -340,6 +354,9 @@ def _evento(n: "Sessoes", id_: str, e: dict[str, Any]) -> None:
     """O que os agentes contam pelos hooks (Claude, Antigravity) e pelo notify (Codex)."""
     if "hookEventName" in e:  # o Antigravity, em camelCase (ADR 0151)
         antigravity.evento(n, id_, e)
+        return
+    if opencode.EVENTO_SINAL in e:  # o OpenCode via plugin local
+        opencode.evento(n, id_, e)
         return
     nome = str(e.get("hook_event_name") or e.get("type") or "")
     if nome == "SessionStart" and e.get("session_id"):

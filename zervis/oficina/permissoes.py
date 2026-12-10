@@ -416,10 +416,12 @@ class Permissoes:
         sessao = self.sessao_da_chave(chave)
         if sessao is None:
             raise ChaveInvalida("chave de sessão inválida")
-        from zervis.oficina import antigravity  # importa agentes, que importa este módulo
+        from zervis.oficina import antigravity, opencode  # importa agentes, que importa este módulo
 
         if antigravity.SINAL in entrada:
             return self._pedir_antigravity(chave, entrada)
+        if opencode.SINAL in entrada:
+            return self._pedir_opencode(chave, entrada)
         ferramenta = str(entrada.get("tool_name", ""))
         bruto = entrada.get("tool_input")
         argumentos: dict[str, Any] = bruto if isinstance(bruto, dict) else {}
@@ -504,6 +506,33 @@ class Permissoes:
             return {"decision": "auto_approve"}
         pedido = {"tool_name": ferramenta, "tool_input": argumentos, "turn_id": turno}
         return antigravity.decisao(self.pedir(chave, pedido))
+
+    def _pedir_opencode(self, chave: str, entrada: dict[str, Any]) -> dict[str, Any]:
+        """O gancho `permission.evaluate` do OpenCode: comandos e MCP passam pela voz e pelo
+        painel (ADR 0039); comandos de teste e ferramentas livres dos conectores vão liberados."""
+        from zervis.oficina import antigravity, opencode
+        from zervis.oficina.agentes import COMANDOS_LIVRES
+
+        sessao = self.sessao_da_chave(chave)
+        chamada = opencode.objeto(entrada.get(opencode.SINAL))
+        acao = str(chamada.get("action") or "")
+        efeito = str(chamada.get("effect") or "ask")
+        if not opencode.precisa_do_ze(acao, efeito):
+            return {"effect": efeito}
+        ferramenta, argumentos, turno = opencode.traduzir(entrada)
+        if ferramenta == "Bash" and antigravity.livre(
+            str(argumentos.get("command") or ""), COMANDOS_LIVRES
+        ):
+            return {"effect": "allow"}
+        if (
+            sessao is not None
+            and ferramenta.startswith("mcp__")
+            and self.mcp_livre is not None
+            and self.mcp_livre(sessao, ferramenta)
+        ):
+            return {"effect": "allow"}
+        pedido = {"tool_name": ferramenta, "tool_input": argumentos, "turn_id": turno}
+        return opencode.decisao(self.pedir(chave, pedido))
 
     def decidir(self, sessao: str, pedido: str, aprovado: bool, por: str) -> Pedido:
         """Aprovar ou negar. Uma pergunta não se aprova (responde-se com `responder`): negar a
