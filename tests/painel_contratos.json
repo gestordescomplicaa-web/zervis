@@ -585,6 +585,7 @@
     ]
   },
   "sessoes": {
+    "Grade": [],
     "Nova sessão": [],
     "Projeto 1 # d trabalhando…": [
       "sessao/arquivos(id,pasta)",

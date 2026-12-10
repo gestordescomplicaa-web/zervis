@@ -1,5 +1,6 @@
 import { anexar, atualizarArvore, carregarPasta } from "../modulos/arquivos-sessao.js";
 import { conectoresDaNovaSessao } from "../modulos/conectores-sessao.js";
+import { atualizarGrade, marcarGrade } from "../modulos/grade-sessoes.js";
 import { carregarPagina } from "../modulos/navegacao.js";
 import { divisor, larguraSalva } from "../modulos/paineis-sessao.js";
 import { atualizarPermissao, rotuloSessao } from "../modulos/permissoes-sessao.js";
@@ -17,7 +18,7 @@ const ha = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; r
 const pintar = (raiz) => /** @type {NodeListOf<HTMLElement>} */ (raiz.querySelectorAll(".avatar[data-matiz]")).forEach((a) => a.style.setProperty("--matiz", a.dataset.matiz));
 
 PAGINAS.sessoes = async () => `<div class="sessoes" style="${larguraSalva("lista")}">
-  <aside class="sessoes-lista"><div class="sessoes-topo"><p class="rotulo">Sessões</p><button type="button" class="mais" data-acao="sessao-nova" aria-label="Nova sessão">+</button></div><div id="lista-sessoes"></div></aside>
+  <aside class="sessoes-lista"><div class="sessoes-topo"><p class="rotulo">Sessões</p><div class="sessoes-topo-acoes"><button type="button" class="mais grade-btn" id="btn-grade-sessoes" data-acao="sessoes-grade" aria-label="Grade" title="Ver sessões em grade" aria-pressed="false">⊞</button><button type="button" class="mais" data-acao="sessao-nova" aria-label="Nova sessão">+</button></div></div><div id="lista-sessoes"></div></aside>
   ${divisor("lista", "Largura da lista de sessões")}
   <div class="barra-voltar"><button type="button" class="voltar" data-acao="sessoes-voltar">Sessões</button></div>
   <div id="lado-sessao" class="lado"><div class="nova-sessao">${vazio("Escolha uma sessão ou crie uma no +.")}</div></div></div>`;
@@ -44,9 +45,11 @@ export async function listaSessoes() {
   lista.innerHTML = sessoes.length ? sessoes.map(itemSessao).join("") : vazio("Nenhuma sessão.");
   pintar(lista);
   $("ponto-sessoes").hidden = !sessoes.some((s) => s.estado === "trabalhando");
+  atualizarGrade(sessoes);
 }
 
 export async function formSessao() {
+  marcarGrade(false);
   mostrarLado(true);
   const [pastas, ct, protecao] = await Promise.all([
     api("pastas"), api("contas").catch(() => ({ agentes: [] })), api("sessoes/protecao").catch(() => ({ disponivel: false })),
@@ -150,6 +153,7 @@ export async function mudarCopia(acao) {
 }
 
 export async function abrirSessao(id) {
+  marcarGrade(false);
   mostrarLado(true);
   compartilhado.sessaoAberta = id;
   /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".item-sessao")).forEach((b) => b.setAttribute("aria-current", String(b.dataset.id === id)));
@@ -250,6 +254,7 @@ export async function acompanharSessao() {
 
 /** @param {number} vez */
 export async function prepararSessoes(vez) {
+  marcarGrade(false);
   await listaSessoes();
   if (vez !== compartilhado.navegacao) return;
   // A sessão do Zé (Melhorias) não abre aqui: só as que estão na lista.

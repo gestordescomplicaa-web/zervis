@@ -2,10 +2,13 @@
 /* --- Sessões: os agentes de código, cada um com a sua pasta --- */
 .sessoes { --largura-lista: 300px; position: relative; display: grid; grid-template-columns: var(--largura-lista) minmax(0, 1fr); height: 100%; flex: 1 1 auto; min-width: 0; }
 .sessoes-lista { border-right: 1px solid var(--borda); overflow-y: auto; background: #0a0f13; }
-.sessoes-topo { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 8px; }
+.sessoes-topo { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 8px; gap: 8px; }
 .sessoes-topo .rotulo { margin: 0; }
+.sessoes-topo-acoes { display: flex; align-items: center; gap: 6px; }
 .mais { font: 20px/1 var(--sans); width: 32px; height: 32px; border-radius: 8px; cursor: pointer; color: var(--texto); background: var(--vidro-forte); border: 1px solid var(--borda-forte); }
 .mais:hover { background: var(--realce); }
+.grade-btn { font-size: 16px; }
+.grade-btn[aria-pressed="true"] { background: var(--acento-suave, rgb(70 217 222 / .16)); border-color: var(--acento); color: var(--acento); }
 .item-sessao { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 4px 10px; width: 100%; padding: 10px 14px; text-align: left; font: inherit;
   color: var(--texto); cursor: pointer; background: transparent; border: 0; border-left: 2px solid transparent; transition: background .15s; }
 .item-sessao:hover { background: var(--realce); }
@@ -106,6 +109,31 @@ body.redimensionando .terminal-sessao { pointer-events: none; }
 .imagem-previa { max-width: 100%; max-height: 100%; object-fit: contain; margin: 16px auto; display: block; }
 .nova-sessao { padding: 28px clamp(16px, 4vw, 48px); overflow-y: auto; }
 .nova-sessao .cartao { max-width: 640px; }
+
+/* Grade de sessões paralelas (Time de sessões) */
+.grade-wrap { padding: 20px clamp(16px, 3vw, 32px) 28px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+.grade-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--borda); padding-bottom: 12px; }
+.grade-topo h2 { margin: 0; font-size: 18px; }
+.grade-topo .nota { margin: 4px 0 0; }
+.grade-sessoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; align-items: start; }
+.card-sessao { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 12px; background: var(--fundo-2); border: 1px solid var(--borda-forte); transition: border-color .15s, background .15s; }
+.card-sessao:hover { border-color: var(--acento); }
+.card-sessao.trabalhando { border-color: rgb(70 217 222 / .55); }
+.card-sessao.alerta { border-color: rgb(245 158 11 / .65); }
+.card-topo { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 10px; align-items: start; }
+.card-titulo { min-width: 0; display: grid; gap: 2px; }
+.card-titulo strong { font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-titulo small { color: var(--suave); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-estado { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.card-estado time { color: var(--apagado); font-size: 11.5px; }
+.card-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.card-meta .pilula { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--vidro-forte); border: 1px solid var(--borda); color: var(--suave); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-resumo { margin: 0; font-size: 13px; line-height: 1.45; color: var(--suave); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.card-permissao { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 9px; background: rgb(245 158 11 / .1); border: 1px solid rgb(245 158 11 / .35); font-size: 12.5px; }
+.card-permissao strong { font-size: 13px; }
+.card-permissao .mono { color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-permissao .botoes { display: flex; gap: 6px; margin-top: 2px; }
+.card-rodape { display: flex; justify-content: flex-end; padding-top: 4px; border-top: 1px solid var(--borda); }
 
 @media (max-width: 1280px) {
   .sessoes { --largura-lista: 240px; }
