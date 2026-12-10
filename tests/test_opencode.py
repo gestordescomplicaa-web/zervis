@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from zervis.cerebro import contas
+from zervis.cerebro import contas, logins
 from zervis.oficina import agentes, isolamento, opencode
 from zervis.oficina.sessoes import Sessao, Sessoes
 
@@ -114,3 +115,14 @@ def test_sessao_opencode_aceita_isolamento_bwrap(
         tmp_path / "ev.jsonl",
     )
     assert cmd == ["opencode", "-m", "google/gemini-2.5-flash", "--prompt", "analise o projeto"]
+
+
+def test_login_opencode_nunca_cai_no_codex(monkeypatch: pytest.MonkeyPatch) -> None:
+    conta = contas.Conta("opencode:padrao", "opencode", "Padrão")
+    monkeypatch.setattr(shutil, "which", lambda p: "/usr/bin/opencode" if p == "opencode" else None)
+    assert logins.comando(conta) == ["opencode", "auth", "login"]
+    monkeypatch.setattr(shutil, "which", lambda _p: None)
+    with pytest.raises(contas.ContaErro, match="OpenCode indisponível"):
+        logins.comando(conta)
+    with pytest.raises(contas.ContaErro, match="desconhecido"):
+        logins.comando(contas.Conta("x:padrao", "desconhecido", "Padrão"))

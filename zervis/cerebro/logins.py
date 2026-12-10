@@ -48,15 +48,18 @@ def links(texto: str) -> list[str]:
 
 def comando(conta: contas.Conta) -> list[str]:
     """O login do próprio agente, na pasta da conta."""
-    if conta.agente == "antigravity":  # o Google pede o login dentro do próprio agy
-        agente = ["agy"]
-    else:
-        agente = ["claude", "auth", "login"] if conta.agente == "claude" else ["codex", "login"]
-    if conta.agente == "codex":
-        agente.append("--device-auth")  # o link e o código na tela, sem navegador na máquina
+    comandos = {
+        "antigravity": ["agy"],  # o Google pede o login dentro do próprio agy
+        "claude": ["claude", "auth", "login"],
+        "codex": ["codex", "login", "--device-auth"],  # link + código na tela, sem navegador
+        "opencode": ["opencode", "auth", "login"],
+    }
+    agente = comandos.get(conta.agente)
+    if agente is None:
+        raise contas.ContaErro(f"Agente desconhecido: {conta.agente}.")
     if shutil.which(agente[0]) is None:
         raise contas.ContaErro(f"{contas.NOMES.get(conta.agente, conta.agente)} indisponível.")
-    return agente
+    return list(agente)
 
 
 class Logins:
