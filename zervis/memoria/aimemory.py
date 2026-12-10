@@ -273,6 +273,11 @@ def registrar_sessao(
     if binario() is None:
         return
     nome_agente = agente.strip() or "codex"
+    rotulo_agente = {
+        "codex": "Codex",
+        "antigravity": "Antigravity",
+        "opencode": "OpenCode",
+    }.get(nome_agente, nome_agente)
     comum = {"session_id": fio, "cwd": str(pasta)}
     eventos: list[tuple[str, str, str]] = []
     if pedido or resposta:
@@ -307,9 +312,9 @@ def registrar_sessao(
                 cwd=pasta,
             )
             if feito.returncode:
-                log.warning("ai-memory: captura %s indisponível (%s)", nome_agente, evento)
+                log.warning("ai-memory: captura %s indisponível (%s)", rotulo_agente, evento)
         except (OSError, subprocess.TimeoutExpired):
-            log.warning("ai-memory: captura %s indisponível (%s)", nome_agente, evento)
+            log.warning("ai-memory: captura %s indisponível (%s)", rotulo_agente, evento)
 
 
 def registrar_codex(
