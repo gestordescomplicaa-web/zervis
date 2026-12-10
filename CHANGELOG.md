@@ -1,5 +1,29 @@
 # Mudanças
 
+## 0.8.3 (10/12/2026)
+
+- **Cérebro universal por chave de API + Via rápida Gemini (#337):** novo motor `ApiBrain`
+  (`zervis/cerebro/api_brain.py`) compatível com `/chat/completions` em streaming SSE e function
+  calling incremental para **Gemini API** (`GEMINI_API_KEY`, endpoint oficial do Google AI Studio),
+  **OpenRouter** (`OPENROUTER_API_KEY`) e **OpenAI API** (`OPENAI_API_KEY`), com paridade total de
+  ferramentas MCP, aprovação falada, Cofre, anti-injeção `de_fora` e teto mensal de API
+  (`zervis/cerebro/orcamento.py`); adiciona **Gemini API** também nas **Respostas rápidas**
+  compartilhando a mesma chave `0600`, e elimina a race condition no teste do sino em
+  `test_painel_no_navegador.py`.
+- **OpenCode completo como 4º agente das Sessões (#338, #340, #342):** `zervis/oficina/opencode.py`
+  integra o **OpenCode** (`opencode`, MIT, 75+ provedores) com detecção automática no padrão Orca,
+  repasse das chaves salvas no Zérvis (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`,
+  `ANTHROPIC_API_KEY`), isolamento `bwrap` + `git worktree` em modo `--standalone`, conectores MCP
+  do projeto via `OPENCODE_CONFIG_CONTENT` (pela ponte de segredos, fora do Git) e aprovação por
+  voz/painel via plugin temporário `.opencode/plugins/zervis.js` (`permission.evaluate`) +
+  `permissoes.py`; corrige `logins.py` para nunca cair no Codex ao acionar outro agente.
+- **Logos de empresas e diferenciação visual Assinaturas vs Chave de API (#339, #341):** novo
+  módulo sob demanda `zervis/portal/web/modulos/logos.js` com logos SVG (Anthropic/Claude,
+  OpenAI/Codex, Google/Antigravity, Google Gemini, OpenRouter, OpenCode, OmniRoute, Local e Ponte),
+  ícone dinâmico por agente nas Sessões (lista lateral e cabeçalho atualizados ao trocar de agente)
+  e agrupamento visual **Assinaturas** vs **Chave de API** vs **Gateway / Local** em **Modelos** e
+  **Nova sessão**.
+
 ## 0.8.2 (08/12/2026)
 
 - **Login OAuth do Antigravity sem tela na VPS (#331):** colapsa divisórias largas da TUI antes
