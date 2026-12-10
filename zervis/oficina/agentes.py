@@ -519,7 +519,11 @@ def ganchos_codex() -> list[str]:
     ]
 
 
-PASTAS_DE_SKILLS = (".claude/skills", ".agents/skills")  # onde o Claude Code e o Codex procuram
+PASTAS_DE_SKILLS = (
+    ".claude/skills",
+    ".agents/skills",
+    ".gemini/skills",
+)  # onde Claude Code, Codex, OpenCode e Antigravity procuram skills do projeto
 
 
 def ligar_skills_no_projeto(pasta: Path, skills: Any) -> None:
