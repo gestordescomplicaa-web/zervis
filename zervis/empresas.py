@@ -1,22 +1,30 @@
-"""As empresas que quem usa gere, cada uma com o seu grupo de WhatsApp (ADR 0105).
+"""As empresas que quem usa gere, cada uma com um ou mais grupos de WhatsApp (ADR 0105/0108).
 
-Uma empresa é o nome, o grupo ligado (um grupo por empresa, e um grupo nunca em duas), a pasta do
-projeto dela nesta máquina (opcional) e a **vitrine**: a pasta, nos dados do Zé, com o que foi
-publicado para ela (relatórios, métricas, perguntas frequentes). O grupo só vai ver a vitrine
-(docs/plano-empresas.md, regra 2): nunca a sessão, os conectores nem a memória do Zé.
+Uma empresa reúne:
+- nome, pasta do projeto nesta máquina (opcional), teto mensal de tokens e motor/modelo opcional;
+- a **vitrine** (`<dados>/empresas/<id>/vitrine/`, fora de qualquer projeto: dado de cliente não
+  vai para repositório);
+- os **grupos / áreas** (`grupos: tuple[GrupoEmpresa, ...]`), por exemplo Financeiro, Design e
+  Estratégia. Um grupo de WhatsApp (`...@g.us`) nunca pode estar em duas empresas nem repetido na
+  mesma empresa.
 
-O cadastro fica na configuração; a vitrine, nos dados, fora de qualquer projeto (dado de cliente
-não vai para repositório). Desde o ADR 0108, o Zé responde no grupo de uma empresa **ligada**,
-quando chamado, só com o que está na vitrine: o texto de "O que o grupo pode saber" (`sobre.md`) e
-os arquivos de texto da pasta. A lista dos grupos ligados vai para `GRUPOS_LIGADOS`, que o WaCalls
-lê a cada envio: um grupo fora dela não recebe nada.
+Cada grupo tem instruções próprias da área, modo de operação (`vitrine`, `leitura_conectores` ou
+`execucao_com_aprovacao`), subconjunto de conectores MCP e apps Composio permitidos, lista opcional
+de telefones autorizados e cotas próprias de tokens (diária e mensal) e mensagens por hora.
+
+Cadastros antigos com um único campo `grupo` são migrados automaticamente na leitura. A lista de
+todos os grupos ligados de todas as empresas ligadas vai para `GRUPOS_LIGADOS`, que o WaCalls lê a
+cada envio (`WACALLS_GRUPOS`): um grupo fora dela não recebe nada.
 """
+
+from __future__ import annotations
 
 import json
 import logging
 import re
 import threading
 import unicodedata
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -29,33 +37,141 @@ ARQUIVO = lugares.CONFIG / "empresas.json"
 GRUPOS_LIGADOS = lugares.CONFIG / "whatsapp-grupos.json"  # o WaCalls lê (WACALLS_GRUPOS)
 PASTA = lugares.DADOS / "empresas"
 NOME_MAXIMO = 60
+AREA_MAXIMO = 40
+INSTRUCOES_MAXIMO = 2000
 SOBRE_MAXIMO = 8000
 VITRINE_MAXIMA = 16000  # o que vai ao agente do grupo, no total
+LIMITE_HORA_PADRAO = 20
+MAX_TOKENS_LIMITE = 1_000_000_000
 TEXTOS = (".md", ".txt")
 GRUPO = re.compile(r"\d{6,40}(-\d{6,20})?@g\.us")
+MODOS_GRUPO = ("vitrine", "leitura_conectores", "execucao_com_aprovacao")
+ACOES_LIMITE = ("bloquear", "avisar")
+CANAIS_GRUPO = ("whatsapp",)  # preparado para futuros canais (ex.: telegram) sem migrar o cadastro
 
 
 class EmpresaErro(ValueError):
     """Um cadastro que não pode ser salvo; a mensagem vai para a tela."""
 
 
+def _limpar_lista_texto(valores: Iterable[str] | str | None, maximo: int = 80) -> tuple[str, ...]:
+    if valores is None:
+        return ()
+    itens = re.split(r"[\n,;]+", valores) if isinstance(valores, str) else list(valores)
+    saida: list[str] = []
+    vistos: set[str] = set()
+    for item in itens:
+        limpo = str(item).strip()[:maximo]
+        if limpo and limpo not in vistos:
+            vistos.add(limpo)
+            saida.append(limpo)
+    return tuple(saida)
+
+
+def _limpar_telefones(valores: Iterable[str] | str | None) -> tuple[str, ...]:
+    if valores is None:
+        return ()
+    itens = re.split(r"[\n,;]+", valores) if isinstance(valores, str) else list(valores)
+    saida: list[str] = []
+    vistos: set[str] = set()
+    for item in itens:
+        digitos = re.sub(r"\D+", "", str(item))
+        if 8 <= len(digitos) <= 20 and digitos not in vistos:
+            vistos.add(digitos)
+            saida.append(digitos)
+    return tuple(saida)
+
+
+def _inteiro_limite(valor: Any, nome: str, maximo: int = MAX_TOKENS_LIMITE) -> int:
+    if valor in (None, ""):
+        return 0
+    try:
+        numero = int(valor)
+    except (TypeError, ValueError):
+        raise EmpresaErro(f"{nome} inválido.") from None
+    if numero < 0 or numero > maximo:
+        raise EmpresaErro(f"{nome} fora do intervalo permitido.")
+    return numero
+
+
+@dataclass(frozen=True)
+class GrupoEmpresa:
+    id: str
+    chat: str  # "...@g.us" no WhatsApp (ou chat_id em canais futuros)
+    nome: str = ""
+    area: str = ""
+    canal: str = "whatsapp"
+    instrucoes: str = ""
+    modo: str = "vitrine"
+    conectores: tuple[str, ...] = ()
+    apps: tuple[str, ...] = ()
+    limite_tokens_dia: int = 0
+    limite_tokens_mes: int = 0
+    limite_hora: int = LIMITE_HORA_PADRAO
+    acao_limite: str = "bloquear"
+    autorizados: tuple[str, ...] = ()
+    ligado: bool = True
+
+    def para_json(self) -> dict[str, Any]:
+        dados = asdict(self)
+        dados["conectores"] = list(self.conectores)
+        dados["apps"] = list(self.apps)
+        dados["autorizados"] = list(self.autorizados)
+        return dados
+
+    def para_tela(self, consumo: Mapping[str, Any] | None = None) -> dict[str, Any]:
+        dados = self.para_json()
+        if consumo is not None:
+            dados["consumo"] = dict(consumo)
+        return dados
+
+
 @dataclass(frozen=True)
 class Empresa:
     id: str
     nome: str
-    grupo: str = ""  # o chat do grupo ("...@g.us"); vazio = sem grupo ligado
+    grupo: str = ""  # primeiro grupo (mantido em sincronia para compatibilidade)
     grupo_nome: str = ""
     pasta: str = ""  # a pasta do projeto nesta máquina, como o painel mostra (~/...)
     ligada: bool = False
     criada: str = field(default_factory=lambda: _agora())
+    grupos: tuple[GrupoEmpresa, ...] = ()
+    limite_tokens_mes: int = 0
+    motor: str = ""  # ex.: "anthropic", "openai", "plano", "codex" (vazio = padrão)
+    modelo: str = ""
 
-    def para_tela(self, vitrine: Path) -> dict[str, Any]:
-        arquivos = [p for p in vitrine.rglob("*") if p.is_file()] if vitrine.is_dir() else []
+    def para_json(self) -> dict[str, Any]:
         return {
-            **asdict(self),
+            "id": self.id,
+            "nome": self.nome,
+            "grupo": self.grupo,
+            "grupo_nome": self.grupo_nome,
+            "pasta": self.pasta,
+            "ligada": self.ligada,
+            "criada": self.criada,
+            "grupos": [g.para_json() for g in self.grupos],
+            "limite_tokens_mes": self.limite_tokens_mes,
+            "motor": self.motor,
+            "modelo": self.modelo,
+        }
+
+    def para_tela(
+        self,
+        vitrine: Path,
+        consumo: Mapping[str, Any] | None = None,
+        consumos_grupos: Mapping[str, Mapping[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        arquivos = [p for p in vitrine.rglob("*") if p.is_file()] if vitrine.is_dir() else []
+        mapa_grupos = consumos_grupos or {}
+        saida: dict[str, Any] = {
+            **self.para_json(),
+            "grupos": [g.para_tela(mapa_grupos.get(g.id)) for g in self.grupos],
             "vitrine": str(vitrine).replace(str(Path.home()), "~", 1),
             "publicados": len(arquivos),
         }
+        if consumo is not None:
+            saida["consumo"] = dict(consumo)
+        return saida
 
 
 def _agora() -> str:
@@ -66,6 +182,97 @@ def identificador(nome: str) -> str:
     """O nome sem acento, em minúsculas e com hífens: "Padaria São João" → "padaria-sao-joao"."""
     sem_acento = unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", "-", sem_acento.lower()).strip("-")[:40] or "empresa"
+
+
+def _grupo_do_dict(d: Mapping[str, Any]) -> GrupoEmpresa | None:
+    chat = str(d.get("chat", "")).strip()
+    if not chat or not GRUPO.fullmatch(chat):
+        return None
+    area = " ".join(str(d.get("area", "")).split())[:AREA_MAXIMO]
+    nome = " ".join(str(d.get("nome", "")).split())[:120]
+    ident = str(d.get("id", "")).strip() or identificador(area or nome or "geral")
+    modo = str(d.get("modo", "vitrine")).strip()
+    if modo not in MODOS_GRUPO:
+        modo = "vitrine"
+    acao = str(d.get("acao_limite", "bloquear")).strip()
+    if acao not in ACOES_LIMITE:
+        acao = "bloquear"
+    try:
+        limite_dia = max(0, int(d.get("limite_tokens_dia") or 0))
+    except (TypeError, ValueError):
+        limite_dia = 0
+    try:
+        limite_mes = max(0, int(d.get("limite_tokens_mes") or 0))
+    except (TypeError, ValueError):
+        limite_mes = 0
+    try:
+        limite_hora = int(d.get("limite_hora") or LIMITE_HORA_PADRAO)
+    except (TypeError, ValueError):
+        limite_hora = LIMITE_HORA_PADRAO
+    limite_hora = max(1, min(200, limite_hora))
+    return GrupoEmpresa(
+        id=ident,
+        chat=chat,
+        nome=nome,
+        area=area,
+        canal=str(d.get("canal", "whatsapp")).strip() or "whatsapp",
+        instrucoes=str(d.get("instrucoes", "")).strip()[:INSTRUCOES_MAXIMO],
+        modo=modo,
+        conectores=_limpar_lista_texto(d.get("conectores")),
+        apps=_limpar_lista_texto(d.get("apps")),
+        limite_tokens_dia=limite_dia,
+        limite_tokens_mes=limite_mes,
+        limite_hora=limite_hora,
+        acao_limite=acao,
+        autorizados=_limpar_telefones(d.get("autorizados")),
+        ligado=d.get("ligado", True) is not False,
+    )
+
+
+def _empresa_do_dict(d: Mapping[str, Any]) -> Empresa | None:
+    if not d.get("id") or not d.get("nome"):
+        return None
+    brutos = d.get("grupos")
+    grupos_lidos: list[GrupoEmpresa] = []
+    vistos: set[str] = set()
+    if isinstance(brutos, list):
+        for item in brutos:
+            if not isinstance(item, Mapping):
+                continue
+            g = _grupo_do_dict(item)
+            if g is not None and g.chat not in vistos:
+                vistos.add(g.chat)
+                grupos_lidos.append(g)
+    grupo_legado = str(d.get("grupo", "")).strip()
+    grupo_nome_legado = " ".join(str(d.get("grupo_nome", "")).split())[:120]
+    if not grupos_lidos and grupo_legado and GRUPO.fullmatch(grupo_legado):
+        grupos_lidos.append(
+            GrupoEmpresa(
+                id="geral",
+                chat=grupo_legado,
+                nome=grupo_nome_legado,
+                area="Geral",
+                ligado=True,
+            )
+        )
+    primeiro = grupos_lidos[0] if grupos_lidos else None
+    try:
+        limite_mes = max(0, int(d.get("limite_tokens_mes") or 0))
+    except (TypeError, ValueError):
+        limite_mes = 0
+    return Empresa(
+        id=str(d["id"]),
+        nome=str(d["nome"]),
+        grupo=primeiro.chat if primeiro else "",
+        grupo_nome=primeiro.nome if primeiro else "",
+        pasta=str(d.get("pasta", "")).strip(),
+        ligada=d.get("ligada") is True,
+        criada=str(d.get("criada") or _agora()),
+        grupos=tuple(grupos_lidos),
+        limite_tokens_mes=limite_mes,
+        motor=str(d.get("motor", "")).strip()[:40],
+        modelo=str(d.get("modelo", "")).strip()[:100],
+    )
 
 
 class Empresas:
@@ -88,18 +295,37 @@ class Empresas:
         lista = dados.get("empresas") if isinstance(dados, dict) else None
         empresas: list[Empresa] = []
         for d in lista if isinstance(lista, list) else []:
-            if not isinstance(d, dict) or not d.get("id") or not d.get("nome"):
+            if not isinstance(d, dict):
                 continue
-            conhecidos = {k: d[k] for k in Empresa.__dataclass_fields__ if k in d}
-            empresas.append(Empresa(**conhecidos))
+            if (e := _empresa_do_dict(d)) is not None:
+                empresas.append(e)
         return sorted(empresas, key=lambda e: e.nome.lower())
 
     def achar(self, ident: str) -> Empresa | None:
         return next((e for e in self.listar() if e.id == ident), None)
 
+    def grupo_ativo(self, chat: str) -> tuple[Empresa, GrupoEmpresa] | None:
+        """A empresa e o grupo ligados a este chat (só se ambos estiverem ligados)."""
+        for e in self.listar():
+            if not e.ligada:
+                continue
+            for g in e.grupos:
+                if g.chat == chat and g.ligado:
+                    return e, g
+        return None
+
+    def empresa_do_chat(self, chat: str) -> tuple[Empresa, GrupoEmpresa] | None:
+        """A empresa e o grupo donos deste chat, independente de estarem ligados."""
+        for e in self.listar():
+            for g in e.grupos:
+                if g.chat == chat:
+                    return e, g
+        return None
+
     def do_grupo(self, chat: str) -> Empresa | None:
-        """A empresa ligada a este grupo (só se ela está ligada)."""
-        return next((e for e in self.listar() if e.grupo == chat and e.ligada), None)
+        """A empresa ligada a este grupo (compatível com chamadores antigos)."""
+        achado = self.grupo_ativo(chat)
+        return achado[0] if achado is not None else None
 
     def vitrine(self, ident: str) -> Path:
         return self.pasta / ident / "vitrine"
@@ -145,26 +371,43 @@ class Empresas:
                 break
         return "\n\n".join(partes)
 
+    def _conferir_conflito_chat(
+        self, empresas: Iterable[Empresa], chat: str, ignorar_empresa: str = ""
+    ) -> None:
+        for outra in empresas:
+            if outra.id == ignorar_empresa:
+                continue
+            if any(g.chat == chat for g in outra.grupos):
+                raise EmpresaErro(f"Esse grupo já está ligado a {outra.nome}.")
+
     def salvar(
         self,
         nome: str,
-        grupo: str = "",
+        grupo: str | None = "",
         grupo_nome: str = "",
         pasta: str = "",
         ligada: bool = False,
         ident: str = "",
+        *,
+        limite_tokens_mes: int | None = None,
+        motor: str | None = None,
+        modelo: str | None = None,
     ) -> Empresa:
-        """Cria (sem `ident`) ou altera uma empresa. Ligar exige um grupo."""
+        """Cria (sem `ident`) ou altera uma empresa. Ligar exige ao menos um grupo."""
         nome = " ".join(nome.split())
-        grupo, pasta = grupo.strip(), pasta.strip()
+        pasta = pasta.strip()
         if not nome:
             raise EmpresaErro("Informe o nome da empresa.")
         if len(nome) > NOME_MAXIMO:
             raise EmpresaErro(f"Nome longo demais (até {NOME_MAXIMO} caracteres).")
-        if grupo and not GRUPO.fullmatch(grupo):
+        grupo_limpo = None if grupo is None else grupo.strip()
+        if grupo_limpo and not GRUPO.fullmatch(grupo_limpo):
             raise EmpresaErro("Grupo inválido.")
-        if ligada and not grupo:
-            raise EmpresaErro("Escolha o grupo antes de ligar.")
+        limite_valido = (
+            None
+            if limite_tokens_mes is None
+            else _inteiro_limite(limite_tokens_mes, "Limite mensal de tokens")
+        )
         with self._trava:
             empresas = {e.id: e for e in self.listar()}
             antes = empresas.get(ident) if ident else None
@@ -173,26 +416,210 @@ class Empresas:
             outros = [e for e in empresas.values() if e.id != ident]
             if any(e.nome.lower() == nome.lower() for e in outros):
                 raise EmpresaErro("Já existe uma empresa com esse nome.")
-            if grupo and (dona := next((e for e in outros if e.grupo == grupo), None)):
-                raise EmpresaErro(f"Esse grupo já está ligado a {dona.nome}.")
+            grupos_finais = self._resolver_grupos_salvar(antes, grupo_limpo, grupo_nome)
+            for g in grupos_finais:
+                self._conferir_conflito_chat(outros, g.chat)
+            if ligada and not any(g.ligado for g in grupos_finais):
+                raise EmpresaErro("Escolha o grupo antes de ligar.")
             if antes is None:
                 ident = identificador(nome)
                 base, n = ident, 2
                 while ident in empresas:
                     ident, n = f"{base}-{n}", n + 1
+            primeiro = grupos_finais[0] if grupos_finais else None
             empresa = Empresa(
-                ident,
-                nome,
-                grupo,
-                " ".join(grupo_nome.split())[:120] if grupo else "",
-                pasta,
-                ligada,
-                antes.criada if antes else _agora(),
+                id=ident,
+                nome=nome,
+                grupo=primeiro.chat if primeiro else "",
+                grupo_nome=primeiro.nome if primeiro else "",
+                pasta=pasta,
+                ligada=ligada,
+                criada=antes.criada if antes else _agora(),
+                grupos=grupos_finais,
+                limite_tokens_mes=(
+                    antes.limite_tokens_mes
+                    if limite_valido is None and antes is not None
+                    else (limite_valido or 0)
+                ),
+                motor=(
+                    antes.motor
+                    if motor is None and antes is not None
+                    else (motor or "").strip()[:40]
+                ),
+                modelo=(
+                    antes.modelo
+                    if modelo is None and antes is not None
+                    else (modelo or "").strip()[:100]
+                ),
             )
             empresas[ident] = empresa
             self._gravar(list(empresas.values()))
         self.vitrine(ident).mkdir(parents=True, exist_ok=True)
         return empresa
+
+    @staticmethod
+    def _resolver_grupos_salvar(
+        antes: Empresa | None, grupo: str | None, grupo_nome: str
+    ) -> tuple[GrupoEmpresa, ...]:
+        """Mantém compatibilidade com o fluxo legado de 1 grupo e preserva multi-grupo."""
+        if grupo is None:
+            return antes.grupos if antes is not None else ()
+        nome_limpo = " ".join(grupo_nome.split())[:120]
+        if not grupo:
+            if antes is not None and len(antes.grupos) > 1:
+                return antes.grupos
+            return ()
+        if antes is not None and antes.grupos:
+            primeiro = antes.grupos[0]
+            if any(g.chat == grupo for g in antes.grupos[1:]):
+                raise EmpresaErro("Esse grupo já está cadastrado nesta empresa.")
+            atualizado = GrupoEmpresa(
+                id=primeiro.id,
+                chat=grupo,
+                nome=nome_limpo or primeiro.nome,
+                area=primeiro.area or "Geral",
+                instrucoes=primeiro.instrucoes,
+                modo=primeiro.modo,
+                conectores=primeiro.conectores,
+                apps=primeiro.apps,
+                limite_tokens_dia=primeiro.limite_tokens_dia,
+                limite_tokens_mes=primeiro.limite_tokens_mes,
+                limite_hora=primeiro.limite_hora,
+                acao_limite=primeiro.acao_limite,
+                autorizados=primeiro.autorizados,
+                ligado=primeiro.ligado,
+            )
+            return (atualizado, *antes.grupos[1:])
+        return (GrupoEmpresa(id="geral", chat=grupo, nome=nome_limpo, area="Geral", ligado=True),)
+
+    def salvar_grupo(
+        self,
+        empresa_id: str,
+        chat: str,
+        *,
+        nome: str = "",
+        area: str = "",
+        instrucoes: str = "",
+        modo: str = "vitrine",
+        conectores: Iterable[str] | str = (),
+        apps: Iterable[str] | str = (),
+        limite_tokens_dia: Any = 0,
+        limite_tokens_mes: Any = 0,
+        limite_hora: Any = LIMITE_HORA_PADRAO,
+        acao_limite: str = "bloquear",
+        autorizados: Iterable[str] | str = (),
+        ligado: bool = True,
+        grupo_id: str = "",
+    ) -> tuple[Empresa, GrupoEmpresa]:
+        """Adiciona ou atualiza um grupo/área dentro de uma empresa."""
+        chat = chat.strip()
+        if not chat or not GRUPO.fullmatch(chat):
+            raise EmpresaErro("Grupo inválido.")
+        area_limpa = " ".join(area.split())[:AREA_MAXIMO]
+        nome_limpo = " ".join(nome.split())[:120]
+        instrucoes_limpas = instrucoes.strip()[:INSTRUCOES_MAXIMO]
+        modo_limpo = modo.strip() or "vitrine"
+        if modo_limpo not in MODOS_GRUPO:
+            raise EmpresaErro("Modo de grupo inválido.")
+        acao_limpa = acao_limite.strip() or "bloquear"
+        if acao_limpa not in ACOES_LIMITE:
+            raise EmpresaErro("Ação de limite inválida.")
+        dia = _inteiro_limite(limite_tokens_dia, "Limite diário de tokens")
+        mes = _inteiro_limite(limite_tokens_mes, "Limite mensal de tokens")
+        hora = _inteiro_limite(limite_hora or LIMITE_HORA_PADRAO, "Limite por hora", maximo=200)
+        if hora < 1:
+            raise EmpresaErro("Limite por hora deve ser maior que zero.")
+
+        with self._trava:
+            empresas = {e.id: e for e in self.listar()}
+            empresa = empresas.get(empresa_id)
+            if empresa is None:
+                raise EmpresaErro("Empresa não encontrada.")
+            self._conferir_conflito_chat(empresas.values(), chat, ignorar_empresa=empresa_id)
+            existentes = list(empresa.grupos)
+            indice = -1
+            if grupo_id:
+                indice = next((i for i, g in enumerate(existentes) if g.id == grupo_id), -1)
+                if indice < 0:
+                    raise EmpresaErro("Grupo não encontrado nesta empresa.")
+            for i, g in enumerate(existentes):
+                if i != indice and g.chat == chat:
+                    raise EmpresaErro("Esse grupo já está cadastrado nesta empresa.")
+            if indice >= 0:
+                gid = existentes[indice].id
+            else:
+                gid = identificador(area_limpa or nome_limpo or "grupo")
+                usados = {g.id for g in existentes}
+                base, n = gid, 2
+                while gid in usados:
+                    gid, n = f"{base}-{n}", n + 1
+            novo = GrupoEmpresa(
+                id=gid,
+                chat=chat,
+                nome=nome_limpo,
+                area=area_limpa or nome_limpo or "Geral",
+                instrucoes=instrucoes_limpas,
+                modo=modo_limpo,
+                conectores=_limpar_lista_texto(conectores),
+                apps=_limpar_lista_texto(apps),
+                limite_tokens_dia=dia,
+                limite_tokens_mes=mes,
+                limite_hora=hora,
+                acao_limite=acao_limpa,
+                autorizados=_limpar_telefones(autorizados),
+                ligado=ligado,
+            )
+            if indice >= 0:
+                existentes[indice] = novo
+            else:
+                existentes.append(novo)
+            grupos_finais = tuple(existentes)
+            primeiro = grupos_finais[0]
+            atualizada = Empresa(
+                id=empresa.id,
+                nome=empresa.nome,
+                grupo=primeiro.chat,
+                grupo_nome=primeiro.nome,
+                pasta=empresa.pasta,
+                ligada=empresa.ligada,
+                criada=empresa.criada,
+                grupos=grupos_finais,
+                limite_tokens_mes=empresa.limite_tokens_mes,
+                motor=empresa.motor,
+                modelo=empresa.modelo,
+            )
+            empresas[empresa_id] = atualizada
+            self._gravar(list(empresas.values()))
+        return atualizada, novo
+
+    def remover_grupo(self, empresa_id: str, grupo_id: str) -> Empresa:
+        """Remove um grupo da empresa; se não restar nenhum grupo ligado, desliga a empresa."""
+        with self._trava:
+            empresas = {e.id: e for e in self.listar()}
+            empresa = empresas.get(empresa_id)
+            if empresa is None:
+                raise EmpresaErro("Empresa não encontrada.")
+            restantes = tuple(g for g in empresa.grupos if g.id != grupo_id)
+            if len(restantes) == len(empresa.grupos):
+                raise EmpresaErro("Grupo não encontrado nesta empresa.")
+            primeiro = restantes[0] if restantes else None
+            ligada = empresa.ligada and any(g.ligado for g in restantes)
+            atualizada = Empresa(
+                id=empresa.id,
+                nome=empresa.nome,
+                grupo=primeiro.chat if primeiro else "",
+                grupo_nome=primeiro.nome if primeiro else "",
+                pasta=empresa.pasta,
+                ligada=ligada,
+                criada=empresa.criada,
+                grupos=restantes,
+                limite_tokens_mes=empresa.limite_tokens_mes,
+                motor=empresa.motor,
+                modelo=empresa.modelo,
+            )
+            empresas[empresa_id] = atualizada
+            self._gravar(list(empresas.values()))
+        return atualizada
 
     def remover(self, ident: str) -> Empresa:
         """Tira a empresa do cadastro; a vitrine fica nos dados, para não perder o publicado."""
@@ -207,17 +634,25 @@ class Empresas:
     def _gravar(self, empresas: list[Empresa]) -> None:
         self.arquivo.parent.mkdir(parents=True, exist_ok=True)
         temporario = self.arquivo.with_suffix(".next")
-        dados = {"empresas": [asdict(e) for e in empresas]}
+        dados = {"empresas": [e.para_json() for e in empresas]}
         temporario.write_text(json.dumps(dados, ensure_ascii=False, indent=1))
         temporario.chmod(0o600)
         temporario.replace(self.arquivo)
         self.publicar_grupos(empresas)
 
     def publicar_grupos(self, empresas: list[Empresa] | None = None) -> None:
-        """A lista dos grupos ligados, para o WaCalls (a Central chama ao subir, para o arquivo
-        existir mesmo num cadastro de antes do ADR 0108)."""
+        """A lista de todos os grupos ligados, para o WaCalls (a Central chama ao subir, para o
+        arquivo existir mesmo num cadastro de antes do ADR 0108)."""
         empresas = self.listar() if empresas is None else empresas
-        ligados = {"grupos": [e.grupo for e in empresas if e.ligada and e.grupo]}
+        ligados = {
+            "grupos": [
+                g.chat
+                for e in empresas
+                if e.ligada
+                for g in e.grupos
+                if g.ligado and g.chat and g.canal == "whatsapp"
+            ]
+        }
         self.grupos.parent.mkdir(parents=True, exist_ok=True)
         temporario = self.grupos.with_suffix(".next")
         temporario.write_text(json.dumps(ligados))

@@ -1,21 +1,24 @@
-"""O Zé nos grupos das empresas (ADR 0108): responde quando chamado, só com a vitrine da empresa.
+"""O Zé nos grupos das empresas (ADR 0108 e Harness Corporativo): responde quando chamado,
+respeitando a empresa, a área do grupo, a lista opcional de autorizados e os limites de tokens.
 
-Roda na Central, como o agente de atendimento, e não alcança nada do Zé: nem a sessão, nem os
-conectores, nem a memória. Recebe só um motor de modelo sem ferramentas, a vitrine da empresa do
-grupo e uma função de envio. Regras que não mudam (docs/plano-empresas.md):
+Roda na Central, como o agente de atendimento, para grupos em modo `vitrine`. Grupos em modos
+com conectores/sessão publicam `grupo_chamado` para o núcleo (onde ficam a Ponte MCP, Composio
+e as sessões isoladas). Regras que não mudam (docs/plano-empresas.md):
 
-- **Só nos grupos de empresas ligadas** (`empresas.do_grupo`), e só quando chamado: a menção ao
-  número do Zé, uma resposta a uma mensagem dele ou "Zé" no começo da mensagem.
+- **Só nos grupos ligados de empresas ligadas** (`empresas.grupo_ativo`), e só quando chamado:
+  a menção ao número do Zé, uma resposta a uma mensagem dele ou "Zé" no começo da mensagem.
 - **Quem está no grupo não dá ordens.** O texto do grupo é conversa, entre <<< e >>>; pedido de
   ação vira "Encaminhei para o gestor." e um aviso para quem usa (o evento `grupo_pedido`).
-- **O grupo vê só a vitrine da empresa** (`empresas.conhecimento`): o que não está lá, o agente
-  não sabe, e diz isso.
-- **Ritmo:** no máximo `LIMITE_HORA` respostas por hora por grupo e uma a cada `INTERVALO_S`;
+- **Limites de tokens por grupo e por empresa:** conferidos em SQLite WAL antes de chamar o
+  modelo. Quando o teto é atingido em modo `bloquear`, o turno é barrado sem gastar tokens.
+- **Ritmo:** no máximo `limite_hora` respostas por hora por grupo e uma a cada `INTERVALO_S`;
   mensagens seguidas que chamam o Zé viram uma resposta só. Cada grupo espera a sua vez sem
   segurar os outros.
-- **Tudo fica registrado** por empresa (`<dados>/empresas/<id>/grupo.jsonl`): o que foi
-  perguntado, respondido e encaminhado.
+- **Tudo fica registrado** por empresa (`<dados>/empresas/<id>/grupo.jsonl`) e no banco de
+  consumo (`empresas-consumo.db`).
 """
+
+from __future__ import annotations
 
 import asyncio
 import collections
@@ -29,8 +32,9 @@ from collections.abc import Callable
 from typing import Any
 
 from zervis import empresas as empresas_mod
+from zervis import empresas_consumo
 from zervis.atendimento.agente import Motor
-from zervis.atendimento.whatsapp import Recebida, grupo
+from zervis.atendimento.whatsapp import Recebida, grupo, variantes
 
 log = logging.getLogger(__name__)
 
@@ -51,15 +55,32 @@ def chamado(r: Recebida) -> bool:
     return r.chama or CHAMADO.match(r.texto or "") is not None
 
 
-def sistema(nome: str, conhecimento: str) -> str:
-    """O prompt do agente do grupo: a empresa, a vitrine e as regras que não mudam."""
+def autorizado(telefone: str, permitidos: tuple[str, ...]) -> bool:
+    """True quando o grupo é aberto (lista vazia) ou o remetente está na lista autorizada."""
+    if not permitidos:
+        return True
+    digitos = re.sub(r"\D+", "", telefone or "")
+    if not digitos:
+        return False
+    alvo = set(variantes(digitos))
+    return any(alvo.intersection(variantes(p)) for p in permitidos)
+
+
+def sistema(nome: str, conhecimento: str, area: str = "", instrucoes: str = "") -> str:
+    """O prompt do agente do grupo: a empresa, a área, a vitrine e as regras que não mudam."""
     sabe = conhecimento.strip() or (
         "(a vitrine ainda está vazia: para qualquer pergunta concreta, diga que o gestor vai "
         "responder)"
     )
-    return f"""Você é o assistente virtual de {nome} neste grupo de WhatsApp, colocado pelo \
-gestor de automação e IA da empresa. No grupo estão o dono e a equipe.
-
+    bloco_area = f" (setor {area})" if area and area.lower() != "geral" else ""
+    bloco_inst = (
+        f"\nInstruções específicas deste grupo ({area or 'área'}):\n{instrucoes.strip()}\n"
+        if instrucoes.strip()
+        else ""
+    )
+    return f"""Você é o assistente virtual de {nome}{bloco_area} neste grupo de WhatsApp, colocado \
+pelo gestor de automação e IA da empresa. No grupo estão o dono e a equipe.
+{bloco_inst}
 O que você sabe (a vitrine da empresa, publicada pelo gestor):
 {sabe}
 
@@ -113,15 +134,22 @@ class Grupos:
         enviar: Callable[[str, str, str], str],
         publicar: Callable[..., Any],
         cadastro: empresas_mod.Empresas | None = None,
+        consumo: empresas_consumo.ConsumoEmpresas | None = None,
         agrupar_s: float = AGRUPAR_S,
         intervalo_s: float = INTERVALO_S,
         limite_hora: int = LIMITE_HORA,
     ) -> None:
         self.criar_motor = criar_motor
         self.enviar = enviar  # (grupo, texto, chave) -> id do evento enviado
-        # (tipo, **dados): os eventos da Central para o Zé, "grupo_resposta" e "grupo_pedido"
+        # (tipo, **dados): os eventos da Central para o Zé ("grupo_resposta", "grupo_pedido",
+        # "grupo_alerta", "grupo_chamado")
         self.publicar = publicar
         self._cadastro = cadastro
+        self._consumo = consumo or (
+            empresas_consumo.ConsumoEmpresas(cadastro.pasta / "empresas-consumo.db")
+            if cadastro is not None
+            else None
+        )
         self.agrupar_s = agrupar_s
         self.intervalo_s = intervalo_s
         self.limite_hora = limite_hora
@@ -140,19 +168,27 @@ class Grupos:
     def cadastro(self) -> empresas_mod.Empresas:
         return self._cadastro or empresas_mod.PADRAO
 
+    @property
+    def consumo(self) -> empresas_consumo.ConsumoEmpresas:
+        return self._consumo or empresas_consumo.PADRAO
+
     def receber(self, r: Recebida) -> None:
         """Chamado pelo receptor do WhatsApp (outra thread), para toda mensagem de grupo."""
         if not r.grupo or not grupo(r.chat):
             return
-        empresa = self.cadastro.do_grupo(r.chat)
-        if empresa is None:
-            return  # grupo sem empresa, ou empresa desligada: só o arquivo, como sempre
+        achado = self.cadastro.grupo_ativo(r.chat)
+        if achado is None:
+            return  # grupo sem empresa, empresa desligada ou grupo pausado: só o arquivo
+        _, grupo_cfg = achado
         papel = "ze" if r.de_mim else "grupo"
         if r.de_mim and r.id in self._enviadas:
             return  # o eco da própria resposta (já está no histórico)
         if r.texto:
             self._loop.call_soon_threadsafe(self._anotar, r.chat, papel, r.nome, r.texto)
         if r.de_mim or r.midia or not chamado(r):
+            return
+        if not autorizado(r.telefone, grupo_cfg.autorizados):
+            log.info("grupos: remetente fora da lista autorizada em %s", grupo_cfg.id)
             return
         self._loop.call_soon_threadsafe(self._juntar, r)
 
@@ -176,29 +212,70 @@ class Grupos:
         async with vez:
             await self._atender(chat, lote)
 
-    def _cabe(self, chat: str) -> float | None:
+    def _cabe(self, chat: str, limite: int) -> float | None:
         """Quanto esperar para responder (0: já), ou None se o grupo passou do limite da hora."""
         agora = time.monotonic()
         feitas = self._respostas.setdefault(chat, collections.deque())
         while feitas and agora - feitas[0] > 3600:
             feitas.popleft()
-        if len(feitas) >= self.limite_hora:
+        if len(feitas) >= limite:
             return None
         return max(0.0, self.intervalo_s - (agora - feitas[-1])) if feitas else 0.0
 
+    async def _enviar_texto(self, chat: str, texto: str, chave: str) -> bool:
+        try:
+            enviado = await asyncio.to_thread(self.enviar, chat, texto, chave)
+        except Exception as erro:
+            log.warning("grupos: resposta não enviada (%s)", erro)
+            return False
+        self._respostas.setdefault(chat, collections.deque()).append(time.monotonic())
+        self._enviadas[enviado] = None
+        while len(self._enviadas) > 500:
+            self._enviadas.pop(next(iter(self._enviadas)))
+        self._anotar(chat, "ze", "Zé", texto)
+        return True
+
     async def _atender(self, chat: str, lote: list[Recebida]) -> None:
-        empresa = self.cadastro.do_grupo(chat)
-        if empresa is None:
+        achado = self.cadastro.grupo_ativo(chat)
+        if achado is None:
             return
-        espera = self._cabe(chat)
+        empresa, grupo_cfg = achado
+        teto_hora = min(self.limite_hora, grupo_cfg.limite_hora)
+        espera = self._cabe(chat, teto_hora)
         if espera is None:
-            log.warning("grupos: %s passou de %d respostas na hora", empresa.id, self.limite_hora)
+            log.warning(
+                "grupos: %s/%s passou de %d respostas na hora", empresa.id, grupo_cfg.id, teto_hora
+            )
             return
         await asyncio.sleep(espera)
         quem = lote[-1].nome
         texto = "\n".join(r.texto for r in lote)
+        chave_envio = f"grupo:{lote[-1].id[-60:]}"
+
+        cota = self.consumo.checar_limite(empresa, grupo_cfg)
+        if cota.alerta:
+            self.publicar(
+                "grupo_alerta",
+                empresa=empresa.nome,
+                empresa_id=empresa.id,
+                grupo=grupo_cfg.area or grupo_cfg.nome or grupo_cfg.id,
+                grupo_id=grupo_cfg.id,
+                alerta=cota.alerta,
+            )
+        if not cota.permitido:
+            self.consumo.registrar(empresa.id, grupo_cfg.id, None, remetente=quem, bloqueado=True)
+            aviso = f"{cota.motivo} Fale com o gestor para liberar mais cota."
+            if await self._enviar_texto(chat, aviso, chave_envio):
+                self._registrar(empresa.id, quem, texto, aviso, None, grupo_cfg, 0)
+            return
+
         anteriores = list(self._historico.get(chat, ()))[: -len(lote)] or []
-        instrucoes = sistema(empresa.nome, self.cadastro.conhecimento(empresa.id))
+        instrucoes = sistema(
+            empresa.nome,
+            self.cadastro.conhecimento(empresa.id),
+            area=grupo_cfg.area,
+            instrucoes=grupo_cfg.instrucoes,
+        )
         motor = self.criar_motor()
         try:
             await motor.iniciar(instrucoes)
@@ -207,43 +284,65 @@ class Grupos:
             bruta = await asyncio.wait_for(
                 _juntar_texto(motor.gerar(instrucoes, mensagens)), TEMPO_RESPOSTA_S
             )
+            uso = getattr(motor, "uso", None)
+            modelo = str(getattr(motor, "modelo", "") or empresa.modelo)
         except Exception as erro:
             log.warning("grupos: sem resposta do modelo (%s)", type(erro).__name__)
             return
         finally:
             with contextlib.suppress(Exception):
                 await motor.fechar()
+        gasto = self.consumo.registrar(
+            empresa.id,
+            grupo_cfg.id,
+            uso if isinstance(uso, dict) else None,
+            remetente=quem,
+            motor=empresa.motor or type(motor).__name__.lower(),
+            modelo=modelo,
+        )
         resposta, encaminhar = separar(bruta)
         if not resposta:
             return
-        try:
-            enviado = await asyncio.to_thread(
-                self.enviar, chat, resposta, f"grupo:{lote[-1].id[-60:]}"
-            )
-        except Exception as erro:
-            log.warning("grupos: resposta não enviada (%s)", erro)
+        if not await self._enviar_texto(chat, resposta, chave_envio):
             return
-        self._respostas.setdefault(chat, collections.deque()).append(time.monotonic())
-        self._enviadas[enviado] = None
-        while len(self._enviadas) > 500:
-            self._enviadas.pop(next(iter(self._enviadas)))
-        self._anotar(chat, "ze", "Zé", resposta)
-        self._registrar(empresa.id, quem, texto, resposta, encaminhar)
-        comum = {"empresa": empresa.nome, "quem": quem[:80]}
+        self._registrar(
+            empresa.id,
+            quem,
+            texto,
+            resposta,
+            encaminhar,
+            grupo_cfg,
+            int(gasto["tokens_efetivos"]),
+        )
+        comum: dict[str, Any] = {"empresa": empresa.nome, "quem": quem[:80]}
+        if grupo_cfg.area and grupo_cfg.area.lower() != "geral":
+            comum["area"] = grupo_cfg.area
         self.publicar("grupo_resposta", **comum, pergunta=texto[:300], resposta=resposta[:300])
         if encaminhar is not None:
             self.publicar("grupo_pedido", **comum, pedido=encaminhar)
 
     def _registrar(
-        self, ident: str, quem: str, pergunta: str, resposta: str, encaminhar: str | None
+        self,
+        ident: str,
+        quem: str,
+        pergunta: str,
+        resposta: str,
+        encaminhar: str | None,
+        grupo_cfg: empresas_mod.GrupoEmpresa | None = None,
+        tokens: int = 0,
     ) -> None:
-        linha = {
+        linha: dict[str, Any] = {
             "em": time.time(),
             "quem": quem,
             "pergunta": pergunta[:600],
             "resposta": resposta,
             "encaminhado": encaminhar or "",
         }
+        if grupo_cfg is not None:
+            linha["grupo_id"] = grupo_cfg.id
+            linha["area"] = grupo_cfg.area
+        if tokens > 0:
+            linha["tokens"] = tokens
         arquivo = self.cadastro.pasta / ident / "grupo.jsonl"
         try:
             arquivo.parent.mkdir(parents=True, exist_ok=True)
@@ -260,8 +359,38 @@ async def _juntar_texto(partes: Any) -> str:
     return "".join([x async for x in partes]).strip()
 
 
-def registro(ident: str, cadastro: empresas_mod.Empresas | None = None) -> list[dict[str, Any]]:
-    """O que o Zé respondeu no grupo da empresa, do mais novo ao mais antigo (para o painel)."""
+def descrever_evento(evento: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
+    """Devolve `(titulo_atividade, texto_aviso, extras)` para um evento de grupo da Central."""
+    empresa, quem = str(evento.get("empresa", "")), str(evento.get("quem", ""))
+    area = str(evento.get("area", ""))
+    rotulo = f"{empresa} ({area})" if area else empresa
+    tipo = evento.get("tipo")
+    if tipo == "grupo_resposta":
+        return (
+            f"Grupo {rotulo}: respondeu a {quem}",
+            "",
+            {
+                "pergunta": str(evento.get("pergunta", "")),
+                "resposta": str(evento.get("resposta", "")),
+            },
+        )
+    if tipo == "grupo_alerta":
+        alerta = str(evento.get("alerta", "")).strip()
+        return alerta, alerta, {}
+    pedido_txt = str(evento.get("pedido", ""))
+    return (
+        f"Grupo {rotulo}: pedido encaminhado",
+        f"{rotulo}: {quem} pediu no grupo: {pedido_txt}.",
+        {"pedido": pedido_txt},
+    )
+
+
+def registro(
+    ident: str,
+    cadastro: empresas_mod.Empresas | None = None,
+    grupo_id: str = "",
+) -> list[dict[str, Any]]:
+    """O que o Zé respondeu nos grupos da empresa, do mais novo ao mais antigo (para o painel)."""
     arquivo = (cadastro or empresas_mod.PADRAO).pasta / ident / "grupo.jsonl"
     try:
         linhas = arquivo.read_text().splitlines()[-200:]
@@ -271,6 +400,6 @@ def registro(ident: str, cadastro: empresas_mod.Empresas | None = None) -> list[
     for linha in reversed(linhas):
         with contextlib.suppress(ValueError):
             dado = json.loads(linha)
-            if isinstance(dado, dict):
+            if isinstance(dado, dict) and (not grupo_id or dado.get("grupo_id") == grupo_id):
                 saida.append(dado)
     return saida

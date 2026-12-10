@@ -262,6 +262,8 @@ class Acoes:
             "empresas/grupos": self.grupos_whatsapp,
             "empresas/salvar": self.salvar_empresa,
             "empresas/remover": self.remover_empresa,
+            "empresas/grupo/salvar": self.salvar_grupo_empresa,
+            "empresas/grupo/remover": self.remover_grupo_empresa,
             "prospeccao/salvar": self.salvar_prospeccao,
             "prospeccao/apify": self.chave_apify,
             "prospeccao/buscar": self.buscar_prospeccao,
