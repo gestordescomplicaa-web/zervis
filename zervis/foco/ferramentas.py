@@ -34,7 +34,7 @@ def _erro(erro: Exception) -> dict[str, Any]:
 
 
 def _dict(f: Frente) -> dict[str, Any]:
-    d = {
+    d: dict[str, Any] = {
         "frente": f.titulo,
         "estado": f.estado,
         "proximo_passo": f.proximo_passo,
@@ -44,6 +44,8 @@ def _dict(f: Frente) -> dict[str, Any]:
         "desde": f.criada[:10],
         "mexida": f.atualizada[:16].replace("T", " "),
         "notas": f.notas[-3:],
+        "itens": f.itens,
+        "visual_id": f.visual_id,
     }
     return {k: v for k, v in d.items() if v not in ("", [], False)}
 
@@ -75,25 +77,45 @@ def ferramentas(foco: Foco) -> list[SdkMcpTool[Any]]:
 
     @tool(
         "foco_criar",
-        "Anota uma frente que o usuário começou ou aprovou ('comecei X', 'vou fazer Y'), com o "
-        f"próximo passo concreto se ele disse. Se já houver {LIMITE} ativas, ela entra pausada: "
-        "diga isso e pergunte qual pausar. Projeto: o da sessão de código, se houver.",
+        "Anota uma frente ou espaço interativo que o usuário começou ou pediu para acompanhar "
+        "('comecei X', 'acompanha minhas despesas', 'planeja minha viagem'), com próximo passo, "
+        "itens de checklist/valores (opcional: cada item pode ser texto ou {texto, valor, feito}) "
+        f"e visual_id (opcional: micro-ferramenta criada com visual_criar). Se já houver {LIMITE} "
+        "ativas, ela entra pausada: diga isso e pergunte qual pausar. Projeto: o da sessão de "
+        "código, se houver.",
         {
             "type": "object",
             "properties": {
                 "titulo": {"type": "string"},
                 "proximo_passo": {"type": "string"},
                 "projeto": {"type": "string"},
+                "itens": {
+                    "type": "array",
+                    "description": (
+                        "Itens do checklist ou acompanhamento (string ou {texto, valor, feito})"
+                    ),
+                    "items": {},
+                },
+                "visual_id": {
+                    "type": "string",
+                    "description": (
+                        "ID de 16 hex de um visual ou micro-ferramenta criado por visual_criar"
+                    ),
+                },
             },
             "required": ["titulo"],
         },
     )
     async def _criar(args: dict[str, Any]) -> dict[str, Any]:
         try:
+            bruto_itens = args.get("itens")
+            itens = bruto_itens if isinstance(bruto_itens, list) else None
             f = foco.criar(
                 str(args["titulo"]),
                 str(args.get("proximo_passo", "")),
                 str(args.get("projeto", "")),
+                itens=itens,
+                visual_id=str(args.get("visual_id", "")),
             )
         except (FocoErro, KeyError) as erro:
             return _erro(erro)
@@ -106,11 +128,12 @@ def ferramentas(foco: Foco) -> list[SdkMcpTool[Any]]:
 
     @tool(
         "foco_atualizar",
-        "Muda uma frente ou ideia que já existe: o próximo passo ('o próximo passo é…'), o que "
+        "Muda uma frente ou espaço que já existe: o próximo passo ('o próximo passo é…'), o que "
         "travou ('travei em…', vira travada), o estado (ativa, pausada, bloqueada, ideia; "
         "descartada para o que foi anotado por engano), o título (novo_titulo: uma correção ou um "
         "detalhe do mesmo assunto, como 'na verdade é perder dez quilos', muda o título; nunca "
-        "crie outra) ou uma nota. Frente pelo nome, como ele falou.",
+        "crie outra), uma nota, adicionar_itens (checklist/despesas), alternar_item (id do item), "
+        "remover_item (id do item) ou visual_id (fixar micro-ferramenta). Frente pelo nome.",
         {
             "type": "object",
             "properties": {
@@ -123,20 +146,43 @@ def ferramentas(foco: Foco) -> list[SdkMcpTool[Any]]:
                 },
                 "novo_titulo": {"type": "string"},
                 "nota": {"type": "string"},
+                "adicionar_itens": {"type": "array", "items": {}},
+                "alternar_item": {"type": "string"},
+                "remover_item": {"type": "string"},
+                "visual_id": {"type": "string"},
             },
             "required": ["frente"],
         },
     )
     async def _atualizar(args: dict[str, Any]) -> dict[str, Any]:
         try:
+            ref = str(args["frente"])
             f = foco.atualizar(
-                str(args["frente"]),
+                ref,
                 args.get("proximo_passo"),
                 args.get("bloqueio"),
                 args.get("estado"),
                 str(args.get("nota", "")),
                 args.get("novo_titulo"),
             )
+            novos = args.get("adicionar_itens")
+            if isinstance(novos, list):
+                for item in novos:
+                    if isinstance(item, dict):
+                        f, _ = foco.item_adicionar(
+                            f.id,
+                            str(item.get("texto", "")),
+                            valor=item.get("valor"),
+                            feito=bool(item.get("feito", False)),
+                        )
+                    else:
+                        f, _ = foco.item_adicionar(f.id, str(item))
+            if item_id := str(args.get("alternar_item", "")).strip():
+                f, _ = foco.item_alternar(f.id, item_id)
+            if rem_id := str(args.get("remover_item", "")).strip():
+                f = foco.item_remover(f.id, rem_id)
+            if "visual_id" in args and args.get("visual_id") is not None:
+                f = foco.vincular_visual(f.id, str(args.get("visual_id", "")))
         except (FocoErro, KeyError) as erro:
             return _erro(erro)
         return _texto(f"Atualizada ({f.estado}): {f.resumo()}")

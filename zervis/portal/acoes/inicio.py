@@ -446,21 +446,49 @@ class AcoesInicio(Pagina):
 
         foco, id_, acao = self.n.foco, str(dados.get("id", "")), str(dados.get("acao", ""))
         try:
-            f = foco.por_id(id_)
-            if acao == "passo":
-                foco.passo_feito(f.id)
-            elif acao == "concluir":
-                foco.concluir(f.id)
-            elif acao == "pausar":
-                foco.atualizar(f.id, estado="pausada")
-            elif acao == "focar":
-                foco.focar(f.id)
-            elif acao == "descartar":
-                foco.atualizar(f.id, estado="descartada")
-            elif acao == "passo_novo":
-                foco.atualizar(f.id, proximo_passo=str(dados.get("texto", "")))
+            if acao == "criar":
+                bruto_itens = dados.get("itens")
+                itens = bruto_itens if isinstance(bruto_itens, list) else None
+                foco.criar(
+                    str(dados.get("titulo", "")),
+                    proximo_passo=str(dados.get("proximo_passo", "")),
+                    origem="painel",
+                    itens=itens,
+                    visual_id=str(dados.get("visual_id", "")),
+                )
+            elif acao == "visual_fixar":
+                visual_id = str(dados.get("visual_id", "")).strip()
+                if id_:
+                    foco.vincular_visual(foco.por_id(id_).id, visual_id)
+                else:
+                    alvo = foco.atual()
+                    if alvo is not None:
+                        foco.vincular_visual(alvo.id, visual_id)
+                    else:
+                        titulo = str(dados.get("titulo", "")).strip() or "Espaço interativo"
+                        foco.criar(titulo, origem="painel", visual_id=visual_id)
             else:
-                raise PedidoInvalido("ação desconhecida")
+                f = foco.por_id(id_)
+                if acao == "passo":
+                    foco.passo_feito(f.id)
+                elif acao == "concluir":
+                    foco.concluir(f.id)
+                elif acao == "pausar":
+                    foco.atualizar(f.id, estado="pausada")
+                elif acao == "focar":
+                    foco.focar(f.id)
+                elif acao == "descartar":
+                    foco.atualizar(f.id, estado="descartada")
+                elif acao == "passo_novo":
+                    foco.atualizar(f.id, proximo_passo=str(dados.get("texto", "")))
+                elif acao == "item_adicionar":
+                    foco.item_adicionar(f.id, str(dados.get("texto", "")), valor=dados.get("valor"))
+                elif acao == "item_alternar":
+                    foco.item_alternar(f.id, str(dados.get("item_id", "")))
+                elif acao == "item_remover":
+                    foco.item_remover(f.id, str(dados.get("item_id", "")))
+                else:
+                    raise PedidoInvalido("ação desconhecida")
         except FocoErro as erro:
             raise PedidoInvalido(str(erro)) from None
         return self.painel.foco()

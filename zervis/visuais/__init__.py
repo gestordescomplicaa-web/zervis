@@ -29,7 +29,7 @@ from zervis import lugares
 
 MAX_HTML = 400_000  # caracteres do conteúdo: uma apresentação rica cabe; um despejo, não
 DIAS_GUARDADOS = 90
-ESPECIES = ("apresentacao", "diagrama", "grafico", "painel", "pagina")
+ESPECIES = ("apresentacao", "diagrama", "grafico", "painel", "pagina", "ferramenta")
 NAVEGADORES = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable")
 LARGURA, ALTURA = 1280, 720  # o PNG e a página do PDF: 16:9
 ID = re.compile(r"^[0-9a-f]{16}$")
