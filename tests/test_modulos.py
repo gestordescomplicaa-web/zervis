@@ -131,3 +131,86 @@ def test_painel_le_e_altera_modulos_registrando_atividade(
 
     with pytest.raises(PedidoInvalido):
         acoes.alterar_modulo({"modulo": "falso", "ativo": True})
+
+
+def test_ativar_e_desativar_modulo_imersao_sobe_e_para_o_servidor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Caso de 10/12/2026: ativar Imersão em Ajustes → Módulos mostrava a aba sem subir a 8794."""
+    import socket
+
+    from zervis.filho import porta_ocupada
+    from zervis.imersivo import Imersivo
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        porta = int(s.getsockname()[1])
+
+    monkeypatch.setattr(modulos, "ARQUIVO", tmp_path / "modulos.json")
+    base = atividade.Atividade(tmp_path / "atividade.db")
+    monkeypatch.setattr(atividade, "PADRAO", base)
+    imersivo = Imersivo(tmp_path / "imersivo" / "state", porta, tmp_path / "acervo")
+    nucleo: Any = SimpleNamespace(
+        cfg=config.validar({}, "teste"),
+        imersivo=imersivo,
+        modulos_ativos=modulos.padrao(),
+        aplicar_acesso=lambda: "",
+        aplicar_perfil=lambda _p: "",
+        provedor="claude",
+        testar_omniroute=lambda: (True, "ok"),
+    )
+    acoes = Acoes(nucleo, tmp_path, tmp_path)
+    try:
+        assert not porta_ocupada(porta)
+        ligado = acoes.alterar_modulo({"modulo": "imersao", "ativo": True})
+        assert ligado["ativos"]["imersao"] is True
+        assert porta_ocupada(porta)
+        assert "não respondeu" not in ligado["aviso"]
+
+        desligado = acoes.alterar_modulo({"modulo": "imersao", "ativo": False})
+        assert desligado["ativos"]["imersao"] is False
+        assert not porta_ocupada(porta)
+
+        religado = acoes.alterar_modulo({"modulo": "imersao", "ativo": True})
+        assert religado["ativos"]["imersao"] is True
+        assert porta_ocupada(porta)
+    finally:
+        imersivo.parar()
+
+
+def test_ativar_modulo_imersao_avisa_quando_servidor_nao_responde(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class FakeImersivoLento:
+        def __init__(self) -> None:
+            self.iniciado = 0
+            self.parado = 0
+
+        def iniciar(self) -> None:
+            self.iniciado += 1
+
+        def aguardar(self, prazo: float = 5.0) -> bool:
+            return False
+
+        def parar(self) -> None:
+            self.parado += 1
+
+    monkeypatch.setattr(modulos, "ARQUIVO", tmp_path / "modulos.json")
+    base = atividade.Atividade(tmp_path / "atividade.db")
+    monkeypatch.setattr(atividade, "PADRAO", base)
+    falso = FakeImersivoLento()
+    nucleo: Any = SimpleNamespace(
+        cfg=config.validar({}, "teste"),
+        imersivo=falso,
+        modulos_ativos=modulos.padrao(),
+        aplicar_acesso=lambda: "",
+        aplicar_perfil=lambda _p: "",
+        provedor="claude",
+        testar_omniroute=lambda: (True, "ok"),
+    )
+    acoes = Acoes(nucleo, tmp_path, tmp_path)
+    r = acoes.alterar_modulo({"modulo": "imersao", "ativo": True})
+    assert falso.iniciado == 1
+    assert "servidor da Imersão não respondeu" in r["aviso"]
+    acoes.alterar_modulo({"modulo": "imersao", "ativo": False})
+    assert falso.parado == 1

@@ -39,3 +39,35 @@ def test_saida_padrao_vai_para_o_registro(tmp_path: Path, caplog: pytest.LogCapt
     registro = tmp_path / "estado" / "filho.log"
     (r,) = _rodar_uma_vez("print('porta ocupada'); raise SystemExit(2)", caplog, registro)
     assert "código 2: porta ocupada" in r.getMessage()
+
+
+def test_reiniciar_depois_de_parar_e_ignorar_iniciar_duplicado() -> None:
+    """Caso de ligar/desligar a Imersão pelo painel sem reiniciar o Zé."""
+    f = filho.Filho("teste-ciclo", [sys.executable, "-c", "import time; time.sleep(60)"], {})
+    try:
+        f.iniciar()
+        fim = time.monotonic() + 5
+        while f.processo is None:
+            assert time.monotonic() < fim
+            time.sleep(0.02)
+        primeiro_pid = f.processo.pid
+        assert f.rodando
+
+        # Chamar iniciar com o filho já ativo não pode criar segunda thread/processo.
+        f.iniciar()
+        assert f.processo is not None and f.processo.pid == primeiro_pid
+
+        f.parar()
+        assert not f.rodando
+        assert f.processo is None
+
+        # Depois de parar, iniciar de novo limpa o sinal de parada e sobe outro processo.
+        f.iniciar()
+        fim = time.monotonic() + 5
+        while f.processo is None:
+            assert time.monotonic() < fim
+            time.sleep(0.02)
+        assert f.rodando
+        assert f.processo.pid != primeiro_pid
+    finally:
+        f.parar()
