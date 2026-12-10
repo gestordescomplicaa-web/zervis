@@ -33,7 +33,7 @@ from zervis.filho import Filho
 from zervis.preparar import Modelo, PrepararErro, baixar
 
 log = logging.getLogger(__name__)
-_capturas: queue.Queue[tuple[str, Path, str, str, bool]] = queue.Queue(maxsize=100)
+_capturas: queue.Queue[tuple[str, str, Path, str, str, bool]] = queue.Queue(maxsize=100)
 _trava_capturas = threading.Lock()
 _publicador: threading.Thread | None = None
 
@@ -223,48 +223,61 @@ def orientacao(pasta: Path) -> str:
     )
 
 
-def capturar_codex(
-    fio: str, pasta: Path, pedido: str, resposta: str, encerrar: bool = False
+def capturar_sessao(
+    agente: str, fio: str, pasta: Path, pedido: str, resposta: str, encerrar: bool = False
 ) -> None:
-    """A memória não segura o aviso de conclusão nem a trava das sessões."""
+    """Enfileira a captura de um turno (Codex, Antigravity ou OpenCode) no ai-memory (FTS5)."""
     global _publicador
     if not fio or binario() is None:
         return
     with _trava_capturas:
         if _publicador is None:
             _publicador = threading.Thread(
-                target=_publicar_capturas, name="memoria-codex", daemon=True
+                target=_publicar_capturas, name="memoria-sessoes", daemon=True
             )
             _publicador.start()
         try:
-            _capturas.put_nowait((fio, pasta, pedido, resposta, encerrar))
+            _capturas.put_nowait((agente, fio, pasta, pedido, resposta, encerrar))
         except queue.Full:
             log.warning("ai-memory: fila de captura cheia; histórico local preservado")
+
+
+def capturar_codex(
+    fio: str, pasta: Path, pedido: str, resposta: str, encerrar: bool = False
+) -> None:
+    """A memória não segura o aviso de conclusão nem a trava das sessões."""
+    capturar_sessao("codex", fio, pasta, pedido, resposta, encerrar=encerrar)
 
 
 def _publicar_capturas() -> None:
     while True:
         captura = _capturas.get()
         try:
-            registrar_codex(*captura)
+            registrar_sessao(*captura)
         except Exception:
             # Um problema de memória não derruba a fila nem expõe o conteúdo do turno no log.
-            log.warning("ai-memory: captura Codex indisponível")
+            log.warning("ai-memory: captura de sessão indisponível")
         finally:
             _capturas.task_done()
 
 
-def registrar_codex(
-    fio: str, pasta: Path, pedido: str, resposta: str, encerrar: bool = False
+def registrar_sessao(
+    agente: str, fio: str, pasta: Path, pedido: str, resposta: str, encerrar: bool = False
 ) -> None:
     """Usa a captura nativa, com política, sanitização e spool do próprio ai-memory.
 
-    O notify do Codex só informa o turno ao terminar. Não simula SessionStart, que consumiria
-    um handoff de outro agente. SessionEnd só é enviado depois do encerramento real do agente.
-    A resposta só é capturada se a política do servidor também permitir capture_assistant.
+    Não simula SessionStart, que consumiria um handoff de outro agente. SessionEnd só é enviado
+    depois do encerramento real do agente. A resposta só é capturada se a política do servidor
+    também permitir capture_assistant.
     """
     if binario() is None:
         return
+    nome_agente = agente.strip() or "codex"
+    rotulo_agente = {
+        "codex": "Codex",
+        "antigravity": "Antigravity",
+        "opencode": "OpenCode",
+    }.get(nome_agente, nome_agente)
     comum = {"session_id": fio, "cwd": str(pasta)}
     eventos: list[tuple[str, str, str]] = []
     if pedido or resposta:
@@ -282,7 +295,7 @@ def registrar_codex(
                 comando(
                     "hook",
                     "--agent",
-                    "codex",
+                    nome_agente,
                     "--event",
                     evento,
                     "--server-url",
@@ -299,6 +312,12 @@ def registrar_codex(
                 cwd=pasta,
             )
             if feito.returncode:
-                log.warning("ai-memory: captura Codex indisponível (%s)", evento)
+                log.warning("ai-memory: captura %s indisponível (%s)", rotulo_agente, evento)
         except (OSError, subprocess.TimeoutExpired):
-            log.warning("ai-memory: captura Codex indisponível (%s)", evento)
+            log.warning("ai-memory: captura %s indisponível (%s)", rotulo_agente, evento)
+
+
+def registrar_codex(
+    fio: str, pasta: Path, pedido: str, resposta: str, encerrar: bool = False
+) -> None:
+    registrar_sessao("codex", fio, pasta, pedido, resposta, encerrar=encerrar)

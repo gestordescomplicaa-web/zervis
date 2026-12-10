@@ -21,10 +21,18 @@ def _base(variavel: str, padrao: str) -> Path:
     return Path(valor).expanduser() if valor else Path.home() / padrao
 
 
+_PERFIL_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
+
+
+def validar_perfil(perfil: str) -> str:
+    limpo = perfil.strip()
+    if limpo and not _PERFIL_RE.fullmatch(limpo):
+        raise ValueError(f"ZERVIS_PERFIL inválido: {limpo!r} (minúsculas, números e hífen)")
+    return limpo
+
+
 def _nome() -> str:
-    perfil = ambiente.ler("PERFIL").strip()
-    if perfil and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", perfil):
-        raise ValueError(f"ZERVIS_PERFIL inválido: {perfil!r} (minúsculas, números e hífen)")
+    perfil = validar_perfil(ambiente.ler("PERFIL"))
     return f"zervis-{perfil}" if perfil else "zervis"
 
 
@@ -41,5 +49,47 @@ def raizes() -> tuple[Path, Path, Path]:
     )
 
 
+def recarregar() -> tuple[Path, Path, Path]:
+    """Recalcula `CONFIG`, `DADOS`, `ESTADO` e `PERFIL` após trocar `ZERVIS_PERFIL`."""
+    global CONFIG, DADOS, ESTADO, PERFIL
+    CONFIG, DADOS, ESTADO = raizes()
+    PERFIL = validar_perfil(ambiente.ler("PERFIL")) or "padrão"
+    return CONFIG, DADOS, ESTADO
+
+
+def listar_perfis() -> list[dict[str, str | bool]]:
+    """Lista os perfis existentes nesta máquina (`padrão` + pastas `zervis-<perfil>`)."""
+    atual = validar_perfil(ambiente.ler("PERFIL")) or "padrão"
+    achados: set[str] = {"padrão"}
+    if atual != "padrão":
+        achados.add(atual)
+    bases = (
+        _base("XDG_CONFIG_HOME", ".config"),
+        _base("XDG_DATA_HOME", ".local/share"),
+        _base("XDG_STATE_HOME", ".local/state"),
+    )
+    for base in bases:
+        if not base.is_dir():
+            continue
+        for item in base.iterdir():
+            if item.is_dir() and item.name.startswith("zervis-"):
+                sufixo = item.name.removeprefix("zervis-")
+                if _PERFIL_RE.fullmatch(sufixo):
+                    achados.add(sufixo)
+    ordenados = ["padrão", *sorted(achados - {"padrão"})]
+    saida: list[dict[str, str | bool]] = []
+    for nome in ordenados:
+        pasta = "zervis" if nome == "padrão" else f"zervis-{nome}"
+        saida.append(
+            {
+                "nome": nome,
+                "ativo": nome == atual,
+                "config": str(bases[0] / pasta),
+                "dados": str(bases[1] / pasta),
+            }
+        )
+    return saida
+
+
 CONFIG, DADOS, ESTADO = raizes()
-PERFIL = ambiente.ler("PERFIL").strip() or "padrão"
+PERFIL = validar_perfil(ambiente.ler("PERFIL")) or "padrão"
