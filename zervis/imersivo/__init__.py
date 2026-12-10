@@ -67,6 +67,8 @@ class Imersivo:
         return self.filho.processo
 
     def iniciar(self) -> None:
+        if self.filho.rodando:
+            return
         if porta_ocupada(self.porta) and self._legado_no_ar():
             # O Barehands do JARVIS de antes, ligado à parte: a Imersão agora é a do Zé.
             log.warning("modo imersivo: o barehands.service antigo estava na porta; desligando")
@@ -80,6 +82,15 @@ class Imersivo:
             return
         log.info("modo imersivo em http://127.0.0.1:%d/stage.html", self.porta)
         self.filho.iniciar()
+
+    def aguardar(self, prazo: float = 5.0) -> bool:
+        """Espera a porta da Imersão abrir (ao ligar o módulo em quente pelo painel)."""
+        fim = time.monotonic() + prazo
+        while time.monotonic() < fim:
+            if porta_ocupada(self.porta):
+                return True
+            time.sleep(0.05)
+        return porta_ocupada(self.porta)
 
     @staticmethod
     def _legado_no_ar() -> bool:

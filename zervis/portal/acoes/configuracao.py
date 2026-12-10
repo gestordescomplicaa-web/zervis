@@ -19,6 +19,7 @@ class AcoesConfiguracao(Pagina):
         "aplicar_acesso",
         "aplicar_perfil",
         "cfg",
+        "imersivo",
         "modulos_ativos",
         "provedor",
         "testar_omniroute",
@@ -260,6 +261,16 @@ class AcoesConfiguracao(Pagina):
             raise PedidoInvalido(str(erro)) from None
         self.n.modulos_ativos.clear()
         self.n.modulos_ativos.update(novos)
+        aviso_extra = ""
+        if chave == "imersao":
+            # A aba Imersão aparece no menu na hora; o servidor filho (8794) precisa acompanhar.
+            imersivo = self.n.imersivo
+            if ativo:
+                imersivo.iniciar()
+                if hasattr(imersivo, "aguardar") and not imersivo.aguardar():
+                    aviso_extra = " O servidor da Imersão não respondeu."
+            else:
+                imersivo.parar()
         nome = modulos.POR_ID[chave].nome
         acao = "ativado" if ativo else "desativado"
         atividade.PADRAO.registrar(
@@ -267,7 +278,10 @@ class AcoesConfiguracao(Pagina):
             f"Módulo {nome}: {acao}",
             autorizacao="painel",
         )
-        aviso = f"Módulo {nome} {acao}. Reinicie o Zérvis para atualizar as ferramentas do cérebro."
+        aviso = (
+            f"Módulo {nome} {acao}.{aviso_extra}"
+            " Reinicie o Zérvis para atualizar as ferramentas do cérebro."
+        )
         return {**self.painel.modulos(), "aviso": aviso}
 
     def orcamento(self) -> dict[str, Any]:

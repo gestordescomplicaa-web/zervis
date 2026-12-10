@@ -132,3 +132,28 @@ def test_o_barehands_antigo_sai_da_porta_quando_o_ze_sobe(
     imersivo.iniciar()
     assert ("stop", "barehands-window.service", "barehands.service") in comandos
     assert subiu == [1]
+
+
+def test_imersivo_liga_desliga_e_religa_na_mesma_porta(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    porta = porta_livre()
+    i = Imersivo(tmp_path / "imersivo" / "state", porta, tmp_path / "acervo")
+    try:
+        assert not porta_ocupada(porta)
+        i.iniciar()
+        assert i.aguardar(prazo=10.0)
+        assert "<title>" in pegar(i, "/stage.html")
+
+        with caplog.at_level("WARNING", logger="zervis.imersivo"):
+            i.iniciar()  # já rodando: não avisa porta ocupada nem duplica
+        assert not caplog.records
+
+        i.parar()
+        esperar(lambda: not porta_ocupada(porta))
+
+        i.iniciar()
+        assert i.aguardar(prazo=10.0)
+        assert "<title>" in pegar(i, "/stage.html")
+    finally:
+        i.parar()
