@@ -54,3 +54,57 @@ export function logoMarca(id, tamanho = 16) {
   if (!corpo) return "";
   return `<svg class="logo-marca" data-marca="${chave}" width="${tamanho}" height="${tamanho}" viewBox="0 0 24 24" aria-hidden="true">${corpo}</svg>`;
 }
+
+export const GRUPOS_CEREBRO = [
+  { titulo: "Assinaturas", ids: ["claude", "codex", "antigravity"] },
+  { titulo: "Chave de API", ids: ["gemini_api", "openrouter", "openai"] },
+  { titulo: "Gateway / Local", ids: ["omniroute", "local"] },
+];
+
+export const GRUPOS_RAPIDAS = [
+  { titulo: "Assinaturas", ids: ["contas", "plano", "codex", "antigravity"] },
+  { titulo: "Chave de API", ids: ["gemini", "openai", "anthropic", "openrouter"] },
+  { titulo: "Gateway / Ponte", ids: ["omniroute", "ponte"] },
+];
+
+export const GRUPOS_SESSOES = [
+  { titulo: "Assinaturas", ids: ["", "claude", "codex", "antigravity"] },
+  { titulo: "API · 75+ provedores", ids: ["opencode"] },
+];
+
+/** @type {Record<string, string>} */
+export const TIPO_CONTA = {
+  claude: "Assinatura",
+  codex: "Assinatura",
+  antigravity: "Assinatura",
+  opencode: "API · 75+ provedores",
+};
+
+/**
+ * Agrupa botões de provedores/agentes em blocos visuais (Assinaturas vs Chave de API).
+ * @param {Array<{ id: string } & Record<string, any>>} lista
+ * @param {Array<{ titulo: string, ids: string[] }>} grupos
+ * @param {(item: { id: string } & Record<string, any>) => string} render
+ * @returns {string}
+ */
+export function agruparProvedores(lista, grupos, render) {
+  const usados = new Set();
+  /** @type {string[]} */
+  const blocos = [];
+  for (const g of grupos) {
+    /** @type {Array<{ id: string } & Record<string, any>>} */
+    const itens = [];
+    for (const id of g.ids) {
+      const achado = lista.find((x) => x.id === id);
+      if (achado) { itens.push(achado); usados.add(achado.id); }
+    }
+    if (itens.length) {
+      blocos.push(`<div class="grupo-provedor" style="display:grid;gap:4px"><span class="rotulo">${g.titulo}</span><div class="segmentos" role="group" aria-label="${g.titulo}">${itens.map(render).join("")}</div></div>`);
+    }
+  }
+  const resto = lista.filter((x) => !usados.has(x.id));
+  if (resto.length) {
+    blocos.push(`<div class="grupo-provedor" style="display:grid;gap:4px"><span class="rotulo">Outros</span><div class="segmentos" role="group" aria-label="Outros">${resto.map(render).join("")}</div></div>`);
+  }
+  return `<div class="linha" style="gap:14px;align-items:flex-start">${blocos.join("")}</div>`;
+}

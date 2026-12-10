@@ -4,7 +4,7 @@ import { carregarPagina } from "../modulos/navegacao.js";
 import { divisor, larguraSalva } from "../modulos/paineis-sessao.js";
 import { atualizarPermissao, rotuloSessao } from "../modulos/permissoes-sessao.js";
 import { abrirTerminal, travarAjustes } from "../modulos/terminal.js";
-import { logoMarca } from "../modulos/logos.js";
+import { GRUPOS_SESSOES, agruparProvedores, logoMarca } from "../modulos/logos.js";
 import { $, PAGINAS, api, botao, cartao, esc, escolha, estadoSessao, fecharEscolhas, relogio, toast, vazio } from "../painel.js";
 import { compartilhado, carregadas } from "../modulos/estado.js";
 
@@ -62,7 +62,7 @@ export async function formSessao() {
   $("lado-sessao").innerHTML = `<div class="nova-sessao">${cartao("Nova sessão", `
     <label>Nome<input id="ns-nome" placeholder="Ligatia — testes" autocomplete="off"></label>
     <div class="segmentos" role="group" aria-label="Onde">${botao("Pasta existente", "ns-onde", 'data-onde="existente" aria-pressed="true"')}${botao("Projeto novo", "ns-onde", 'data-onde="novo" aria-pressed="false"')}</div>
-    <div class="segmentos" role="group" aria-label="Agente">${motores.map((a) => botao(`${logoMarca(a.id)}${esc(a.nome)}`, "ns-motor", `data-motor="${esc(a.id)}" aria-pressed="${padrao === a.id}"`)).join("")}</div>
+    ${agruparProvedores(motores, GRUPOS_SESSOES, (a) => botao(`${logoMarca(a.id)}${esc(a.nome)}`, "ns-motor", `data-motor="${esc(a.id)}" aria-pressed="${padrao === a.id}"`))}
     <label id="ns-campo-pasta">Pasta<input id="ns-pasta" class="mono" list="ns-pastas" placeholder="~/projetos/…" autocomplete="off" spellcheck="false"></label>
     <datalist id="ns-pastas">${pastas.map((p) => `<option value="${esc(p)}">`).join("")}</datalist>
     <label id="ns-campo-projeto" hidden>Nome da pasta<input id="ns-projeto" class="mono" placeholder="minha-loja" autocomplete="off" spellcheck="false"></label>
