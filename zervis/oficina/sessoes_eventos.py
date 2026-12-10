@@ -251,6 +251,8 @@ def _terminal_saiu(n: "Sessoes", id_: str, codigo: int, *, resumo_chave: str = "
         s = n.ler(id_)
         if s.motor == "codex":
             aimemory.capturar_codex(s.sdk_sessao, s.onde, "", "", encerrar=True)
+        elif s.motor in (antigravity.MOTOR, opencode.MOTOR):
+            aimemory.capturar_sessao(s.motor, s.sdk_sessao, s.onde, "", "", encerrar=True)
         if s.motor == antigravity.MOTOR and not _antigravity_viva_na_pasta(n, s.onde):
             with contextlib.suppress(OSError):
                 antigravity.limpar_conectores(s.onde)
@@ -457,6 +459,10 @@ def _fim_do_turno(n: "Sessoes", id_: str, resposta: str, conversa: str = "") -> 
     )
     if final.motor == "codex":
         aimemory.capturar_codex(final.sdk_sessao, final.onde, final.ultimo_pedido, resposta)
+    elif final.motor in (antigravity.MOTOR, opencode.MOTOR):
+        aimemory.capturar_sessao(
+            final.motor, final.sdk_sessao, final.onde, final.ultimo_pedido, resposta
+        )
     n._registrar_custo(final, conversa)
     if n.ao_terminar is not None:
         try:

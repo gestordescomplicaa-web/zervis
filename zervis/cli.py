@@ -200,8 +200,9 @@ def _verificar_navegador() -> Verificacao:
 def verificacoes(rodar: Rodar = rodar, responde: Responde = painel_responde) -> list[Verificacao]:
     from zervis import lugares, modulos
     from zervis.atendimento import preparar_go
-    from zervis.cerebro import acesso, agy
+    from zervis.cerebro import acesso, agy, api_brain
     from zervis.config import ConfigInvalida, carregar
+    from zervis.oficina import opencode
     from zervis.preparar import faltando
     from zervis.sistema import maquina as maquina_atual
     from zervis.sistema.catalogo import tem_omarchy
@@ -243,8 +244,15 @@ def verificacoes(rodar: Rodar = rodar, responde: Responde = painel_responde) -> 
         else Verificacao("Painel", False, f"Sem resposta na porta {numero}.", "zervis logs")
     )
     agentes = [a["nome"] for a in acesso.agentes() if a["logado"]]
+    if acesso.situacao().get("metodo") == "chave" and "Claude" not in agentes:
+        agentes.append("Anthropic API")
     if agy.instalado():
         agentes.append("Antigravity")
+    for pid, info in api_brain.PROVEDORES.items():
+        if api_brain.ler_chave(pid):
+            agentes.append(info.nome)
+    if opencode.instalado() and opencode.credenciais_presentes()[0]:
+        agentes.append("OpenCode")
     lista.append(
         Verificacao("Agente (Claude, Codex ou Antigravity)", True, ", ".join(agentes))
         if agentes
@@ -544,11 +552,29 @@ def uninstall(
 # --- entrada -----------------------------------------------------------------------------------
 
 
+def perfis() -> int:
+    """Lista os perfis locais (`zervis -p <nome> ...`)."""
+    from zervis import lugares
+
+    for p in lugares.listar_perfis():
+        marca = "*" if p["ativo"] else " "
+        print(f"{marca} {p['nome']:<16} config={p['config']}  dados={p['dados']}")
+    print("Uso: zervis -p <perfil> <comando>")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     partes = argparse.ArgumentParser(prog="zervis", description="Cuida da instalação do Zérvis.")
+    partes.add_argument(
+        "-p",
+        "--perfil",
+        default="",
+        help="perfil isolado de config/dados/estado (equivalente a ZERVIS_PERFIL)",
+    )
     sub = partes.add_subparsers(dest="acao", metavar="comando")
     sub.add_parser("status", help="se o serviço está de pé, a versão e o painel")
     sub.add_parser("doctor", help="cada função, disponível ou não, e como resolver")
+    sub.add_parser("perfis", help="lista os perfis locais (use com -p <nome>)")
     atualizar = sub.add_parser("update", help="atualiza e reinicia; volta se o painel não subir")
     atualizar.add_argument(
         "--desenvolvimento", action="store_true", help="segue a master, não as versões publicadas"
@@ -569,6 +595,16 @@ def main(argv: list[str] | None = None) -> int:
         add_help=False,
     )
     args, resto = partes.parse_known_args(argv)
+    if args.perfil:
+        from zervis import lugares
+
+        try:
+            limpo = lugares.validar_perfil(args.perfil)
+        except ValueError as erro:
+            print(str(erro), file=sys.stderr)
+            return 2
+        os.environ[ambiente.nome("PERFIL")] = limpo
+        lugares.recarregar()
     if args.acao == "avaliar":
         from zervis.avaliacao.__main__ import main as avaliar
 
@@ -583,6 +619,8 @@ def main(argv: list[str] | None = None) -> int:
         return status()
     if args.acao == "doctor":
         return doctor()
+    if args.acao == "perfis":
+        return perfis()
     if args.acao == "update":
         return update(desenvolvimento=args.desenvolvimento)
     if args.acao == "uninstall":
