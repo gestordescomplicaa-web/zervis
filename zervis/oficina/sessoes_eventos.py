@@ -180,9 +180,17 @@ def _abrir_terminal(
             opencode.preparar_plugin(s.onde)
         except OSError as erro:
             ses.log.warning("sessão %s sem plugin no OpenCode: %s", id_, erro)
+        instrucoes: list[Path] = []
+        try:
+            if arq_mem := opencode.preparar_instrucoes_memoria(n._dir(id_), Path(s.pasta)):
+                instrucoes.append(arq_mem)
+        except OSError as erro:
+            ses.log.warning("sessão %s sem orientação de memória no OpenCode: %s", id_, erro)
         segredos = {
             **opencode.ambiente_chaves(),
-            **opencode.ambiente(s, n.eventos(id_), chave, permissao, externos),
+            **opencode.ambiente(
+                s, n.eventos(id_), chave, permissao, externos, instrucoes=instrucoes
+            ),
         }
     if chave:
         segredos = {**segredos, ses.VARIAVEL_PERMISSAO: chave}

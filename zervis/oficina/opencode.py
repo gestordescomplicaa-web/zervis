@@ -27,11 +27,13 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 from zervis import lugares
 from zervis.cerebro import mcp_externo
+from zervis.memoria import aimemory
 from zervis.oficina.permissoes import PRAZO_S
 
 MOTOR = "opencode"
@@ -217,11 +219,34 @@ def conectores(externos: mcp_externo.Externos) -> dict[str, dict[str, Any]]:
     return servidores
 
 
-def config_inline(s: Any, externos: mcp_externo.Externos | None = None) -> str:
-    """JSON para `OPENCODE_CONFIG_CONTENT`: conectores MCP, bloqueios e modelo da sessão."""
+def preparar_instrucoes_memoria(pasta_sessao: Path, pasta_projeto: Path) -> Path | None:
+    """Grava a orientação do ai-memory na pasta interna da sessão (0600, fora do projeto)."""
+    texto = aimemory.orientacao(pasta_projeto).strip()
+    if not texto:
+        return None
+    pasta_sessao.mkdir(parents=True, exist_ok=True)
+    destino = pasta_sessao / "aimemory-opencode.md"
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", dir=pasta_sessao, prefix=".aimemory-", suffix=".md", delete=False
+    ) as f:
+        f.write(texto + "\n")
+        temporario = Path(f.name)
+    os.chmod(temporario, 0o600)
+    temporario.replace(destino)
+    return destino
+
+
+def config_inline(
+    s: Any,
+    externos: mcp_externo.Externos | None = None,
+    instrucoes: Sequence[Path] = (),
+) -> str:
+    """JSON para `OPENCODE_CONFIG_CONTENT`: conectores MCP, bloqueios, instruções e modelo."""
     cfg: dict[str, Any] = {}
     if modelo := str(getattr(s, "modelo", "") or "").strip():
         cfg["model"] = modelo
+    if caminhos := [str(p) for p in instrucoes]:
+        cfg["instructions"] = caminhos
     if externos is not None:
         if servidores := conectores(externos):
             cfg["mcp"] = {"servers": servidores}
@@ -269,6 +294,7 @@ def ambiente(
     chave: str = "",
     endereco: str = "",
     externos: mcp_externo.Externos | None = None,
+    instrucoes: Sequence[Path] = (),
 ) -> dict[str, str]:
     """Variáveis de ambiente da sessão OpenCode: eventos, permissão por voz/painel e MCP inline."""
     variaveis: dict[str, str] = {"ZE_EVENTOS": str(eventos)}
@@ -278,7 +304,7 @@ def ambiente(
             "ZE_PERMISSAO_URL": endereco,
             "ZE_PERMISSAO_PRAZO": str(PRAZO_GANCHO_S - 10),
         }
-    if inline := config_inline(s, externos):
+    if inline := config_inline(s, externos, instrucoes=instrucoes):
         variaveis["OPENCODE_CONFIG_CONTENT"] = inline
     return variaveis
 

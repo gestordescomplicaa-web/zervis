@@ -402,7 +402,7 @@ def passagem(n: "Sessoes", s: ses.Sessao, motor: str) -> str:
     git = "\n".join(
         p
         for p in (
-            ses._git(s.onde, "ses.log", "--oneline", "-5").stdout.strip(),
+            ses._git(s.onde, "log", "--oneline", "-5").stdout.strip(),
             ses._git(s.onde, "status", "--short").stdout.strip(),
         )
         if p
