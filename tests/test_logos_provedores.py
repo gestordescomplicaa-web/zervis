@@ -61,3 +61,53 @@ def test_sessoes_usa_logo_do_agente_no_avatar_e_atualiza_na_troca() -> None:
     assert "avatarSessao(sessao)" in codigo
     assert "mudouMotor" in codigo
     assert "listaSessoes()" in codigo
+
+
+@pytest.mark.skipif(NODE is None, reason="sem node na máquina")
+def test_agrupar_provedores_separa_assinaturas_e_api() -> None:
+    cerebros = [
+        "claude",
+        "codex",
+        "antigravity",
+        "gemini_api",
+        "openrouter",
+        "openai",
+        "omniroute",
+        "local",
+    ]
+    rapidas = [
+        "contas",
+        "plano",
+        "codex",
+        "antigravity",
+        "gemini",
+        "openai",
+        "anthropic",
+        "openrouter",
+        "ponte",
+        "omniroute",
+    ]
+    sessoes = ["claude", "codex", "antigravity", "opencode"]
+    script = (
+        "import { GRUPOS_CEREBRO, GRUPOS_RAPIDAS, GRUPOS_SESSOES, agruparProvedores } "
+        f"from {json.dumps(LOGOS.as_uri())};\n"
+        "const item = (id) => ({ id });\n"
+        "const btn = (x) => `<b data-id='${x.id}'></b>`;\n"
+        f"const htmlC = agruparProvedores({json.dumps(cerebros)}.map(item), GRUPOS_CEREBRO, btn);\n"
+        f"const htmlR = agruparProvedores({json.dumps(rapidas)}.map(item), GRUPOS_RAPIDAS, btn);\n"
+        f"const htmlS = agruparProvedores({json.dumps(sessoes)}.map(item), GRUPOS_SESSOES, btn);\n"
+        "console.log(JSON.stringify({ htmlC, htmlR, htmlS }));\n"
+    )
+    feito = subprocess.run(  # noqa: S603 (node oficial, script de teste local)
+        [str(NODE), "--input-type=module", "-e", script],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
+    )
+    dados = json.loads(feito.stdout)
+    assert "Assinaturas" in dados["htmlC"] and "Chave de API" in dados["htmlC"]
+    assert "Gateway / Local" in dados["htmlC"]
+    assert "Assinaturas" in dados["htmlR"] and "Chave de API" in dados["htmlR"]
+    assert "Gateway / Ponte" in dados["htmlR"]
+    assert "Assinaturas" in dados["htmlS"] and "API · 75+ provedores" in dados["htmlS"]

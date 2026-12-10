@@ -113,7 +113,7 @@ export const ACOES = {
   "sessoes-agente": async (b) => {
     const r = await ocupado(b, () => api("sessoes/agente", { agente: b.dataset.agente }));
     compartilhado.contasTela = r;
-    b.parentElement?.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    b.closest(".cartao")?.querySelectorAll('[data-acao="sessoes-agente"]').forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
     toast(r.aviso);
   },
   "conta-usar": async (b) => {

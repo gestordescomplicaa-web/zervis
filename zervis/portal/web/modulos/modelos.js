@@ -1,7 +1,7 @@
 import { $, api, botao, confirmar, esc, item, mostrar, ocupado, sub, toast, valorCampo, xis } from "../painel.js";
 import { ACOES, recarregar } from "./acoes.js";
 import { compartilhado, carregadas } from "./estado.js";
-import { logoMarca } from "./logos.js";
+import { GRUPOS_CEREBRO, TIPO_CONTA, agruparProvedores, logoMarca } from "./logos.js";
 
 // --- Modelos: provedor, modelo e chave ---
 
@@ -23,9 +23,9 @@ export function desenharChave() {
 
 // --- Perfil e acesso ao Claude (também na configuração inicial) ---
 
-const seletorAgente = (atual, lista = compartilhado.agentes) => `<div class="segmentos" role="group" aria-label="Agente">${lista.map((a) => a.disponivel
+const seletorAgente = (atual, lista = compartilhado.agentes) => agruparProvedores(lista, GRUPOS_CEREBRO, (a) => a.disponivel
   ? `<button type="button" data-acao="cerebro-escolher" data-agente="${esc(a.id)}" aria-pressed="${a.id === atual}">${logoMarca(a.id)}${esc(a.nome)}</button>`
-  : `<button type="button" disabled>${logoMarca(a.id)}${esc(a.nome)} <small>Em breve</small></button>`).join("")}</div>`;
+  : `<button type="button" disabled>${logoMarca(a.id)}${esc(a.nome)} <small>Em breve</small></button>`);
 
 export function camposPerfil(cfg) {
   const p = cfg.perfil;
@@ -246,7 +246,7 @@ export function desenharContas() {
   if (!area) return;
   area.innerHTML = `<div class="cabeca"><h2>Contas</h2></div>
     ${sub("Contas dos agentes nesta máquina. O login é feito no próprio agente; o Zé só usa.")}
-    ${compartilhado.contasTela.agentes.map((ag) => `<h3 class="subtitulo">${logoMarca(ag.id)} ${esc(ag.nome)}${ag.instalado ? "" : ' <span class="etiqueta">Não instalado</span>'}</h3>
+    ${compartilhado.contasTela.agentes.map((ag) => `<h3 class="subtitulo">${logoMarca(ag.id)} ${esc(ag.nome)}${TIPO_CONTA[ag.id] ? ` <span class="etiqueta">${esc(TIPO_CONTA[ag.id])}</span>` : ""}${ag.instalado ? "" : ' <span class="etiqueta">Não instalado</span>'}</h3>
       <div class="itens">${ag.instalado ? ag.contas.map((c) => linhaConta(ag, c) + caixaLogin(c)).join("") : caixaInstalarCli(ag)}</div>
       ${!ag.instalado || ag.varias === false ? "" : `<div class="add"><input data-nova-conta="${esc(ag.id)}" placeholder="Nome de outra conta do ${esc(ag.nome)}" maxlength="40" autocomplete="off">${botao("Adicionar", "conta-adicionar", `data-agente="${esc(ag.id)}"`)}</div>`}
       ${(ag.provedores || []).map(adicionarProvedor).join("")}`).join("")}
