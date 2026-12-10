@@ -317,25 +317,42 @@ class ServicoAtendimento:
             self._ligacao_feita(evento)
         elif evento.get("tipo") == "camera_conversa":
             self._camera_conversa(evento)
-        elif evento.get("tipo") in ("grupo_resposta", "grupo_pedido"):
+        elif evento.get("tipo") in ("grupo_resposta", "grupo_pedido", "grupo_alerta"):
             self._evento_do_grupo(evento)
 
     # --- o Zé nos grupos das empresas (ADR 0108) ----------------------------------------------
 
     def _evento_do_grupo(self, evento: dict[str, Any]) -> None:
-        """O agente do grupo respondeu (vai à Atividade) ou encaminhou um pedido: o aviso vem a
-        você, falado e no seu WhatsApp (o número autorizado), porque o grupo não manda em nada."""
+        """O agente do grupo respondeu (vai à Atividade), atingiu cota ou encaminhou um pedido:
+        o aviso vem a você, falado e no seu WhatsApp (o número autorizado), porque o grupo não
+        manda em nada."""
         empresa, quem = str(evento.get("empresa", "")), str(evento.get("quem", ""))
+        area = str(evento.get("area", ""))
+        rotulo = f"{empresa} ({area})" if area else empresa
+        if evento.get("tipo") == "grupo_alerta":
+            alerta = str(evento.get("alerta", "")).strip()
+            if not alerta:
+                return
+            atividade.PADRAO.registrar("execucao", alerta, origem="grupo")
+            self._avisar_resultado(alerta)
+            ligada, numeros = whatsapp.conversa()
+            if ligada and numeros:
+                chave = hashlib.sha256(f"grupo-alerta:{alerta}:{time.time()}".encode()).hexdigest()[
+                    :24
+                ]
+                with contextlib.suppress(cliente.CentralErro):
+                    self.n.central.enviar(alerta, chave, telefone=numeros[0])
+            return
         if evento.get("tipo") == "grupo_resposta":
             atividade.PADRAO.registrar(
-                "execucao", f"Grupo {empresa}: respondeu a {quem}", origem="grupo",
+                "execucao", f"Grupo {rotulo}: respondeu a {quem}", origem="grupo",
                 pergunta=str(evento.get("pergunta", "")), resposta=str(evento.get("resposta", "")),
             )  # fmt: skip
             return
         pedido = str(evento.get("pedido", ""))
-        texto = f"{empresa}: {quem} pediu no grupo: {pedido}."
+        texto = f"{rotulo}: {quem} pediu no grupo: {pedido}."
         atividade.PADRAO.registrar(
-            "execucao", f"Grupo {empresa}: pedido encaminhado", origem="grupo", pedido=pedido
+            "execucao", f"Grupo {rotulo}: pedido encaminhado", origem="grupo", pedido=pedido
         )
         self._avisar_resultado(texto)
         ligada, numeros = whatsapp.conversa()

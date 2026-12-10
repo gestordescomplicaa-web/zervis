@@ -231,6 +231,8 @@
     "empresas/grupos",
     "empresas/salvar",
     "empresas/remover",
+    "empresas/grupo/salvar",
+    "empresas/grupo/remover",
     "prospeccao/salvar",
     "prospeccao/apify",
     "prospeccao/buscar",

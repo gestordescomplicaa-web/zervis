@@ -28,10 +28,12 @@ def _cadastro(tmp_path: Path) -> emp.Empresas:
     return cadastro
 
 
-def _msg(texto: str, chat: str = LIGADO, **campos: Any) -> Recebida:
+def _msg(
+    texto: str, chat: str = LIGADO, telefone: str = "5511999990000", **campos: Any
+) -> Recebida:
     padrao: dict[str, Any] = {"grupo": True, "grupo_nome": "Padaria", "quando": time.time()}
     return Recebida(
-        f"s:{abs(hash((texto, time.monotonic())))}", "Ana", "5511999990000", texto,
+        f"s:{abs(hash((texto, time.monotonic())))}", "Ana", telefone, texto,
         chat=chat, **{**padrao, **campos},
     )  # fmt: skip
 
@@ -224,3 +226,92 @@ def test_pedido_encaminhado_chega_a_voce(tmp_path: Path, monkeypatch: pytest.Mon
     )  # fmt: skip
     texto = "Padaria: Ana pediu no grupo: pausar a campanha."
     assert enviadas == [("5511988887777", texto)] and linha == [texto]
+
+    # Alerta de cota também notifica o gestor e registra na Atividade.
+    servico._evento_da_central(
+        {"tipo": "grupo_alerta", "alerta": "Padaria · Financeiro: atingiu 80% do limite diário."}
+    )
+    assert enviadas[-1][1] == "Padaria · Financeiro: atingiu 80% do limite diário."
+
+
+def test_cota_de_tokens_bloqueia_antes_do_modelo_e_filtra_autorizados(tmp_path: Path) -> None:
+    """Quando o grupo atinge a cota diária de tokens, o modelo NÃO é chamado (0 token gasto)."""
+    FIN = "120363000000000021@g.us"
+    DES = "120363000000000022@g.us"
+    cadastro = emp.Empresas(tmp_path / "config" / "empresas.json", tmp_path / "dados")
+    padaria = cadastro.salvar("Padaria", FIN, "Padaria Fin", ligada=True)
+    cadastro.salvar_grupo(
+        padaria.id,
+        FIN,
+        nome="Padaria Fin",
+        area="Financeiro",
+        instrucoes="Responda só sobre caixa.",
+        limite_tokens_dia=500,
+        acao_limite="bloquear",
+        autorizados=["5511999990000"],
+        grupo_id="geral",
+    )
+    cadastro.salvar_grupo(
+        padaria.id,
+        DES,
+        nome="Padaria Design",
+        area="Design",
+        instrucoes="Foco em artes.",
+        limite_tokens_dia=5000,
+    )
+
+    class MotorComUso(MotorFalso):
+        modelo = "claude-sonnet-5-5"
+
+        def __init__(self, resposta: str) -> None:
+            super().__init__(resposta)
+            self.chamadas = 0
+            self.uso: dict[str, int] = {"input_tokens": 400, "output_tokens": 200}
+
+        async def gerar(self, sistema: str, mensagens: list[dict[str, str]]) -> AsyncIterator[str]:
+            self.chamadas += 1
+            async for p in super().gerar(sistema, mensagens):
+                yield p
+
+    motor = MotorComUso("Caixa fechado em R$ 5.000.")
+    enviadas: list[tuple[str, str]] = []
+    eventos: list[tuple[str, dict[str, Any]]] = []
+
+    def enviar(chat: str, texto: str, _chave: str) -> str:
+        enviadas.append((chat, texto))
+        return f"s:{len(enviadas)}"
+
+    grupos = g.Grupos(
+        lambda: cast(Motor, motor),
+        enviar,
+        lambda tipo, **dados: eventos.append((tipo, dados)),
+        cadastro=cadastro,
+        agrupar_s=0.03,
+        intervalo_s=0,
+    )
+    try:
+        # 1) Colaborador fora da lista autorizada no Financeiro é ignorado.
+        grupos.receber(_msg("Zé, qual o saldo?", chat=FIN, telefone="5511900001111"))
+        time.sleep(0.15)
+        assert motor.chamadas == 0 and enviadas == []
+
+        # 2) Colaborador autorizado (mesmo sem 9º dígito!) recebe resposta e gasta 600 > 500 tokens.
+        grupos.receber(_msg("Zé, qual o saldo?", chat=FIN, telefone="551199990000"))
+        _esperar(lambda: len(enviadas) == 1)
+        assert motor.chamadas == 1
+        assert "Financeiro" in motor.sistemas[0] and "Responda só sobre caixa." in motor.sistemas[0]
+
+        # 3) Próximo pedido no Financeiro bate no teto (600 >= 500): NÃO chama o modelo!
+        grupos.receber(_msg("Zé, e ontem?", chat=FIN, telefone="5511999990000"))
+        _esperar(lambda: len(enviadas) == 2)
+        assert motor.chamadas == 1  # zero chamada extra ao LLM!
+        assert "Limite diário de tokens" in enviadas[1][1]
+        assert any(t == "grupo_alerta" for t, _ in eventos)
+
+        # 4) O grupo Design da MESMA empresa tem cota própria e continua respondendo normalmente.
+        grupos.receber(_msg("Zé, qual o formato do post?", chat=DES, telefone="5511900001111"))
+        _esperar(lambda: len(enviadas) == 3)
+        assert motor.chamadas == 2
+        assert "Design" in motor.sistemas[1] and "Foco em artes." in motor.sistemas[1]
+    finally:
+        grupos.parar()
