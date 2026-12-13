@@ -50,9 +50,11 @@ class AcoesCerebro(Pagina):
                     ("plano", modelos.do_cerebro("claude")),
                     ("codex", modelos.do_cerebro("codex")),
                     ("antigravity", modelos.do_cerebro("antigravity")),
+                    ("opencode", modelos.do_cerebro("opencode")),
                     ("gemini", api_brain.modelos_padrao("gemini_api")),
                     ("anthropic", modelos.CLAUDE),
                     ("omniroute", [{"id": r, "nome": r} for r in self.n.modelos_do_omniroute()]),
+                    ("local", local.que_funcionam(self.n.cfg["cerebro"]["local_endereco"])),
                 )
             },
             "chaves": {
@@ -105,7 +107,7 @@ class AcoesCerebro(Pagina):
                 "omniroute": omni,
                 "api": api_brain.info_painel(provedor),
             }
-        com_lista = ("claude", "codex", "antigravity")
+        com_lista = ("claude", "codex", "antigravity", "opencode")
         lista = modelos.do_cerebro(provedor) if provedor in com_lista else []
         return {
             "provedor": provedor,
@@ -133,7 +135,15 @@ class AcoesCerebro(Pagina):
 
     def escolher_cerebro(self, dados: dict[str, Any]) -> dict[str, Any]:
         agente = str(dados.get("agente", ""))
-        permitidos = ("claude", "codex", "antigravity", "omniroute", "local", *api_brain.PROVEDORES)
+        permitidos = (
+            "claude",
+            "codex",
+            "antigravity",
+            "opencode",
+            "omniroute",
+            "local",
+            *api_brain.PROVEDORES,
+        )
         if agente not in permitidos:
             raise PedidoInvalido("Agente desconhecido.")
         aviso = self.n.trocar_cerebro(catalogo_provedor(agente))

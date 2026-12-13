@@ -36,7 +36,16 @@ PRECOS_POR_MILHAO: tuple[tuple[str, tuple[float, float, float, float]], ...] = (
 )
 PRECO_PADRAO = (3.00, 0.30, 3.75, 15.00)
 PROVEDORES_API = frozenset(
-    {"omniroute", "openai", "anthropic", "google", "gemini", "gemini_api", "openrouter"}
+    {
+        "omniroute",
+        "openai",
+        "anthropic",
+        "anthropic_api",
+        "google",
+        "gemini",
+        "gemini_api",
+        "openrouter",
+    }
 )
 
 

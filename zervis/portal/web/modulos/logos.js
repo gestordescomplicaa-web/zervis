@@ -28,6 +28,7 @@ const MAPA = {
   claude: "claude",
   plano: "claude",
   anthropic: "claude",
+  anthropic_api: "claude",
   codex: "openai",
   openai: "openai",
   gpt: "openai",
@@ -56,15 +57,15 @@ export function logoMarca(id, tamanho = 16) {
 }
 
 export const GRUPOS_CEREBRO = [
-  { titulo: "Assinaturas", ids: ["claude", "codex", "antigravity"] },
-  { titulo: "Chave de API", ids: ["gemini_api", "openrouter", "openai"] },
+  { titulo: "Assinaturas", ids: ["claude", "codex", "antigravity", "opencode"] },
+  { titulo: "Chave de API", ids: ["anthropic_api", "gemini_api", "openrouter", "openai"] },
   { titulo: "Gateway / Local", ids: ["omniroute", "local"] },
 ];
 
 export const GRUPOS_RAPIDAS = [
-  { titulo: "Assinaturas", ids: ["contas", "plano", "codex", "antigravity"] },
+  { titulo: "Assinaturas", ids: ["contas", "plano", "codex", "antigravity", "opencode"] },
   { titulo: "Chave de API", ids: ["gemini", "openai", "anthropic", "openrouter"] },
-  { titulo: "Gateway / Ponte", ids: ["omniroute", "ponte"] },
+  { titulo: "Gateway / Local", ids: ["omniroute", "ponte", "local"] },
 ];
 
 export const GRUPOS_SESSOES = [

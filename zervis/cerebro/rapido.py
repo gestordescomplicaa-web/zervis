@@ -47,6 +47,7 @@ from zervis.cerebro.motores import MotorAntigravity as MotorAntigravity
 from zervis.cerebro.motores import MotorCodex as MotorCodex
 from zervis.cerebro.motores import MotorContas as MotorContas
 from zervis.cerebro.motores import MotorErro as MotorErro
+from zervis.cerebro.motores import MotorLocal as MotorLocal
 from zervis.cerebro.motores import MotorOpenAI as MotorOpenAI
 from zervis.cerebro.motores import MotorPlano as MotorPlano
 from zervis.cerebro.motores import _dados_sse as _dados_sse
@@ -124,10 +125,10 @@ def _do_ambiente(motor: str) -> str:
 
 
 MOTORES = {
-    *("plano", "codex", "contas", "antigravity"),
-    *("gemini", "openai", "openrouter", "anthropic", "ponte", "omniroute"),
+    *("plano", "codex", "contas", "antigravity", "opencode"),
+    *("gemini", "openai", "openrouter", "anthropic", "ponte", "omniroute", "local"),
 }
-SEM_MODELO = ("codex", "contas", "antigravity")  # vazio: o padrão da conta
+SEM_MODELO = ("codex", "contas", "antigravity", "opencode", "local")  # vazio: o padrão da conta
 
 
 def palavras(texto: str) -> list[str]:
@@ -292,6 +293,15 @@ def criar_motor(
         if not agy.instalado():
             raise MotorErro("O Antigravity não está instalado.")
         return MotorAntigravity(modelo, pasta / "antigravity", foto)
+    if nome == "opencode":
+        from zervis.cerebro import opencode_brain
+
+        if not opencode_brain.instalado():
+            raise MotorErro("O OpenCode não está instalado.")
+        return opencode_brain.MotorOpenCode(modelo, pasta / "opencode")
+    if nome == "local":
+        endereco_local = str(via.get("endereco") or "") or "http://127.0.0.1:11434"
+        return MotorLocal(modelo or "gemma4:e4b", endereco_local)
     if nome == "contas":
         cs = contas.Contas()
         motores: list[Motor] = []
