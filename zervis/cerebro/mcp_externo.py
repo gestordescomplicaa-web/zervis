@@ -33,6 +33,7 @@ import logging
 import os
 import re
 import tomllib
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -311,4 +312,23 @@ def para_projeto(
         bloqueadas=[f for f in todos.bloqueadas if f.startswith(prefixos)],
         nomes={k: v for k, v in todos.nomes.items() if v in escolhidos},
         projeto=str(pasta),
+    )
+
+
+def filtrar_grupo(externos: Externos, conectores: Iterable[str]) -> Externos:
+    """Subconjunto estrito de `externos` liberado para um grupo/setor específico da empresa.
+    Lista vazia devolve zero conectores (falhar fechado)."""
+    permitidos = {str(c).strip() for c in conectores if str(c).strip()}
+    if not permitidos:
+        return Externos(projeto=externos.projeto)
+    ativos = {n: c for n, c in externos.servidores.items() if n in permitidos}
+    if not ativos:
+        return Externos(projeto=externos.projeto)
+    prefixos = tuple(f"mcp__{n}__" for n in ativos)
+    return Externos(
+        servidores=ativos,
+        livres=[f for f in externos.livres if f.startswith(prefixos)],
+        bloqueadas=[f for f in externos.bloqueadas if f.startswith(prefixos)],
+        nomes={k: v for k, v in externos.nomes.items() if v in ativos},
+        projeto=externos.projeto,
     )

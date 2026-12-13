@@ -595,17 +595,17 @@ class Central:
         if rota == ("POST", "/whatsapp/desconectar"):
             self.whatsapp.desconectar()
             return 200, {}
-        if rota == ("POST", "/whatsapp/enviar"):
-            # A resposta que você ditou ao Zé para um lead (ADR 0053), já aprovada pela voz.
+        if rota in (("POST", "/whatsapp/enviar"), ("POST", "/whatsapp/enviar-grupo")):
             texto = str(corpo.get("texto", "")).strip()
             if not 0 < len(texto) <= TEXTO_ENVIADO_MAXIMO:
                 return 400, {"erro": "Texto vazio ou longo demais."}
-            ident = self.whatsapp.enviar(
-                str(corpo.get("telefone", "")),
-                texto,
-                str(corpo.get("chave", ""))[:80],
-                chat=str(corpo.get("chat", "")),
-            )
+            chave = str(corpo.get("chave", ""))[:80]
+            if rota[1] == "/whatsapp/enviar-grupo":
+                ident = self.whatsapp.enviar_ao_grupo(str(corpo.get("chat", "")), texto, chave)
+            else:
+                ident = self.whatsapp.enviar(
+                    str(corpo.get("telefone", "")), texto, chave, chat=str(corpo.get("chat", ""))
+                )
             return 200, {"id": ident}
         if rota == ("GET", "/whatsapp/agenda"):
             return 200, {"contatos": self.whatsapp.agenda()}

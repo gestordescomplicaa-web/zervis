@@ -317,15 +317,19 @@ class ServicoAtendimento:
             self._ligacao_feita(evento)
         elif evento.get("tipo") == "camera_conversa":
             self._camera_conversa(evento)
-        elif evento.get("tipo") in ("grupo_resposta", "grupo_pedido", "grupo_alerta"):
+        elif str(evento.get("tipo", "")).startswith("grupo_"):
             self._evento_do_grupo(evento)
 
     # --- o Zé nos grupos das empresas (ADR 0108) ----------------------------------------------
 
     def _evento_do_grupo(self, evento: dict[str, Any]) -> None:
         """Resposta, alerta de cota ou pedido encaminhado de um grupo de empresa (ADR 0108)."""
+        from zervis import empresas_harness
         from zervis.atendimento import grupos as grupos_mod
 
+        if evento.get("tipo") == "grupo_chamado":  # MCP/Composio do setor, no núcleo
+            empresas_harness.do_nucleo(self.n, self._evento_do_grupo).receber(evento)
+            return
         titulo, aviso, extras = grupos_mod.descrever_evento(evento)
         if titulo:
             atividade.PADRAO.registrar("execucao", titulo, origem="grupo", **extras)
