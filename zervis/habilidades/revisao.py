@@ -339,52 +339,27 @@ SISTEMA = "Você revisa conversas para um assistente aprender. Responda só com 
 
 
 async def perguntar_ao_modelo(
-    prompt: str, modelo: str, pasta: Path, pensamento: int = 1500, sistema: str = ""
+    prompt: str,
+    modelo: str,
+    pasta: Path,
+    pensamento: int = 1500,
+    sistema: str = "",
+    *,
+    papel: str = "fundo",
+    override: str = "",
+    permitir_fallback: bool | None = None,
 ) -> tuple[str, dict[str, Any] | None]:
-    """Uma consulta só, sem ferramentas, pela assinatura do Claude Code (ADR 0011: modelo menor)."""
-    from claude_agent_sdk import (
-        AssistantMessage,
-        ClaudeAgentOptions,
-        ResultMessage,
-        TextBlock,
-        query,
-    )
+    """Consulta de 1 turno via `despacho.consultar_texto` (respeita papel e Fila de Switch Auto)."""
+    from zervis.cerebro import despacho
 
-    from zervis.cerebro import acesso
-
-    async def consultar(ambiente: dict[str, str]) -> tuple[str, dict[str, Any] | None]:
-        opcoes = ClaudeAgentOptions(
-            system_prompt=sistema or SISTEMA,  # outra consulta (a nota do dia) traz a sua
-            tools=[],
-            allowed_tools=[],
-            permission_mode="default",
-            setting_sources=[],
-            strict_mcp_config=True,
-            model=modelo,
-            cwd=str(pasta),
-            max_turns=1,
-            env=ambiente,
-            # Prova de 06/10/2026 na mesma conversa: pensamento livre gastou 2.744 tokens em 27 s;
-            # sem pensar (4 s) perdeu a correção de estilo; 1.500 de orçamento pegou estilo na
-            # memória e a regra numa skill de classe, como o Hermes, em 11 s com o Haiku.
-            thinking={"type": "enabled", "budget_tokens": pensamento}
-            if pensamento
-            else {"type": "disabled"},
-        )
-        texto, uso = "", None
-        async for msg in query(prompt=prompt, options=opcoes):
-            acesso.conferir(msg)
-            if isinstance(msg, AssistantMessage):
-                texto += "".join(b.text for b in msg.content if isinstance(b, TextBlock))
-            elif isinstance(msg, ResultMessage):
-                uso = msg.usage
-        return texto, uso
-
-    from zervis.cerebro import agy, codex
-
-    return await acesso.com_reserva(
-        consultar,
-        "a revisão e a nota do dia",
-        reserva=lambda: agy.consultar(prompt, sistema or SISTEMA, pasta / "antigravity"),
-        codex_reserva=lambda: codex.consultar(prompt, sistema or SISTEMA, pasta / "codex"),
+    # `modelo` legado (ex.: "claude-haiku-4-5-20251001" da config) só força provedor quando
+    # `override` foi passado explicitamente; sem override, segue a fila/papel configurados.
+    return await despacho.consultar_texto(
+        papel,
+        prompt,
+        sistema=sistema or SISTEMA,
+        override=override,
+        permitir_fallback=permitir_fallback,
+        pasta=pasta,
+        pensamento_tokens=pensamento,
     )

@@ -99,7 +99,9 @@ def _perguntar_ao_modelo(prompt: str, sistema: str) -> str:
     from zervis.habilidades import revisao
 
     saida, _uso = asyncio.run(
-        revisao.perguntar_ao_modelo(prompt, MODELO, lugares.DADOS / "cerebro", 0, sistema)
+        revisao.perguntar_ao_modelo(
+            prompt, MODELO, lugares.DADOS / "cerebro", 0, sistema, papel="atendimento"
+        )
     )
     return saida
 

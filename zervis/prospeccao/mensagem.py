@@ -193,7 +193,9 @@ def perguntar(prompt: str, sistema: str) -> str:
     from zervis.redes.instagram_comentarios import MODELO
 
     saida, _uso = asyncio.run(
-        revisao.perguntar_ao_modelo(prompt, MODELO, lugares.DADOS / "cerebro", 0, sistema)
+        revisao.perguntar_ao_modelo(
+            prompt, MODELO, lugares.DADOS / "cerebro", 0, sistema, papel="marketing"
+        )
     )
     return saida
 

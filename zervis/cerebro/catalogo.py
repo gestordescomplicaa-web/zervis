@@ -271,24 +271,89 @@ def montar(
         return com_reserva(reserva, cfg, pasta, extras), reserva
 
 
+def _alternativas_do_provedor(
+    pid: str,
+    atual_id: str,
+    cfg: Config,
+    pasta: Path,
+    extras: Extras | None,
+    cs: contas.Contas,
+) -> list[tuple[str, Callable[[], Brain]]]:
+    """As alternativas executáveis de um provedor na fila (inclui rodízio de várias contas)."""
+    if pid in ("claude", "codex"):
+        if shutil.which(pid) is None:
+            return []
+        atual = cs.em_uso(pid)
+        candidatas = sorted(cs.listar(pid), key=lambda c: c.id != atual.id)
+        return [
+            (conta.id, partial(criar, pid, cfg, pasta, extras, conta))
+            for conta in candidatas
+            if conta.login.is_file() and not (pid == atual_id and conta.id == atual.id)
+        ]
+    if pid == atual_id:
+        return []
+    if pid == "antigravity":
+        return (
+            [("antigravity", partial(criar, "antigravity", cfg, pasta, extras))]
+            if agy.instalado()
+            else []
+        )
+    if pid == "opencode":
+        from zervis.oficina import opencode as oficina_opencode
+
+        if opencode_brain.instalado() and oficina_opencode.credenciais_presentes()[0]:
+            return [("opencode", partial(criar, "opencode", cfg, pasta, extras))]
+        return []
+    if pid in api_brain.PROVEDORES:
+        if api_brain.ler_chave(pid):
+            return [(pid, partial(criar, pid, cfg, pasta, extras))]
+        return []
+    if pid == "omniroute":
+        if atual_id == "auto":
+            return []
+        chave = omniroute.ler_chave(cfg.caminho("cerebro", "omniroute_arquivo_chave"))
+        if chave and omniroute.no_ar(cfg["cerebro"]["omniroute_endereco"]):
+            return [("omniroute", partial(criar, "auto", cfg, pasta, extras))]
+        return []
+    if pid == "local":
+        c = cfg["cerebro"]
+        if c["modelo_local"] in local.modelos(c["local_endereco"]):
+            return [("local", partial(criar, "local", cfg, pasta, extras))]
+        return []
+    return []
+
+
 def com_reserva(id_: str, cfg: Config, pasta: Path, extras: Extras | None = None) -> Brain:
-    """O cérebro com as alternativas, na ordem: no Claude, o Antigravity primeiro (a outra
-    assinatura que quem usa escolheu para o Zé, ADR 0152), depois o Codex e as outras contas do
-    Claude; no Antigravity, as contas do Claude e do Codex; nos outros, o Antigravity por último."""
+    """O cérebro com Switch Auto seguindo a fila configurada em `roteamento.py` (inclui rodízio
+    automático entre várias contas logadas do mesmo provedor antes de passar ao próximo da fila)."""
+    from zervis.cerebro import orcamento, roteamento
+
     cerebro = criar(id_, cfg, pasta, extras)
+    rot = roteamento.ler(primeiro=id_)
+    papel_cfg = rot["papeis"].get("cerebro") or {"fallback": True}
+    if not rot.get("switch_auto", True) or not papel_cfg.get("fallback", True):
+        return cerebro
+
     cs = contas.Contas()
+    canon_atual = roteamento.canonico(id_)
     alternativas: list[tuple[str, Callable[[], Brain]]] = []
-    for agente in ("codex", "claude") if id_ == "claude" else ("claude", "codex"):
-        if shutil.which(agente) is None:
+    # Primeiro esgota outras contas logadas do próprio provedor ativo (ex.: 2ª conta Claude/Codex).
+    if canon_atual in ("claude", "codex"):
+        alternativas.extend(_alternativas_do_provedor(canon_atual, id_, cfg, pasta, extras, cs))
+    teto_api = roteamento._orcamento_api_atingido()
+    for item in rot["fila"]:
+        if not item.get("ativo", True):
             continue
-        atual = cs.em_uso(agente)
-        candidatas = sorted(cs.listar(agente), key=lambda c: c.id != atual.id)
-        for conta in candidatas:
-            if not conta.login.is_file() or (agente == id_ and conta.id == atual.id):
-                continue
-            alternativas.append((conta.id, partial(criar, agente, cfg, pasta, extras, conta)))
-    if id_ != "antigravity" and agy.instalado():
-        # Sem login no agy, a sessão não abre e a reserva segue para a próxima.
-        reserva = ("antigravity", partial(criar, "antigravity", cfg, pasta, extras))
-        alternativas.insert(0 if id_ == "claude" else len(alternativas), reserva)
-    return ComReserva(cerebro, alternativas) if alternativas else cerebro
+        pid = str(item["id"])
+        if pid == canon_atual:
+            continue
+        if teto_api and orcamento.usa_chave_api(pid):
+            continue
+        if roteamento.SAUDE.em_cooldown(pid) is not None:
+            continue
+        alternativas.extend(_alternativas_do_provedor(pid, id_, cfg, pasta, extras, cs))
+    return (
+        ComReserva(cerebro, alternativas, provedor_principal=canon_atual, papel="cerebro")
+        if alternativas
+        else cerebro
+    )

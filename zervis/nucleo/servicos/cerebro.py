@@ -380,7 +380,13 @@ class ServicoCerebro:
         try:
             futuro = asyncio.run_coroutine_threadsafe(
                 revisao.perguntar_ao_modelo(
-                    "Responda só: ok", modelo, DADOS / "cerebro", 0, "Responda em uma palavra."
+                    "Responda só: ok",
+                    modelo,
+                    DADOS / "cerebro",
+                    0,
+                    "Responda em uma palavra.",
+                    override=f"claude|{modelo}",
+                    permitir_fallback=False,
                 ),
                 self.n.ponte.laco,
             )
