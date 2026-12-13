@@ -14,7 +14,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from zervis.cerebro import agy, api_brain, contas, local, omniroute
+from zervis.cerebro import agy, api_brain, contas, local, omniroute, opencode_brain
 from zervis.cerebro.base import Brain
 from zervis.cerebro.claude import ClaudeBrain, Vigia
 from zervis.cerebro.codex import CodexBrain
@@ -38,10 +38,13 @@ OPCOES = {
     "codex": Opcao("codex", "Codex", "gpt", None),
     # A conta Google do agy (ADR 0152): Gemini, ou Claude pela cota do Google.
     "antigravity": Opcao("antigravity", "Antigravity", "antigravity", None),
+    # OpenCode (`opencode acp`): 75+ provedores via assinatura ou chave de API.
+    "opencode": Opcao("opencode", "OpenCode", None, None),
     "gpt": Opcao("gpt", "GPT", "gpt", "cx/gpt-6-luna"),
     "gemini": Opcao("gemini", "Gemini", "gemini", "agy/gemini-3.1-pro-high"),
     "auto": Opcao("auto", "Automático", None, ""),  # rota da config (omniroute_rota)
     "local": Opcao("local", "Local", "local", None),  # o Ollama desta máquina (ADR 0063)
+    "anthropic_api": Opcao("anthropic_api", "Anthropic API", "claude", None),
     "gemini_api": Opcao("gemini_api", "Gemini API", "gemini", None),
     "openrouter": Opcao("openrouter", "OpenRouter", None, None),
     "openai": Opcao("openai", "OpenAI API", "gpt", None),
@@ -82,8 +85,10 @@ def inicial(cfg: Config) -> str:
         "claude": "claude",
         "codex": "codex",
         "antigravity": "antigravity",
+        "opencode": "opencode",
         "omniroute": "auto",
         "local": "local",
+        "anthropic_api": "anthropic_api",
         "gemini_api": "gemini_api",
         "openrouter": "openrouter",
         "openai": "openai",
@@ -168,6 +173,12 @@ def criar(
             return agy.AntigravityBrain(
                 c["modelo_antigravity"], [], pasta / "antigravity", conta=conta, **comum
             )
+        if id_ == "opencode":
+            if not opencode_brain.instalado():
+                raise Indisponivel("o OpenCode não está instalado")
+            return opencode_brain.OpenCodeBrain(
+                c["modelo_opencode"], [], pasta / "opencode", conta=conta, **comum
+            )
         conta = conta or contas.Contas().em_uso("claude")
         return ClaudeBrain(
             c["modelo"],
@@ -204,8 +215,10 @@ CHAVE_DO_MODELO = {
     "claude": "modelo",
     "codex": "modelo_codex",
     "antigravity": "modelo_antigravity",
+    "opencode": "modelo_opencode",
     "omniroute": "omniroute_rota",
     "local": "modelo_local",
+    "anthropic_api": "modelo_anthropic_api",
     "gemini_api": "modelo_gemini_api",
     "openrouter": "modelo_openrouter",
     "openai": "modelo_openai",

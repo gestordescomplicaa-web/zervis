@@ -39,6 +39,12 @@ MOTORES = [
     {"id": "codex", "nome": "Codex", "detalhe": "Conta do Codex.", "modelo": ""},
     {"id": "antigravity", "nome": "Antigravity", "detalhe": "Conta Google.", "modelo": ""},
     {
+        "id": "opencode",
+        "nome": "OpenCode",
+        "detalhe": "75+ provedores via CLI OpenCode.",
+        "modelo": "",
+    },
+    {
         "id": "plano",
         "nome": "Claude pelo plano",
         "detalhe": "Assinatura do Claude, sem chave.",
@@ -80,6 +86,12 @@ MOTORES = [
         "detalhe": "A conexão do OmniRoute configurada no Cérebro.",
         "modelo": "",
     },
+    {
+        "id": "local",
+        "nome": "Local",
+        "detalhe": "Modelo do Ollama nesta máquina.",
+        "modelo": "gemma4:e4b",
+    },
 ]
 
 
@@ -88,6 +100,8 @@ AGENTES = [
     {"id": "claude", "nome": "Claude", "disponivel": True},
     {"id": "codex", "nome": "Codex", "disponivel": True},
     {"id": "antigravity", "nome": "Antigravity", "disponivel": True},  # a conta Google (ADR 0152)
+    {"id": "opencode", "nome": "OpenCode", "disponivel": True},
+    {"id": "anthropic_api", "nome": "Anthropic API", "disponivel": True},
     {"id": "gemini_api", "nome": "Gemini API", "disponivel": True},
     {"id": "openrouter", "nome": "OpenRouter", "disponivel": True},
     {"id": "openai", "nome": "OpenAI API", "disponivel": True},

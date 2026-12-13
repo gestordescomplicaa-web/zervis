@@ -397,8 +397,8 @@ class ServicoCerebro:
         depois de reiniciar."""
         if agente not in catalogo.CHAVE_DO_MODELO:
             raise ValueError("Agente desconhecido.")
-        # O Codex e o Antigravity podem usar o padrão da conta.
-        padrao = agente in ("codex", "antigravity") and not modelo
+        # O Codex, o Antigravity e o OpenCode podem usar o padrão da conta.
+        padrao = agente in ("codex", "antigravity", "opencode") and not modelo
         if agente == "local":
             if modelo not in local.FUNCIONAM:
                 raise ValueError("Esse modelo não funciona como cérebro do Zé (ADR 0063).")
@@ -410,7 +410,7 @@ class ServicoCerebro:
                 self.n.cfg["cerebro"]["omniroute_rota"],
             }:
                 raise ValueError("Modelo indisponível neste OmniRoute.")
-        elif agente in api_brain.PROVEDORES:
+        elif agente in api_brain.PROVEDORES or (agente == "opencode" and not padrao):
             modelo = modelo.strip()
             if not modelo or len(modelo) > 120 or any(c.isspace() for c in modelo):
                 raise ValueError("Informe um identificador de modelo válido.")
@@ -488,8 +488,10 @@ class ServicoCerebro:
             "claude": catalogo.rotulo(c["modelo"]),
             "codex": catalogo.rotulo(c["modelo_codex"]) or "Padrão da conta",
             "antigravity": catalogo.rotulo(c["modelo_antigravity"]) or "Padrão da conta",
+            "opencode": catalogo.rotulo(c["modelo_opencode"]) or "Padrão do OpenCode",
             "gpt": catalogo.rotulo(catalogo.OPCOES["gpt"].rota or ""),
             "gemini": catalogo.rotulo(catalogo.OPCOES["gemini"].rota or ""),
+            "anthropic_api": catalogo.rotulo(c["modelo_anthropic_api"]),
             "gemini_api": catalogo.rotulo(c["modelo_gemini_api"]),
             "openrouter": catalogo.rotulo(c["modelo_openrouter"]),
             "openai": catalogo.rotulo(c["modelo_openai"]),

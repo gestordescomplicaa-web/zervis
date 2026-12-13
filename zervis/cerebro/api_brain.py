@@ -1,4 +1,4 @@
-"""Cérebro universal por chave de API no formato OpenAI (Gemini API, OpenRouter, OpenAI).
+"""Cérebro universal por chave de API (Gemini API, OpenRouter, OpenAI e Anthropic API).
 
 Usa as mesmas ferramentas MCP do Zé (`FerramentasCodex`), a mesma política de aprovação falada
 (`ClaudeBrain._pode_usar`), o mesmo vigia do navegador, a mesma proteção contra injeção externa
@@ -6,9 +6,9 @@ Usa as mesmas ferramentas MCP do Zé (`FerramentasCodex`), a mesma política de 
 `tests/test_paridade_dos_cerebros.py`.
 
 As chaves ficam em `~/.config/zervis/chaves/<motor>.key` (0600) ou na variável de ambiente do
-provedor (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`), reaproveitando o mesmo cofre
-das Respostas rápidas (`zervis.cerebro.rapido`). Todo consumo é contabilizado em USD e sujeito ao
-teto mensal de API (`zervis.cerebro.orcamento`).
+provedor (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`),
+reaproveitando o mesmo cofre das Respostas rápidas (`zervis.cerebro.rapido`). Todo consumo é
+contabilizado em USD e sujeito ao teto mensal de API (`zervis.cerebro.orcamento`).
 """
 
 from __future__ import annotations
@@ -57,9 +57,24 @@ class ProvedorApi:
     link: str
     modelo_padrao: str
     modelos_padrao: tuple[tuple[str, str], ...]
+    formato: str = "openai"  # "openai" (/chat/completions) ou "anthropic" (/messages)
 
 
 PROVEDORES: dict[str, ProvedorApi] = {
+    "anthropic_api": ProvedorApi(
+        id="anthropic_api",
+        nome="Anthropic API",
+        chave_motor="anthropic",
+        endereco="https://api.anthropic.com/v1",
+        link="https://console.anthropic.com/settings/keys",
+        modelo_padrao="claude-sonnet-4-5",
+        modelos_padrao=(
+            ("claude-sonnet-4-5", "Claude Sonnet 4.5 · recomendado"),
+            ("claude-opus-4-1", "Claude Opus 4.1"),
+            ("claude-haiku-4-5-20251001", "Claude Haiku 4.5"),
+        ),
+        formato="anthropic",
+    ),
     "gemini_api": ProvedorApi(
         id="gemini_api",
         nome="Gemini API",
@@ -173,7 +188,89 @@ def para_openai(definicoes: list[dict[str, Any]], curtos: dict[str, str]) -> lis
     return saida
 
 
+def para_anthropic(
+    definicoes: list[dict[str, Any]], curtos: dict[str, str]
+) -> list[dict[str, Any]]:
+    """Converte as definições MCP para `tools` no formato Anthropic Messages."""
+    saida: list[dict[str, Any]] = []
+    for d in definicoes:
+        nome = curtos.get(d["name"], d["name"])
+        bruto = d.get("inputSchema")
+        esquema = dict(bruto) if isinstance(bruto, dict) else {"type": "object", "properties": {}}
+        esquema.setdefault("type", "object")
+        if esquema.get("type") == "object":
+            esquema.setdefault("properties", {})
+        saida.append(
+            {
+                "name": nome,
+                "description": str(d.get("description") or nome),
+                "input_schema": esquema,
+            }
+        )
+    return saida
+
+
+def _mensagens_anthropic(mensagens: list[dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
+    """Traduz o histórico interno (formato OpenAI) para `(system, messages)` da Anthropic."""
+    sistema_partes: list[str] = []
+    saida: list[dict[str, Any]] = []
+    for msg in mensagens:
+        papel = str(msg.get("role") or "")
+        if papel == "system":
+            if texto := str(msg.get("content") or ""):
+                sistema_partes.append(texto)
+            continue
+        if papel == "tool":
+            bloco = {
+                "type": "tool_result",
+                "tool_use_id": str(msg.get("tool_call_id") or ""),
+                "content": str(msg.get("content") or ""),
+            }
+            if (
+                saida
+                and saida[-1]["role"] == "user"
+                and isinstance(saida[-1]["content"], list)
+                and saida[-1]["content"]
+                and saida[-1]["content"][0].get("type") == "tool_result"
+            ):
+                saida[-1]["content"].append(bloco)
+            else:
+                saida.append({"role": "user", "content": [bloco]})
+            continue
+        if papel == "assistant" and msg.get("tool_calls"):
+            blocos: list[dict[str, Any]] = []
+            if texto := str(msg.get("content") or ""):
+                blocos.append({"type": "text", "text": texto})
+            for tc in msg["tool_calls"]:
+                fn = tc.get("function") or {}
+                bruto_args = fn.get("arguments")
+                if isinstance(bruto_args, dict):
+                    entrada = bruto_args
+                elif isinstance(bruto_args, str) and bruto_args.strip():
+                    try:
+                        entrada = json.loads(bruto_args)
+                    except ValueError:
+                        entrada = {}
+                else:
+                    entrada = {}
+                blocos.append(
+                    {
+                        "type": "tool_use",
+                        "id": str(tc.get("id") or ""),
+                        "name": str(fn.get("name") or ""),
+                        "input": entrada if isinstance(entrada, dict) else {},
+                    }
+                )
+            saida.append({"role": "assistant", "content": blocos})
+            continue
+        saida.append({"role": papel or "user", "content": str(msg.get("content") or "")})
+    return "\n\n".join(sistema_partes), saida
+
+
 def _cabecalhos(provedor: str, chave: str) -> dict[str, str]:
+    info = PROVEDORES.get(provedor)
+    if info is not None and info.formato == "anthropic":
+        return {"x-api-key": chave, "anthropic-version": "2023-06-01"}
     cab = {"Authorization": f"Bearer {chave}"}
     if provedor == "openrouter":
         cab["HTTP-Referer"] = "https://github.com/gestordescomplicaa-web/zervis"
@@ -216,6 +313,7 @@ class ApiBrain(ClaudeBrain):
             raise ValueError(f"provedor de API desconhecido: {provedor}")
         super().__init__(modelo or info.modelo_padrao, [], pasta, assinatura=False, **kwargs)
         self.provedor_api = provedor
+        self.formato = info.formato
         self.chave = chave
         self.endereco = (endereco or info.endereco).rstrip("/")
         limite = max(float(self.tempo_limite_s), TEMPO_API_S)
@@ -223,6 +321,7 @@ class ApiBrain(ClaudeBrain):
         self.ponte_mcp: FerramentasCodex | None = None
         self.nomes: dict[str, str] = {}
         self.ferramentas_openai: list[dict[str, Any]] = []
+        self.ferramentas_anthropic: list[dict[str, Any]] = []
         self.mensagens: list[dict[str, Any]] = []
         self._parar = False
 
@@ -241,6 +340,7 @@ class ApiBrain(ClaudeBrain):
             curtos = {a: nome_curto(c) for a, c in self.ponte_mcp.apelidos.items()}
             self.nomes = {nome_curto(c): c for c in self.ponte_mcp.apelidos.values()}
             self.ferramentas_openai = para_openai(self.ponte_mcp.definicoes, curtos)
+            self.ferramentas_anthropic = para_anthropic(self.ponte_mcp.definicoes, curtos)
         if not self.mensagens:
             foto = ("\n\n" + self.foto()) if self.foto else ""
             self.mensagens = [{"role": "system", "content": self.persona + foto + REGRAS}]
@@ -256,7 +356,101 @@ class ApiBrain(ClaudeBrain):
             corpo["tools"] = self.ferramentas_openai
         return corpo
 
+    def _corpo_anthropic(self, mensagens: list[dict[str, Any]]) -> dict[str, Any]:
+        sistema, msgs = _mensagens_anthropic(mensagens)
+        corpo: dict[str, Any] = {
+            "model": self.modelo,
+            "max_tokens": 4096,
+            "system": sistema,
+            "messages": msgs,
+            "stream": True,
+        }
+        if self.ferramentas_anthropic:
+            corpo["tools"] = self.ferramentas_anthropic
+        return corpo
+
+    async def _rodada_anthropic(self) -> AsyncIterator[dict[str, Any]]:
+        cab = _cabecalhos(self.provedor_api, self.chave)
+        linhas = self.http.linhas("/messages", self._corpo_anthropic(self.mensagens), cab)
+        entrada = cache = saida = 0
+        async for dados in _dados_sse(linhas):
+            if self._parar:
+                return
+            tipo = str(dados.get("type") or "")
+            if tipo == "error" or dados.get("error"):
+                raise MotorErro(str(dados.get("error") or dados)[:250])
+            if tipo == "message_start":
+                msg = dados.get("message") or {}
+                uso = msg.get("usage") or {}
+                entrada = int(uso.get("input_tokens") or 0)
+                cache = int(uso.get("cache_read_input_tokens") or 0)
+                yield {
+                    "model": msg.get("model") or self.modelo,
+                    "usage": {
+                        "prompt_tokens": entrada + cache,
+                        "prompt_tokens_details": {"cached_tokens": cache},
+                        "completion_tokens": saida,
+                    },
+                }
+            elif tipo == "content_block_start":
+                bloco = dados.get("content_block") or {}
+                if bloco.get("type") == "tool_use":
+                    idx = int(dados.get("index") or 0)
+                    yield {
+                        "choices": [
+                            {
+                                "delta": {
+                                    "tool_calls": [
+                                        {
+                                            "index": idx,
+                                            "id": str(bloco.get("id") or ""),
+                                            "function": {
+                                                "name": str(bloco.get("name") or ""),
+                                                "arguments": "",
+                                            },
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+            elif tipo == "content_block_delta":
+                delta = dados.get("delta") or {}
+                dtipo = str(delta.get("type") or "")
+                if dtipo == "text_delta" and (texto := str(delta.get("text") or "")):
+                    yield {"choices": [{"delta": {"content": texto}}]}
+                elif dtipo == "input_json_delta" and (
+                    pedaco := str(delta.get("partial_json") or "")
+                ):
+                    idx = int(dados.get("index") or 0)
+                    yield {
+                        "choices": [
+                            {
+                                "delta": {
+                                    "tool_calls": [
+                                        {"index": idx, "function": {"arguments": pedaco}}
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+            elif tipo == "message_delta":
+                uso = dados.get("usage") or {}
+                if "output_tokens" in uso:
+                    saida = int(uso.get("output_tokens") or 0)
+                    yield {
+                        "usage": {
+                            "prompt_tokens": entrada + cache,
+                            "prompt_tokens_details": {"cached_tokens": cache},
+                            "completion_tokens": saida,
+                        }
+                    }
+
     async def _rodada(self) -> AsyncIterator[dict[str, Any]]:
+        if self.formato == "anthropic":
+            async for item in self._rodada_anthropic():
+                yield item
+            return
         cab = _cabecalhos(self.provedor_api, self.chave)
         linhas = self.http.linhas("/chat/completions", self._corpo(self.mensagens), cab)
         async for dados in _dados_sse(linhas):
@@ -422,14 +616,22 @@ async def testar(provedor: str, modelo: str = "", pasta: Path | None = None) -> 
     if not chave:
         return False, f"Chave de API do {info.nome} não configurada."
     alvo = modelo.strip() or info.modelo_padrao
-    campo_max = "max_completion_tokens" if provedor == "openai" else "max_tokens"
-    corpo = {
-        "model": alvo,
-        "messages": [{"role": "user", "content": "Responda apenas: ok"}],
-        campo_max: 16,
-    }
+    if info.formato == "anthropic":
+        corpo: dict[str, Any] = {
+            "model": alvo,
+            "max_tokens": 16,
+            "messages": [{"role": "user", "content": "Responda apenas: ok"}],
+        }
+        url = f"{info.endereco.rstrip('/')}/messages"
+    else:
+        campo_max = "max_completion_tokens" if provedor == "openai" else "max_tokens"
+        corpo = {
+            "model": alvo,
+            "messages": [{"role": "user", "content": "Responda apenas: ok"}],
+            campo_max: 16,
+        }
+        url = f"{info.endereco.rstrip('/')}/chat/completions"
     cab = {**_cabecalhos(provedor, chave), "Content-Type": "application/json"}
-    url = f"{info.endereco.rstrip('/')}/chat/completions"
 
     def chamar() -> tuple[bool, str]:
         req = urllib.request.Request(url, json.dumps(corpo).encode(), cab, method="POST")  # noqa: S310
@@ -447,7 +649,8 @@ async def testar(provedor: str, modelo: str = "", pasta: Path | None = None) -> 
             return False, f"Não consegui falar com a API: {erro}"
         if erro_api := dados.get("error"):
             return False, f"A API respondeu com erro: {str(erro_api)[:120]}"
-        if not dados.get("choices"):
+        chave_resp = "content" if info.formato == "anthropic" else "choices"
+        if not dados.get(chave_resp):
             return False, "A API respondeu sem conteúdo."
         return True, f"Conectado: {alvo} respondeu."
 

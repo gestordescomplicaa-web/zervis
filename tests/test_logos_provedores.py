@@ -20,6 +20,7 @@ def test_logo_marca_cobre_todos_os_provedores_e_agentes() -> None:
         "claude": "claude",
         "plano": "claude",
         "anthropic": "claude",
+        "anthropic_api": "claude",
         "codex": "openai",
         "openai": "openai",
         "antigravity": "google",
@@ -69,6 +70,8 @@ def test_agrupar_provedores_separa_assinaturas_e_api() -> None:
         "claude",
         "codex",
         "antigravity",
+        "opencode",
+        "anthropic_api",
         "gemini_api",
         "openrouter",
         "openai",
@@ -80,12 +83,14 @@ def test_agrupar_provedores_separa_assinaturas_e_api() -> None:
         "plano",
         "codex",
         "antigravity",
+        "opencode",
         "gemini",
         "openai",
         "anthropic",
         "openrouter",
         "ponte",
         "omniroute",
+        "local",
     ]
     sessoes = ["claude", "codex", "antigravity", "opencode"]
     script = (
@@ -109,5 +114,5 @@ def test_agrupar_provedores_separa_assinaturas_e_api() -> None:
     assert "Assinaturas" in dados["htmlC"] and "Chave de API" in dados["htmlC"]
     assert "Gateway / Local" in dados["htmlC"]
     assert "Assinaturas" in dados["htmlR"] and "Chave de API" in dados["htmlR"]
-    assert "Gateway / Ponte" in dados["htmlR"]
+    assert "Gateway / Local" in dados["htmlR"]
     assert "Assinaturas" in dados["htmlS"] and "API · 75+ provedores" in dados["htmlS"]

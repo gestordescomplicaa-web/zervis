@@ -115,6 +115,16 @@ class AcoesConfiguracao(Pagina):
                 )
             )
             return {"ok": ok, "mensagem": mensagem}
+        if self.n.provedor == "opencode":
+            from zervis.cerebro import opencode_brain
+
+            ok, mensagem = asyncio.run(
+                opencode_brain.testar(
+                    self.n.cfg["cerebro"]["modelo_opencode"],
+                    self.painel.pasta_teste / "opencode",
+                )
+            )
+            return {"ok": ok, "mensagem": mensagem}
         from zervis.cerebro import api_brain, catalogo
 
         if self.n.provedor in api_brain.PROVEDORES:

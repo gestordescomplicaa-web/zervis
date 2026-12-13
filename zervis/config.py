@@ -104,6 +104,8 @@ PADRAO: dict[str, dict[str, Any]] = {
         "modelo": "claude-sonnet-5-5",
         "modelo_codex": "",  # vazio: o padrão da conta do Codex, sem lista fixa
         "modelo_antigravity": "",  # vazio: o padrão da conta Google do agy (ADR 0152)
+        "modelo_opencode": "",  # vazio: o padrão do OpenCode (75+ provedores)
+        "modelo_anthropic_api": "claude-sonnet-4-5",
         "modelo_gemini_api": "gemini-2.5-flash",
         "modelo_openrouter": "google/gemini-2.5-flash",
         "modelo_openai": "gpt-4o",
@@ -145,8 +147,31 @@ PADRAO: dict[str, dict[str, Any]] = {
         "historico": 12,
     },
 }
-PROVEDORES = {"eco", "claude", "codex", "omniroute", "local", "gemini_api", "openrouter", "openai"}
-RESERVAS = {"eco", "claude", "codex"}
+PROVEDORES = {
+    "eco",
+    "claude",
+    "codex",
+    "antigravity",
+    "opencode",
+    "omniroute",
+    "local",
+    "anthropic_api",
+    "gemini_api",
+    "openrouter",
+    "openai",
+}
+RESERVAS = {
+    "eco",
+    "claude",
+    "codex",
+    "antigravity",
+    "opencode",
+    "local",
+    "anthropic_api",
+    "gemini_api",
+    "openrouter",
+    "openai",
+}
 MODOS_MAQUINA = {"auto", "pc", "servidor"}
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 

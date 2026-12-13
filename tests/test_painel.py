@@ -14,15 +14,17 @@ def test_mostra_os_sete_com_o_ativo_e_as_baterias(tmp_path: Path) -> None:
         "claude",
         "codex",
         "antigravity",
+        "opencode",
         "gpt",
         "gemini",
         "auto",
         "local",
+        "anthropic_api",
         "gemini_api",
         "openrouter",
         "openai",
     ]
-    gpt = dados["lista"][3]
+    gpt = next(c for c in dados["lista"] if c["id"] == "gpt")
     assert gpt["ativo"] and gpt["bateria"]["restante"] == 12
     assert gpt["modelo"] == "GPT-6 Luna"
     assert dados["lista"][0]["bateria"] is None

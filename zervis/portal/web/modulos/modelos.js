@@ -13,7 +13,8 @@ export function desenharChave() {
   if (!k.usa) {
     area.innerHTML = compartilhado.modelo.motor === "contas" ? '<p class="nota">Usa as contas configuradas em Contas.</p>'
       : compartilhado.modelo.motor === "omniroute" ? '<p class="nota">Usa a conexão do OmniRoute configurada no Cérebro.</p>'
-      : contaEmUso(["codex", "antigravity"].includes(compartilhado.modelo.motor) ? compartilhado.modelo.motor : "claude");
+      : compartilhado.modelo.motor === "local" ? '<p class="nota">Usa o Ollama local desta máquina (sem chave).</p>'
+      : contaEmUso(["codex", "antigravity", "opencode"].includes(compartilhado.modelo.motor) ? compartilhado.modelo.motor : "claude");
     return;
   }
   const estado = k.tem ? `<span class="etiqueta bom">chave guardada · …${esc(k.fim)}</span>` : '<span class="etiqueta alerta">sem chave</span>';
@@ -57,7 +58,7 @@ export function campoModelo(motor, atual) {
   if (!lista?.length) return `<input id="modelo" class="mono" value="${esc(atual || "")}" placeholder="Padrão da conta" autocomplete="off" spellcheck="false">`;
   const escolhido = lista.find((m) => m.id === atual || m.id.includes(`-${atual}-`))?.id || atual || "";
   const opcoes = [...(lista.some((m) => m.id === escolhido) || !escolhido ? [] : [{ id: escolhido, nome: escolhido }]), ...lista];
-  return `<select id="modelo">${["codex", "antigravity"].includes(motor) ? `<option value="" ${escolhido ? "" : "selected"}>Padrão da conta</option>` : ""}${opcoes.map((m) => `<option value="${esc(m.id)}" ${m.id === escolhido ? "selected" : ""}>${esc(m.nome)}</option>`).join("")}</select>`;
+  return `<select id="modelo">${["codex", "antigravity", "opencode"].includes(motor) ? `<option value="" ${escolhido ? "" : "selected"}>Padrão da conta</option>` : ""}${opcoes.map((m) => `<option value="${esc(m.id)}" ${m.id === escolhido ? "selected" : ""}>${esc(m.nome)}</option>`).join("")}</select>`;
 }
 
 // O modelo do cérebro, da mesma lista das sessões; o atual entra mesmo se não estiver nela.
@@ -66,7 +67,7 @@ function seletorModelo(a) {
   const atual = lista.find((m) => m.id === a.modelo || m.id.includes(`-${a.modelo}-`))?.id || a.modelo || "";
   const opcoes = [...(lista.some((m) => m.id === atual) || !atual ? [] : [{ id: atual, nome: atual }]), ...lista];
   if (!opcoes.length) return `<p class="nota">Modelo: padrão da conta</p>`;
-  const padrao = ["codex", "antigravity"].includes(a.cerebro) ? `<option value="" ${atual ? "" : "selected"}>Padrão da conta</option>` : "";
+  const padrao = ["codex", "antigravity", "opencode"].includes(a.cerebro) ? `<option value="" ${atual ? "" : "selected"}>Padrão da conta</option>` : "";
   return `<label>Modelo<select data-mudar="cerebro-modelo">${padrao}${opcoes.map((m) => `<option value="${esc(m.id)}" ${m.id === atual ? "selected" : ""}>${esc(m.nome)}</option>`).join("")}</select></label>`;
 }
 
@@ -118,8 +119,8 @@ export function desenharAcesso() {
   if (cerebro && a.cerebro === "omniroute") { area.innerHTML = cartaoOmni(a); return; }
   if (cerebro && a.cerebro === "local") { area.innerHTML = cartaoLocal(a); return; }
   if (cerebro && (a.api || a.apiProvedores?.[a.cerebro])) { area.innerHTML = cartaoApi(a); return; }
-  // O Codex e o Antigravity (ADR 0152) usam a conta em uso; o Claude também aceita a chave de API.
-  const agente = cerebro && ["codex", "antigravity"].includes(a.cerebro) ? a.cerebro : "claude";
+  // O Codex, o Antigravity e o OpenCode usam a conta em uso; o Claude também aceita a chave de API.
+  const agente = cerebro && ["codex", "antigravity", "opencode"].includes(a.cerebro) ? a.cerebro : "claude";
   const cs = compartilhado.contasTela.agentes.find((x) => x.id === agente);
   const pronto = agente === "claude" ? Boolean(a.metodo) : Boolean(cs?.contas.find((x) => x.id === cs.em_uso)?.logado);
   const estado = pronto ? '<span class="etiqueta bom">Configurado</span>' : '<span class="etiqueta alerta">Não configurado</span>';
@@ -137,7 +138,7 @@ export function desenharAcesso() {
       <div class="linha"><input id="segredo-acesso" type="password" class="mono" placeholder="${temChave ? "•••• " + esc(a.fim) : "Chave de API"}" autocomplete="off" spellcheck="false" aria-label="Chave de API da Anthropic">
         ${botao("Salvar", "acesso-salvar", "", "principal")}${temChave ? botao("Remover", "acesso-remover", "", "discreta") : ""}</div>
       <p class="nota"><a href="${esc(a.link)}" target="_blank" rel="noopener">Obter chave de API ↗</a> Pago por uso; vence o login quando preenchida.</p>
-    </details>` : agente === "antigravity" ? "" : `<details class="alternativa"><summary>Usar chave de API da OpenAI</summary>
+    </details>` : ["antigravity", "opencode"].includes(agente) ? "" : `<details class="alternativa"><summary>Usar chave de API da OpenAI</summary>
       <div class="linha"><input id="segredo-codex" type="password" class="mono" placeholder="Chave de API" autocomplete="off" spellcheck="false" aria-label="Chave de API da OpenAI">
         ${botao("Salvar", "codex-chave-salvar", "", "principal")}${a.openaiSalva ? botao("Usar a das Respostas rápidas", "codex-chave-reusar") : ""}</div>
       <p class="nota"><a href="${esc(a.linkOpenai || "")}" target="_blank" rel="noopener">Obter chave de API ↗</a> Pago por uso; substitui o login da conta no Codex.</p>

@@ -21,7 +21,7 @@ from claude_agent_sdk import (
 )
 
 from zervis import atividade
-from zervis.cerebro import agy, codex
+from zervis.cerebro import agy, codex, opencode_brain
 from zervis.cerebro.agy import AntigravityBrain
 from zervis.cerebro.api_brain import ApiBrain
 from zervis.cerebro.base import Resposta
@@ -29,6 +29,7 @@ from zervis.cerebro.claude import ClaudeBrain
 from zervis.cerebro.codex import CodexBrain
 from zervis.cerebro.codex_mcp import FerramentasCodex
 from zervis.cerebro.local import LocalBrain
+from zervis.cerebro.opencode_brain import OpenCodeBrain
 
 LER, ENVIAR, SOMAR = "mcp__teste__ler", "mcp__teste__enviar", "mcp__teste__somar"
 Rastro = list[tuple[Any, ...]]
@@ -54,9 +55,13 @@ def _cerebros(pasta: Path) -> dict[str, Callable[..., ClaudeBrain]]:
         "claude": lambda **kw: ClaudeBrain("", [], pasta / "claude", **kw),
         "codex": lambda **kw: CodexBrain("", [], pasta / "codex", **kw),
         "antigravity": lambda **kw: AntigravityBrain("", [], pasta / "agy", **kw),
+        "opencode": lambda **kw: OpenCodeBrain("", [], pasta / "opencode", **kw),
         "local": lambda **kw: LocalBrain("gemma", pasta / "local", **kw),
         "api": lambda **kw: ApiBrain(
             "gemini_api", "gemini-2.5-flash", pasta / "api", chave="k", **kw
+        ),
+        "anthropic_api": lambda **kw: ApiBrain(
+            "anthropic_api", "claude-sonnet-4-5", pasta / "anthropic_api", chave="k", **kw
         ),
     }
 
@@ -211,7 +216,14 @@ def test_a_mesma_persona_em_todo_cerebro(tmp_path: Path, monkeypatch: pytest.Mon
                 recebidas["codex"] = params["baseInstructions"]
                 return {"thread": {"id": "t"}, "model": "m"}
             if metodo == "session/new":
-                recebidas["antigravity"] = params["_meta"]["antigravity"]["systemPrompt"]["append"]
+                if "_meta" in params:
+                    recebidas["antigravity"] = params["_meta"]["antigravity"]["systemPrompt"][
+                        "append"
+                    ]
+                else:
+                    recebidas["opencode"] = (Path(params["cwd"]) / "persona-opencode.md").read_text(
+                        encoding="utf-8"
+                    )
                 return {"sessionId": "s"}
             return {}
 
@@ -220,6 +232,7 @@ def test_a_mesma_persona_em_todo_cerebro(tmp_path: Path, monkeypatch: pytest.Mon
 
     monkeypatch.setattr(codex, "ClienteCodex", Cliente)
     monkeypatch.setattr(agy, "ClienteAgy", Cliente)
+    monkeypatch.setattr(opencode_brain, "ClienteOpenCode", Cliente)
 
     async def apagar(_conversa: str) -> None:
         return None
@@ -246,7 +259,15 @@ def test_a_mesma_persona_em_todo_cerebro(tmp_path: Path, monkeypatch: pytest.Mon
                 await brain.close()
 
     asyncio.run(rodar())
-    assert set(recebidas) == {"claude", "codex", "antigravity", "local", "api"}
+    assert set(recebidas) == {
+        "claude",
+        "codex",
+        "antigravity",
+        "opencode",
+        "local",
+        "api",
+        "anthropic_api",
+    }
     for id_, prompt in recebidas.items():
         assert prompt.startswith(persona) and foto in prompt, id_
 

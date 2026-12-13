@@ -322,6 +322,70 @@ class MotorAnthropic:
         self.http.fechar()
 
 
+class MotorLocal:
+    """Modelo local pelo Ollama (`/api/chat` em loopback), sem gastar planos nem chaves de API."""
+
+    com_estado = False
+    nome = "local"
+
+    def __init__(
+        self,
+        modelo: str,
+        endereco: str = "http://127.0.0.1:11434",
+        tempo_limite_s: float = 90.0,
+    ) -> None:
+        partes = urlsplit(endereco.rstrip("/"))
+        if partes.scheme != "http" or partes.hostname not in ("127.0.0.1", "localhost", "::1"):
+            raise MotorErro("o endereço do Ollama local deve ser http em loopback")
+        self._modelo = modelo.strip() or "gemma4:e4b"
+        self.http = Http(endereco.rstrip("/"), tempo_limite_s=tempo_limite_s)
+        self.uso: dict[str, Any] | None = None
+
+    @property
+    def modelo(self) -> str:
+        return self._modelo
+
+    async def iniciar(self, sistema: str) -> None:
+        await self.http.aquecer()
+
+    async def gerar(self, sistema: str, mensagens: list[dict[str, str]]) -> AsyncIterator[str]:
+        self.uso = None
+        corpo = {
+            "model": self._modelo,
+            "messages": [{"role": "system", "content": sistema}, *mensagens],
+            "stream": True,
+            "keep_alive": "4h",
+        }
+        async for linha in self.http.linhas("/api/chat", corpo, {}):
+            if not linha.strip():
+                continue
+            try:
+                dados = json.loads(linha)
+            except ValueError:
+                continue
+            if not isinstance(dados, dict):
+                continue
+            if erro := dados.get("error"):
+                raise MotorErro(str(erro)[:200])
+            msg = dados.get("message") or {}
+            if pedaco := str(msg.get("content") or ""):
+                yield pedaco
+            if dados.get("done"):
+                entrada = int(dados.get("prompt_eval_count") or 0)
+                saida = int(dados.get("eval_count") or 0)
+                if entrada or saida:
+                    self.uso = {"input_tokens": entrada, "output_tokens": saida}
+
+    async def interromper(self) -> None:
+        self.http.abortar()
+
+    async def reiniciar(self) -> None:
+        return None
+
+    async def fechar(self) -> None:
+        self.http.fechar()
+
+
 class MotorPlano:
     """O Claude pela assinatura (SDK), com a persona enxuta e nenhuma ferramenta."""
 
