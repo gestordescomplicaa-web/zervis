@@ -2,10 +2,11 @@ import { ACOES } from "../modulos/acoes.js";
 import { PAGINAS, $, api, botao, cabeca, cartao, confirmar, esc, item, mostrar, ocupado, sub, vazio } from "../painel.js";
 
 // As empresas geridas (ADR 0105, 0108 e Harness Corporativo): múltiplos grupos de WhatsApp por
-// área (ex.: Financeiro, Design, Estratégia), vitrine e limites de tokens por grupo e por empresa.
+// área (ex.: Financeiro, Design, Estratégia), motor por empresa, conectores MCP / Apps Composio
+// escopados por setor, vitrine e limites de tokens por grupo e por empresa.
 
-/** @type {{empresas: any[], pastas: string[]}} */
-let ultimo = { empresas: [], pastas: [] };
+/** @type {{empresas: any[], pastas: string[], motores?: any[]}} */
+let ultimo = { empresas: [], pastas: [], motores: [] };
 /** @type {any[] | null} */
 let gruposWa = null;
 /** A empresa em edição ("" = nova), ou null com o formulário fechado. @type {string | null} */
@@ -43,6 +44,22 @@ const listaGrupos = (e) => (Array.isArray(e.grupos) ? e.grupos : e.grupo ? [{ id
 /** @param {any} e */
 const estado = (e) => !listaGrupos(e).length ? ["Sem grupo", ""] : e.ligada ? ["Ligada", "bom"] : ["Desligada", ""];
 
+/** @param {string} motor @param {string} modelo */
+function opcoesMotor(motor, modelo) {
+  const atual = motor ? `${motor}|${modelo || ""}` : "";
+  const grupos = Array.isArray(ultimo.motores) ? ultimo.motores : [];
+  let achou = !atual;
+  const blocos = grupos.map((gr) => {
+    const itens = (gr.itens || []).map((it) => {
+      if (it.valor === atual) achou = true;
+      return `<option value="${esc(it.valor)}" ${it.valor === atual ? "selected" : ""}>${esc(it.nome)}</option>`;
+    }).join("");
+    return `<optgroup label="${esc(gr.titulo)}">${itens}</optgroup>`;
+  }).join("");
+  const extra = atual && !achou ? `<option value="${esc(atual)}" selected>${esc(motor)}${modelo ? ` · ${esc(modelo)}` : ""}</option>` : "";
+  return `<option value="" ${!atual ? "selected" : ""}>Padrão do atendimento</option>${extra}${blocos}`;
+}
+
 /** @param {any} e */
 function linhaEmpresa(e) {
   const [rotulo, classe] = estado(e);
@@ -55,9 +72,11 @@ function linhaEmpresa(e) {
   const c = e.consumo || {};
   const cota = resumoCota(c.tokens_efetivos_mes || 0, e.limite_tokens_mes || 0, "mês");
   const custo = c.custo_usd_mes ? `US$ ${Number(c.custo_usd_mes).toFixed(2)}` : "";
+  const motor = e.motor ? `Motor: ${esc(e.motor)}${e.modelo ? ` (${esc(e.modelo)})` : ""}` : "";
   const detalhes = [
     resumoGrupos,
     e.pasta ? `Projeto: ${esc(e.pasta)}` : "",
+    motor,
     `Vitrine: ${e.publicados} ${e.publicados === 1 ? "arquivo" : "arquivos"}`,
     cota,
     custo,
@@ -82,7 +101,7 @@ function opcoesGrupoWa(chatAtual, nomeAtual) {
 }
 
 function formulario() {
-  const e = ultimo.empresas.find((x) => x.id === editando) || { nome: "", grupo: "", grupo_nome: "", pasta: "", ligada: false, sobre: "", limite_tokens_mes: 0, grupos: [] };
+  const e = ultimo.empresas.find((x) => x.id === editando) || { nome: "", grupo: "", grupo_nome: "", pasta: "", ligada: false, sobre: "", limite_tokens_mes: 0, motor: "", modelo: "", grupos: [] };
   const multi = listaGrupos(e).length > 1;
   const pastas = [...new Set([e.pasta, ...ultimo.pastas].filter(Boolean))];
   const campoGrupo = multi
@@ -93,11 +112,12 @@ function formulario() {
     <label>Nome<input id="empresa-nome" value="${esc(e.nome)}" maxlength="60" autocomplete="off"></label>
     ${campoGrupo}
     <label>Projeto<select id="empresa-pasta"><option value="">Nenhum</option>${pastas.map((p) => `<option value="${esc(p)}" ${p === e.pasta ? "selected" : ""}>${esc(p)}</option>`).join("")}</select></label>
+    <label>Motor / modelo<select id="empresa-motor">${opcoesMotor(e.motor || "", e.modelo || "")}</select></label>
     <label>Limite mensal de tokens (0 = livre)<input id="empresa-limite-mes" type="number" min="0" step="1000" value="${Number(e.limite_tokens_mes || 0)}"></label>
     <label class="interruptor"><input type="checkbox" id="empresa-ligada" ${e.ligada ? "checked" : ""}> Ligada</label>
     <label class="largo">O que os grupos podem saber<textarea id="empresa-sobre" rows="6" maxlength="8000" placeholder="Serviços, horários, políticas e perguntas frequentes da empresa.">${esc(e.sobre || "")}</textarea></label>
   </div>
-  ${sub("Ligada: responde nos grupos ativos quando mencionada (@Zé ou resposta). Cada grupo pode ter área, instruções e limite de tokens próprios.")}
+  ${sub("Ligada: responde nos grupos ativos quando mencionada (@Zé ou resposta). Cada grupo pode ter área, conectores, instruções e limite de tokens próprios.")}
   <div class="linha">${botao("Salvar", "empresa-salvar", "", "principal")}${botao("Cancelar", "empresa-cancelar", "", "discreta")}</div>
   <p class="resultado" id="resultado-empresa"></p>`);
 }
@@ -112,9 +132,13 @@ function painelGrupos(e) {
       const cMes = resumoCota(c.tokens_efetivos_mes || 0, g.limite_tokens_mes || 0, "mês");
       const custo = c.custo_usd_mes ? `US$ ${Number(c.custo_usd_mes).toFixed(2)}` : "";
       const restrito = Array.isArray(g.autorizados) && g.autorizados.length ? `${g.autorizados.length} autorizados` : "Todos os membros";
+      const mcps = Array.isArray(g.conectores) && g.conectores.length ? `MCP: ${g.conectores.map(esc).join(", ")}` : "";
+      const apps = Array.isArray(g.apps) && g.apps.length ? `Apps: ${g.apps.map(esc).join(", ")}` : "";
       const detalhes = [
         g.nome ? `WhatsApp: ${esc(g.nome)}` : esc(g.chat),
         ROTULO_MODO[g.modo] || esc(g.modo || "vitrine"),
+        mcps,
+        apps,
         restrito,
         cDia,
         cMes,
@@ -131,17 +155,38 @@ function painelGrupos(e) {
   const formGrupo = editandoGrupo === null ? "" : formularioGrupo(e);
   return cartao(
     `Grupos de ${esc(e.nome)}`,
-    `${sub("Separe a empresa por áreas (ex.: Financeiro, Design, Estratégia), com cota de tokens independente por grupo.")}
+    `${sub("Separe a empresa por áreas (ex.: Financeiro, Design, Estratégia), com conectores e cota de tokens independentes por grupo.")}
     <div class="linha" style="margin-bottom:12px">${botao("Adicionar grupo", "empresa-grupo-novo", `data-empresa="${esc(e.id)}"`, "principal")}${botao("Fechar", "empresa-grupos-fechar", "", "discreta")}</div>
     ${formGrupo}
     <div class="lista">${linhas}</div>`,
   );
 }
 
+/** @param {any} e @param {any} g */
+function blocoRecursos(e, g) {
+  const rec = e.recursos || { conectores: [], apps: [] };
+  const mcpsSel = new Set(Array.isArray(g.conectores) ? g.conectores : []);
+  const appsSel = new Set(Array.isArray(g.apps) ? g.apps : []);
+  const mcps = Array.isArray(rec.conectores) ? rec.conectores : [];
+  const apps = Array.isArray(rec.apps) ? rec.apps : [];
+  if (!e.pasta) {
+    return `<div class="largo">${sub("Vincule um projeto à empresa para liberar Conectores MCP e Apps Composio por grupo.")}</div>`;
+  }
+  const listaMcp = mcps.length
+    ? mcps.map((c) => `<label class="interruptor"><input type="checkbox" name="grupo-conector" value="${esc(c.id)}" ${mcpsSel.has(c.id) ? "checked" : ""}> ${esc(c.id)} (${Number(c.livres || 0)} leituras)</label>`).join("")
+    : `<span class="sub">Nenhum conector MCP vinculado ao projeto.</span>`;
+  const listaApps = apps.length
+    ? apps.map((a) => `<label class="interruptor"><input type="checkbox" name="grupo-app" value="${esc(a.id)}" ${appsSel.has(a.id) ? "checked" : ""}> ${esc(a.nome || a.id)}</label>`).join("")
+    : `<span class="sub">Nenhum app Composio conectado ao projeto.</span>`;
+  return `<div class="largo"><strong style="display:block;margin-bottom:6px">Conectores MCP liberados neste setor</strong><div class="linha" style="flex-wrap:wrap;gap:12px">${listaMcp}</div></div>
+  <div class="largo"><strong style="display:block;margin-bottom:6px">Apps Composio liberados neste setor</strong><div class="linha" style="flex-wrap:wrap;gap:12px">${listaApps}</div></div>`;
+}
+
 /** @param {any} e */
 function formularioGrupo(e) {
   const g = listaGrupos(e).find((x) => x.id === editandoGrupo) || {
     id: "", chat: "", nome: "", area: "", instrucoes: "", modo: "vitrine",
+    conectores: [], apps: [],
     limite_tokens_dia: 0, limite_tokens_mes: 0, limite_hora: 20, acao_limite: "bloquear",
     autorizados: [], ligado: true,
   };
@@ -153,7 +198,7 @@ function formularioGrupo(e) {
       <label>Área / setor<input id="grupo-area" value="${esc(g.area || "")}" maxlength="40" placeholder="Financeiro, Design, Estratégia"></label>
       <label>Modo<select id="grupo-modo">
         <option value="vitrine" ${g.modo === "vitrine" ? "selected" : ""}>Vitrine (somente leitura)</option>
-        <option value="leitura_conectores" ${g.modo === "leitura_conectores" ? "selected" : ""}>Leitura de conectores</option>
+        <option value="leitura_conectores" ${g.modo === "leitura_conectores" ? "selected" : ""}>Leitura de conectores (MCP e Apps)</option>
         <option value="execucao_com_aprovacao" ${g.modo === "execucao_com_aprovacao" ? "selected" : ""}>Execução com aprovação</option>
       </select></label>
       <label>Limite diário de tokens (0 = livre)<input id="grupo-limite-dia" type="number" min="0" step="1000" value="${Number(g.limite_tokens_dia || 0)}"></label>
@@ -165,6 +210,7 @@ function formularioGrupo(e) {
       <label>Respostas por hora<input id="grupo-limite-hora" type="number" min="1" max="200" value="${Number(g.limite_hora || 20)}"></label>
       <label>Números autorizados (opcional)<input id="grupo-autorizados" value="${esc(aut)}" placeholder="5511999990000, 5511988887777"></label>
       <label class="interruptor"><input type="checkbox" id="grupo-ligado" ${g.ligado !== false ? "checked" : ""}> Ativo</label>
+      ${blocoRecursos(e, g)}
       <label class="largo">Instruções da área<textarea id="grupo-instrucoes" rows="4" maxlength="2000" placeholder="Foco e regras específicas para este grupo (ex.: conciliação bancária, formato de resposta).">${esc(g.instrucoes || "")}</textarea></label>
     </div>
     <div class="linha">${botao("Salvar grupo", "empresa-grupo-salvar", `data-empresa="${esc(e.id)}"`, "principal")}${botao("Cancelar", "empresa-grupo-cancelar", "", "discreta")}</div>
@@ -211,7 +257,7 @@ PAGINAS.empresas = async () => {
   editando = null;
   gerindoGrupos = null;
   editandoGrupo = null;
-  return `${cabeca("Empresas", botao("Adicionar empresa", "empresa-nova", "", "principal"))}${sub("Empresas geridas, grupos de WhatsApp por área e cotas de tokens.")}<div id="empresas">${cartao("", `<div class="lista">${ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.")}</div>`)}</div>`;
+  return `${cabeca("Empresas", botao("Adicionar empresa", "empresa-nova", "", "principal"))}${sub("Empresas geridas, grupos de WhatsApp por área, conectores e cotas de tokens.")}<div id="empresas">${cartao("", `<div class="lista">${ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.")}</div>`)}</div>`;
 };
 
 Object.assign(ACOES, {
@@ -243,6 +289,8 @@ Object.assign(ACOES, {
   "empresa-grupo-salvar": async (/** @type {HTMLButtonElement} */ b) => {
     const sel = /** @type {HTMLSelectElement} */ ($("grupo-chat"));
     const escolhido = sel?.selectedOptions[0];
+    const conectores = [...document.querySelectorAll('input[name="grupo-conector"]:checked')].map((el) => /** @type {HTMLInputElement} */ (el).value);
+    const apps = [...document.querySelectorAll('input[name="grupo-app"]:checked')].map((el) => /** @type {HTMLInputElement} */ (el).value);
     const dados = {
       empresa_id: b.dataset.empresa || gerindoGrupos || "",
       grupo_id: editandoGrupo || "",
@@ -250,6 +298,8 @@ Object.assign(ACOES, {
       nome: escolhido?.dataset.nome || escolhido?.textContent || "",
       area: /** @type {HTMLInputElement} */ ($("grupo-area")).value,
       modo: /** @type {HTMLSelectElement} */ ($("grupo-modo")).value,
+      conectores,
+      apps,
       limite_tokens_dia: Number(/** @type {HTMLInputElement} */ ($("grupo-limite-dia")).value || 0),
       limite_tokens_mes: Number(/** @type {HTMLInputElement} */ ($("grupo-limite-mes")).value || 0),
       acao_limite: /** @type {HTMLSelectElement} */ ($("grupo-acao-limite")).value,
@@ -272,11 +322,15 @@ Object.assign(ACOES, {
   "empresa-salvar": async (/** @type {HTMLButtonElement} */ b) => {
     const sel = /** @type {HTMLSelectElement | null} */ ($("empresa-grupo"));
     const escolhido = sel?.selectedOptions[0];
+    const motorSel = /** @type {HTMLSelectElement | null} */ ($("empresa-motor"));
+    const [motor, modelo] = (motorSel?.value || "").split("|");
     /** @type {Record<string, unknown>} */
     const dados = {
       id: editando || "",
       nome: /** @type {HTMLInputElement} */ ($("empresa-nome")).value,
       pasta: /** @type {HTMLSelectElement} */ ($("empresa-pasta")).value,
+      motor: motor || "",
+      modelo: modelo || "",
       limite_tokens_mes: Number(/** @type {HTMLInputElement} */ ($("empresa-limite-mes")).value || 0),
       ligada: /** @type {HTMLInputElement} */ ($("empresa-ligada")).checked,
       sobre: /** @type {HTMLTextAreaElement} */ ($("empresa-sobre")).value,

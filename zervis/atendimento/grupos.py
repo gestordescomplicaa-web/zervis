@@ -270,13 +270,29 @@ class Grupos:
             return
 
         anteriores = list(self._historico.get(chat, ()))[: -len(lote)] or []
+        if grupo_cfg.modo != "vitrine":
+            # Modos com MCP/Composio ou sessão rodam no núcleo (`HarnessEmpresas`).
+            self._respostas.setdefault(chat, collections.deque()).append(time.monotonic())
+            self.publicar(
+                "grupo_chamado",
+                chat=chat,
+                empresa_id=empresa.id,
+                grupo_id=grupo_cfg.id,
+                quem=quem[:80],
+                telefone=lote[-1].telefone,
+                texto=texto[:1500],
+                chave=chave_envio,
+                anteriores=anteriores,
+            )
+            return
+
         instrucoes = sistema(
             empresa.nome,
             self.cadastro.conhecimento(empresa.id),
             area=grupo_cfg.area,
             instrucoes=grupo_cfg.instrucoes,
         )
-        motor = self.criar_motor()
+        motor = self._motor_da_empresa(empresa)
         try:
             await motor.iniciar(instrucoes)
             conteudo = pedido(anteriores, texto, quem)
@@ -350,6 +366,16 @@ class Grupos:
                 f.write(json.dumps(linha, ensure_ascii=False) + "\n")
         except OSError as erro:
             log.warning("grupos: registro não gravado (%s)", erro)
+
+    def _motor_da_empresa(self, empresa: empresas_mod.Empresa) -> Motor:
+        """Usa o motor configurado na empresa, ou cai no padrão do atendimento."""
+        if empresa.motor:
+            from zervis.atendimento import cerebro as atendimento_cerebro
+
+            escolha = {"motor": empresa.motor, "modelo": empresa.modelo}
+            pasta = self.cadastro.pasta / empresa.id / "motor"
+            return atendimento_cerebro.criar(escolha, pasta)  # type: ignore[no-any-return]
+        return self.criar_motor()
 
     def parar(self) -> None:
         self._loop.call_soon_threadsafe(self._loop.stop)

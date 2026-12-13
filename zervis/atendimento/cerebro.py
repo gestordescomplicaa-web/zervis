@@ -1,30 +1,39 @@
-"""O cérebro do agente de atendimento: o modelo que responde no texto e nas ligações.
+"""O cérebro do agente de atendimento e dos grupos: o modelo que responde no texto e nas ligações.
 
-Escolhido na página Atendimento, como o modelo de uma sessão de código: as mesmas contas do Zé
-(Claude e Codex pela assinatura) e as chaves de API guardadas na via rápida (Modelos). Numa
-ligação, cada segundo conta: com chave de API o modelo fala direto com o serviço, como no
-Ligatia, e começa a responder em frações de segundo; pela assinatura passa pelo agente da conta
-e leva dois a três segundos.
+Escolhido na página Atendimento ou por empresa na página Empresas: as mesmas contas do Zé
+(Antigravity, Claude e Codex pela assinatura) e as chaves de API guardadas na via rápida
+(Anthropic, OpenAI, Gemini API e OpenRouter). Numa ligação, cada segundo conta: com chave de API
+o modelo fala direto com o serviço, como no Ligatia, e começa a responder em frações de segundo;
+pela assinatura passa pelo agente da conta e leva dois a três segundos.
 """
 
 import shutil
 from pathlib import Path
 from typing import Any
 
-from zervis.cerebro import modelos, rapido
+from zervis.cerebro import agy, modelos, rapido
 
 PADRAO = {"motor": "plano", "modelo": "claude-haiku-4-5-20251001"}
-ASSINATURAS = ("plano", "codex")
+ASSINATURAS = ("plano", "codex", "antigravity")
 # Os modelos rápidos de cada chave de API (o primeiro é o sugerido para ligações).
 API = {
     "anthropic": [
         ("claude-haiku-4-5-20251001", "Haiku 4.5"),
         ("claude-sonnet-5-5", "Sonnet 5.5"),
     ],
-    "openai": [("gpt-5.4-mini", "GPT-5.4 mini")],
-    "openrouter": [("openai/gpt-5.4-mini", "GPT-5.4 mini")],
+    "openai": [("gpt-5.4-mini", "GPT-5.4 mini"), ("gpt-4o-mini", "GPT-4o mini")],
+    "gemini": [("gemini-2.5-flash", "Gemini 2.5 Flash"), ("gemini-2.5-pro", "Gemini 2.5 Pro")],
+    "openrouter": [
+        ("openai/gpt-5.4-mini", "GPT-5.4 mini"),
+        ("google/gemini-2.5-flash", "Gemini 2.5 Flash"),
+    ],
 }
-NOMES_API = {"anthropic": "Anthropic", "openai": "OpenAI", "openrouter": "OpenRouter"}
+NOMES_API = {
+    "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "gemini": "Gemini API",
+    "openrouter": "OpenRouter",
+}
 MAX_TOKENS = 400
 
 
@@ -34,7 +43,17 @@ def tem_chave(motor: str) -> bool:
 
 def opcoes() -> list[dict[str, Any]]:
     """Os grupos da escolha na página: valor "motor|modelo", nome e detalhe."""
-    grupos = [
+    grupos: list[dict[str, Any]] = []
+    if agy.instalado():
+        modelos_agy = modelos.do_cerebro("antigravity")
+        itens_agy = [
+            {"valor": "antigravity|", "nome": "Automático (Sonnet)", "detalhe": "Conta Google."}
+        ] + [
+            {"valor": f"antigravity|{m['id']}", "nome": m["nome"], "detalhe": "Conta Google."}
+            for m in modelos_agy
+        ]
+        grupos.append({"titulo": "Antigravity · conta Google", "itens": itens_agy})
+    grupos.append(
         {
             "titulo": "Claude · assinatura",
             "itens": [
@@ -46,7 +65,7 @@ def opcoes() -> list[dict[str, Any]]:
                 for m in modelos.CLAUDE
             ],
         }
-    ]
+    )
     if shutil.which("codex"):
         codex = modelos.do_cerebro("codex")
         if codex:
@@ -68,7 +87,7 @@ def opcoes() -> list[dict[str, Any]]:
                         {
                             "valor": f"{motor}|{mid}",
                             "nome": nome,
-                            "detalhe": "Mais rápido nas ligações.",
+                            "detalhe": "Mais rápido e ideal para grupos corporativos.",
                         }
                         for mid, nome in lista
                     ],
@@ -83,7 +102,9 @@ def validar(valor: Any) -> dict[str, str]:
         motor, modelo = str(valor.get("motor", "")), str(valor.get("modelo", ""))
     else:
         motor, _, modelo = str(valor or "").partition("|")
-    if motor not in (*ASSINATURAS, *API) or not modelo or len(modelo) > 100:
+    if motor not in (*ASSINATURAS, *API) or len(modelo) > 100:
+        raise ValueError("Modelo inválido.")
+    if motor != "antigravity" and not modelo:
         raise ValueError("Modelo inválido.")
     return {"motor": motor, "modelo": modelo}
 
@@ -91,6 +112,8 @@ def validar(valor: Any) -> dict[str, str]:
 def nome(escolha: dict[str, str]) -> str:
     """Como a página mostra a escolha: "Haiku 4.5 · Claude (assinatura)"."""
     motor, modelo = escolha.get("motor", ""), escolha.get("modelo", "")
+    if motor == "antigravity":
+        return f"{modelo or 'Automático'} · Antigravity (Google)"
     if motor == "plano":
         rotulo = next((m["nome"] for m in modelos.CLAUDE if m["id"] == modelo), modelo)
         return f"{rotulo} · Claude (assinatura)"
@@ -107,6 +130,8 @@ def rapido_nas_ligacoes(escolha: dict[str, str]) -> bool:
 def criar(escolha: dict[str, str], pasta: Path) -> Any:
     """O motor da escolha; sem a chave da API, o padrão (Haiku pela assinatura)."""
     motor, modelo = escolha.get("motor", ""), escolha.get("modelo", "")
+    if motor == "antigravity":
+        return rapido.MotorAntigravity(modelo, pasta / "antigravity")
     if motor == "plano":
         return rapido.MotorPlano(modelo, pasta)
     if motor == "codex":

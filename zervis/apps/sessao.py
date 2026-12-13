@@ -65,13 +65,20 @@ FERRAMENTAS = [
 ]
 
 
-def _resumo(escopo: str) -> dict[str, Any]:
+def _resumo(
+    escopo: str,
+    *,
+    apps_permitidos: frozenset[str] | None = None,
+    somente_leitura: bool = False,
+) -> dict[str, Any]:
     estado = apps.PADRAO.estado(escopo)
     if not estado["configurado"]:
         return {"configurado": False}
     por_app: dict[str, list[dict[str, str]]] = {}
     for conta in estado["contas"]:
         if conta["estado"] != "aguardando":
+            if apps_permitidos is not None and conta["app"] not in apps_permitidos:
+                continue
             por_app.setdefault(conta["app"], []).append(
                 {"conta": conta["nome"], "estado": conta["estado"]}
             )
@@ -85,7 +92,9 @@ def _resumo(escopo: str) -> dict[str, Any]:
                 "nome": estado["nomes"].get(app, app),
                 "contas": contas,
                 "ler": estado["apps"].get(app, {}).get("ler", "livre"),
-                "agir": estado["apps"].get(app, {}).get("agir", "pergunta"),
+                "agir": "bloqueada"
+                if somente_leitura
+                else estado["apps"].get(app, {}).get("agir", "pergunta"),
             }
             for app, contas in por_app.items()
         ],
@@ -93,25 +102,65 @@ def _resumo(escopo: str) -> dict[str, Any]:
     }
 
 
-def chamar(nome: str, argumentos: dict[str, Any], escopo: str) -> types.CallToolResult:
-    """Uma ferramenta de apps para a sessão de um projeto (`escopo` é a pasta dele)."""
+def chamar(
+    nome: str,
+    argumentos: dict[str, Any],
+    escopo: str,
+    *,
+    apps_permitidos: frozenset[str] | None = None,
+    somente_leitura: bool = False,
+) -> types.CallToolResult:
+    """Uma ferramenta de apps para a sessão/grupo de um projeto (`escopo` é a pasta dele).
+    Com `apps_permitidos`, restringe o acesso a esse subconjunto; com `somente_leitura`, recusa
+    qualquer ferramenta de escrita (`agir`) em código antes de chamar o Composio."""
     try:
         if not escopo:
             raise apps.AppsErro("Sessão sem projeto.")
         if nome == "apps_listar":
-            texto = json.dumps(_resumo(escopo), ensure_ascii=False)
+            texto = json.dumps(
+                _resumo(escopo, apps_permitidos=apps_permitidos, somente_leitura=somente_leitura),
+                ensure_ascii=False,
+            )
         elif nome == "app_ferramentas":
+            app_alvo = str(argumentos.get("app", "")).strip().lower()
+            if apps_permitidos is not None and app_alvo not in apps_permitidos:
+                raise apps.AppsErro("App não liberado para este grupo.")
             lista = apps.PADRAO.ferramentas(
-                str(argumentos.get("app", "")),
+                app_alvo,
                 str(argumentos.get("busca", "")),
                 bool(argumentos.get("detalhes")),
                 escopo,
             )
+            if somente_leitura:
+                lista = [
+                    item
+                    for item in lista
+                    if item.get("tipo") == "ler" and item.get("permissao") != "bloqueada"
+                ]
             texto = json.dumps(lista[:8] if argumentos.get("detalhes") else lista[:40])
         elif nome == "app_executar":
+            slug = str(argumentos.get("ferramenta", "")).strip()
+            if apps_permitidos is not None or somente_leitura:
+                app_dono, tipo, permissao = apps.PADRAO.decisao(slug, escopo)
+                if app_dono is None:
+                    contas = [c for c in apps.PADRAO.contas(escopo) if c["estado"] == "conectado"]
+                    app_dono = apps.Apps._app_da_ferramenta(
+                        slug, sorted({c["app"] for c in contas})
+                    )
+                if apps_permitidos is not None and (
+                    app_dono is None or app_dono not in apps_permitidos
+                ):
+                    raise apps.AppsErro("App não liberado para este grupo.")
+                if somente_leitura:
+                    if tipo != "ler":
+                        raise apps.AppsErro(
+                            "Ação bloqueada neste grupo (somente leitura): encaminhe ao gestor."
+                        )
+                    if permissao != "livre":
+                        raise apps.AppsErro("Ferramenta exige aprovação do gestor neste grupo.")
             bruto = argumentos.get("argumentos")
             texto = apps.PADRAO.executar(
-                str(argumentos.get("ferramenta", "")),
+                slug,
                 bruto if isinstance(bruto, dict) else {},
                 str(argumentos.get("conta", "")),
                 escopo,

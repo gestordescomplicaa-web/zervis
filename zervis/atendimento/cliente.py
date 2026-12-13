@@ -249,6 +249,15 @@ class Cliente:
             espera=40.0,
         )
 
+    def enviar_ao_grupo(self, chat: str, texto: str, chave: str) -> None:
+        """Envia a resposta do Harness para um grupo ligado de uma empresa."""
+        self._api(
+            "POST",
+            "/whatsapp/enviar-grupo",
+            {"chat": chat, "texto": texto, "chave": chave},
+            espera=40.0,
+        )
+
     # --- os eventos ---------------------------------------------------------------------------
 
     def iniciar_eventos(self) -> None:

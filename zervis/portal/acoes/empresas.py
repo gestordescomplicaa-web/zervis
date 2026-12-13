@@ -4,7 +4,8 @@ limites de tokens por grupo e por empresa."""
 
 from typing import Any
 
-from zervis import atividade, empresas, empresas_consumo
+from zervis import atividade, empresas, empresas_consumo, empresas_harness
+from zervis.atendimento import cerebro as atendimento_cerebro
 from zervis.atendimento import cliente
 from zervis.portal.acoes.pagina import Pagina
 from zervis.portal.servidor import PedidoInvalido
@@ -24,11 +25,13 @@ class AcoesEmpresas(Pagina):
                 {
                     **e.para_tela(cadastro.vitrine(e.id), resumo_emp, resumos_grupos),
                     "sobre": cadastro.sobre(e.id),
+                    "recursos": empresas_harness.recursos_do_projeto(e.pasta),
                 }
             )
         return {
             "empresas": itens,
             "pastas": self.painel.pastas(),
+            "motores": atendimento_cerebro.opcoes(),
         }
 
     def grupos_whatsapp(self, dados: dict[str, Any]) -> dict[str, Any]:
