@@ -74,7 +74,10 @@ function montarAprovacoes() {
   if (!caixa || marca === aprovacoesVistas) return;
   aprovacoesVistas = marca;
   caixa.hidden = !lista.length;
-  caixa.innerHTML = lista.map((a) => `<div class="aprovacao" data-id="${esc(a.id)}"><div><b>Aprovação pendente</b><span>WhatsApp · ${horaFio(a.quando)}</span><p>${esc(a.descricao)}</p></div><div class="botoes"><button type="button" class="acao principal" data-aprovar="1">Aprovar</button><button type="button" class="acao" data-aprovar="0">Negar</button></div></div>`).join("");
+  caixa.innerHTML = lista.map((a) => {
+    const origem = a.origem && a.origem !== "whatsapp" ? a.origem : "WhatsApp";
+    return `<div class="aprovacao" data-id="${esc(a.id)}"><div><b>Aprovação pendente</b><span>${esc(origem)} · ${horaFio(a.quando)}</span><p>${esc(a.descricao)}</p></div><div class="botoes"><button type="button" class="acao principal" data-aprovar="1">Aprovar</button><button type="button" class="acao" data-aprovar="0">Negar</button></div></div>`;
+  }).join("");
 }
 
 /** O fio na tela: o histórico, a troca em curso e as mensagens que acabaram de sair daqui. */

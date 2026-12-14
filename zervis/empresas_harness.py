@@ -6,12 +6,16 @@ Garantias de isolamento (impostas em código, não apenas no prompt):
   (`empresa.pasta`). Sem pasta configurada, nenhum conector ou app é montado (nunca cai para o
   escopo pessoal do dono).
 - Dentro da empresa, cada grupo/setor (ex.: Financeiro, Design, Estratégia) só enxerga o
-  subconjunto marcado em `grupo.conectores` e `grupo.apps`.
-- No modo `leitura_conectores` (e enquanto `execucao_com_aprovacao` não usa sessão `bwrap`),
-  somente ferramentas de leitura (`livres` nos MCPs e `tipo == "ler"` no Composio) podem rodar;
-  qualquer escrita é recusada em `prechecar` e em `apps.sessao.chamar`, e o pedido vira
-  encaminhamento ao gestor (`[[ENCAMINHAR: ...]]`).
-- Zero ferramentas de host (`ferramentas=[]`) e `aprovar` sempre falso (falhar fechado).
+  subconjunto marcado em `grupo.conectores` e `grupo.apps`, e a lista opcional `grupo.autorizados`
+  é conferida novamente no núcleo (defesa em profundidade).
+- No modo `leitura_conectores` (ou sem canal de aprovação no painel), somente ferramentas de
+  leitura (`livres` nos MCPs e `tipo == "ler"` no Composio) podem rodar; qualquer escrita é
+  recusada em `prechecar` e em `apps.sessao.chamar`, virando encaminhamento ao gestor.
+- No modo `execucao_com_aprovacao`, leituras liberadas continuam automáticas e qualquer ação de
+  escrita em conector MCP ou App Composio do setor exige aprovação explícita do gestor no painel
+  autenticado (com teto de pedidos por turno e recusa automática ao negar, expirar ou reiniciar).
+- Zero ferramentas de host (`ferramentas=[]`) e bloqueio em `prechecar` de qualquer ferramenta
+  fora do escopo do setor (fail-closed).
 - O cérebro é criado sob demanda e encerrado ao fim do turno (0 MB de RAM parado na VPS).
 """
 
@@ -23,14 +27,14 @@ import json
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from claude_agent_sdk import SdkMcpTool, create_sdk_mcp_server, tool
 
-from zervis import apps, empresas_consumo, lugares
+from zervis import apps, atividade, empresas_consumo, lugares
 from zervis import empresas as empresas_mod
 from zervis.apps import sessao as apps_sessao
 from zervis.atendimento import grupos as grupos_mod
@@ -54,7 +58,12 @@ from zervis.cerebro.reserva import ComReserva
 log = logging.getLogger(__name__)
 
 TEMPO_TURNO_S = 120.0
+TEMPO_TURNO_APROVACAO_S = 720.0
+MAX_APROVACOES_TURNO = 3
+PREFIXO_ORIGEM = "Empresa · "
 PASTA_ESTADO = lugares.DADOS / "empresas"
+
+AprovarPainel = Callable[[str, str], Awaitable[bool | None]]
 
 
 def pasta_da_empresa(pasta: str) -> Path | None:
@@ -116,6 +125,18 @@ def _servidor_apps_grupo(
             return {"content": [{"type": "text", "text": saida}], "is_error": True}
         return _texto(saida)
 
+    desc_ferr = (
+        "Lista as ferramentas de leitura disponíveis em um app liberado para este grupo."
+        if somente_leitura
+        else "Lista as ferramentas disponíveis em um app liberado para este grupo (leitura e ação)."
+    )
+    desc_exec = (
+        "Executa uma ferramenta de leitura em um app liberado para este grupo."
+        if somente_leitura
+        else "Executa uma ferramenta em um app liberado para este grupo (ações de escrita exigem "
+        "aprovação do gestor no painel)."
+    )
+
     @tool(
         "apps_listar",
         "Lista os apps desta empresa liberados para este grupo (contas e permissões). Só lê.",
@@ -124,24 +145,33 @@ def _servidor_apps_grupo(
     async def apps_listar(_: dict[str, Any]) -> dict[str, Any]:
         return await asyncio.to_thread(_chamar, "apps_listar", {})
 
-    @tool(
-        "app_ferramentas",
-        "Lista as ferramentas de leitura disponíveis em um app liberado para este grupo.",
-        {"app": str, "busca": str, "detalhes": bool},
-    )
+    @tool("app_ferramentas", desc_ferr, {"app": str, "busca": str, "detalhes": bool})
     async def app_ferramentas(args: dict[str, Any]) -> dict[str, Any]:
         return await asyncio.to_thread(_chamar, "app_ferramentas", args)
 
-    @tool(
-        "app_executar",
-        "Executa uma ferramenta de leitura em um app liberado para este grupo.",
-        {"ferramenta": str, "argumentos": dict, "conta": str},
-    )
+    @tool("app_executar", desc_exec, {"ferramenta": str, "argumentos": dict, "conta": str})
     async def app_executar(args: dict[str, Any]) -> dict[str, Any]:
         return await asyncio.to_thread(_chamar, "app_executar", args)
 
     ferramentas: list[SdkMcpTool[Any]] = [apps_listar, app_ferramentas, app_executar]
     return dict(create_sdk_mcp_server("apps", tools=ferramentas))
+
+
+def _resolver_app_ferramenta(slug: str, escopo: str) -> tuple[str | None, str, str]:
+    app_dono, tipo, permissao = apps.PADRAO.decisao(slug, escopo)
+    if app_dono is None:
+        contas_app = [c for c in apps.PADRAO.contas(escopo) if c["estado"] == "conectado"]
+        app_dono = apps.Apps._app_da_ferramenta(slug, sorted({c["app"] for c in contas_app}))
+    return app_dono, tipo, permissao
+
+
+def _resumo_argumentos(argumentos: dict[str, Any], limite: int = 120) -> str:
+    partes: list[str] = []
+    for k, v in argumentos.items():
+        if isinstance(v, str | int | float | bool):
+            partes.append(f"{k}={v}")
+    texto = ", ".join(partes)
+    return texto[:limite] + ("…" if len(texto) > limite else "")
 
 
 @dataclass(frozen=True)
@@ -156,12 +186,70 @@ class EscopoGrupo:
     apps_ativos: tuple[str, ...] = ()
     somente_leitura: bool = True
 
-    def prechecar(self, nome: str, _argumentos: dict[str, Any]) -> str | None:
-        """Trava em código: em somente leitura, qualquer ferramenta fora de `livres` é negada."""
+    def _no_escopo(self, nome: str) -> bool:
+        if nome in (
+            "mcp__apps__apps_listar",
+            "mcp__apps__app_ferramentas",
+            "mcp__apps__app_executar",
+        ):
+            return "apps" in self.mcp
+        return any(nome.startswith(f"mcp__{c}__") for c in self.conectores_ativos)
+
+    def prechecar(self, nome: str, argumentos: dict[str, Any]) -> str | None:
+        """Trava em código: bloqueia ferramentas proibidas, fora do escopo e, em somente leitura,
+        qualquer escrita."""
         if nome in self.bloqueadas:
             return "Ferramenta bloqueada para este grupo."
-        if self.somente_leitura and nome not in self.livres:
-            return "Ação bloqueada neste grupo (somente leitura): encaminhe o pedido para o gestor."
+        if nome == "mcp__apps__app_executar":
+            if "apps" not in self.mcp or self.pasta is None:
+                return "App não liberado para este grupo."
+            slug = str(argumentos.get("ferramenta", "")).strip()
+            app_dono, tipo, permissao = _resolver_app_ferramenta(slug, str(self.pasta))
+            if app_dono is None or app_dono not in self.apps_ativos:
+                return "App não liberado para este grupo."
+            if permissao == "bloqueada":
+                return "Ferramenta bloqueada para este grupo."
+            if self.somente_leitura and (tipo != "ler" or permissao != "livre"):
+                return (
+                    "Ação bloqueada neste grupo (somente leitura): encaminhe o pedido para o "
+                    "gestor."
+                )
+            return None
+        if self.somente_leitura:
+            if nome not in self.livres:
+                return (
+                    "Ação bloqueada neste grupo (somente leitura): encaminhe o pedido para o "
+                    "gestor."
+                )
+            return None
+        if not self._no_escopo(nome):
+            return "Ferramenta fora do escopo deste grupo."
+        return None
+
+    def autoaprovar(self, nome: str, argumentos: dict[str, Any]) -> bool:
+        """Em `execucao_com_aprovacao`, libera apenas leituras livres em Apps Composio; toda
+        escrita (Composio ou MCP fora de `livres`) exige aprovação explícita do gestor."""
+        if self.somente_leitura or nome != "mcp__apps__app_executar" or self.pasta is None:
+            return False
+        slug = str(argumentos.get("ferramenta", "")).strip()
+        app_dono, tipo, permissao = _resolver_app_ferramenta(slug, str(self.pasta))
+        return app_dono in self.apps_ativos and tipo == "ler" and permissao == "livre"
+
+    def descrever(self, nome: str, argumentos: dict[str, Any]) -> str | None:
+        """Descrição objetiva da ação corporativa para o cartão de aprovação no painel."""
+        if nome == "mcp__apps__app_executar":
+            slug = str(argumentos.get("ferramenta", "")).strip() or "ação"
+            conta = str(argumentos.get("conta", "")).strip()
+            bruto = argumentos.get("argumentos")
+            resumo = _resumo_argumentos(bruto) if isinstance(bruto, dict) else ""
+            alvo = f"{slug} ({conta})" if conta else slug
+            return f"executar {alvo}" + (f": {resumo}" if resumo else "")
+        if nome.startswith("mcp__"):
+            _, servidor, ferramenta = [*nome.split("__", 2), "", ""][:3]
+            resumo = _resumo_argumentos(argumentos)
+            return f"usar {ferramenta.replace('_', ' ')} em {servidor}" + (
+                f": {resumo}" if resumo else ""
+            )
         return None
 
 
@@ -169,10 +257,14 @@ def montar_escopo(
     empresa: empresas_mod.Empresa,
     grupo: empresas_mod.GrupoEmpresa,
     *,
+    somente_leitura: bool | None = None,
     carregar_mcp: Callable[[Path], mcp_externo.Externos] = mcp_externo.para_projeto,
     apps_configurado: Callable[[], bool] | None = None,
 ) -> EscopoGrupo:
     """Monta o escopo estrito de MCPs e Apps Composio para `(empresa, grupo)`."""
+    leitura = (
+        grupo.modo != "execucao_com_aprovacao" if somente_leitura is None else bool(somente_leitura)
+    )
     caminho = pasta_da_empresa(empresa.pasta)
     if caminho is None:
         return EscopoGrupo(pasta=None, somente_leitura=True)
@@ -188,14 +280,10 @@ def montar_escopo(
     if tem_apps and grupo.apps:
         permitidos = frozenset(a.strip().lower() for a in grupo.apps if a.strip())
         if permitidos:
-            mcp["apps"] = _servidor_apps_grupo(str(caminho), permitidos, somente_leitura=True)
-            livres.extend(
-                [
-                    "mcp__apps__apps_listar",
-                    "mcp__apps__app_ferramentas",
-                    "mcp__apps__app_executar",
-                ]
-            )
+            mcp["apps"] = _servidor_apps_grupo(str(caminho), permitidos, somente_leitura=leitura)
+            livres.extend(["mcp__apps__apps_listar", "mcp__apps__app_ferramentas"])
+            if leitura:
+                livres.append("mcp__apps__app_executar")
             apps_ativos = tuple(sorted(permitidos))
 
     return EscopoGrupo(
@@ -205,7 +293,7 @@ def montar_escopo(
         bloqueadas=bloqueadas,
         conectores_ativos=tuple(sorted(externos.servidores)),
         apps_ativos=apps_ativos,
-        somente_leitura=True,
+        somente_leitura=leitura,
     )
 
 
@@ -221,21 +309,46 @@ def prompt_harness(
     )
     recursos: list[str] = []
     if escopo.conectores_ativos:
-        recursos.append(f"Conectores MCP (leitura): {', '.join(escopo.conectores_ativos)}")
+        rotulo_mcp = (
+            "Conectores MCP (leitura)"
+            if escopo.somente_leitura
+            else "Conectores MCP (leitura livre; escrita exige aprovação do gestor)"
+        )
+        recursos.append(f"{rotulo_mcp}: {', '.join(escopo.conectores_ativos)}")
     if escopo.apps_ativos:
-        recursos.append(f"Apps da empresa (leitura): {', '.join(escopo.apps_ativos)}")
+        rotulo_app = (
+            "Apps da empresa (leitura)"
+            if escopo.somente_leitura
+            else "Apps da empresa (leitura livre; escrita exige aprovação do gestor)"
+        )
+        recursos.append(f"{rotulo_app}: {', '.join(escopo.apps_ativos)}")
     if not recursos:
         return base
     extra = "\n".join(f"- {r}" for r in recursos)
+    if escopo.somente_leitura:
+        return (
+            f"{base}\n\n"
+            "Recursos de leitura desta empresa liberados para este setor:\n"
+            f"{extra}\n"
+            "- Quando a pergunta pedir dados atualizados desses sistemas, consulte a ferramenta de "
+            "leitura ANTES de responder. Nunca invente valores.\n"
+            "- Você só tem permissão de LEITURA nesses sistemas. Qualquer alteração, criação, "
+            "envio, pagamento ou exclusão continua proibida: responda que encaminhou ao gestor e "
+            "termine com [[ENCAMINHAR: resumo do pedido]]."
+        )
     return (
         f"{base}\n\n"
-        "Recursos de leitura desta empresa liberados para este setor:\n"
+        "Recursos desta empresa liberados para este setor (modo execução com aprovação):\n"
         f"{extra}\n"
-        "- Quando a pergunta pedir dados atualizados desses sistemas, consulte a ferramenta de "
-        "leitura ANTES de responder. Nunca invente valores.\n"
-        "- Você só tem permissão de LEITURA nesses sistemas. Qualquer alteração, criação, "
-        "envio, pagamento ou exclusão continua proibida: responda que encaminhou ao gestor e "
-        "termine com [[ENCAMINHAR: resumo do pedido]]."
+        "- Consultas de leitura rodam direto: consulte a ferramenta ANTES de responder e nunca "
+        "invente valores.\n"
+        "- Para ações de escrita nos sistemas listados acima (criar, atualizar, enviar, disparar), "
+        "chame a ferramenta certa com os parâmetros exatos do pedido: o sistema pausa e pede a "
+        "aprovação explícita do gestor no painel antes de executar.\n"
+        "- Se o gestor negar ou a aprovação expirar, informe ao grupo com clareza que a ação não "
+        "foi autorizada e nunca finja que executou.\n"
+        "- Para qualquer pedido fora dos sistemas listados acima ou bloqueado, responda que "
+        "encaminhou ao gestor e termine com [[ENCAMINHAR: resumo do pedido]]."
     )
 
 
@@ -261,6 +374,9 @@ def criar_cerebro_grupo(
         "prechecar": escopo.prechecar,
         "tempo_limite_s": 60.0,
     }
+    if not escopo.somente_leitura:
+        comuns["autoaprovar"] = escopo.autoaprovar
+        comuns["descrever_extra"] = escopo.descrever
     mapa_api = {
         "gemini": "gemini_api",
         "gemini_api": "gemini_api",
@@ -350,6 +466,7 @@ class HarnessEmpresas:
         provedor_padrao: Callable[[], str] = lambda: "antigravity",
         carregar_mcp: Callable[[Path], mcp_externo.Externos] = mcp_externo.para_projeto,
         apps_configurado: Callable[[], bool] | None = None,
+        aprovar_painel: AprovarPainel | None = None,
     ) -> None:
         self._enviar = enviar_ao_grupo
         self._ao_evento = ao_evento
@@ -363,6 +480,7 @@ class HarnessEmpresas:
         self._provedor_padrao = provedor_padrao
         self._carregar_mcp = carregar_mcp
         self._apps_configurado = apps_configurado
+        self._aprovar_painel = aprovar_painel
         self._vezes: dict[str, asyncio.Lock] = {}
         self._loop = asyncio.new_event_loop()
         threading.Thread(
@@ -398,11 +516,17 @@ class HarnessEmpresas:
             return
         empresa, grupo_cfg = achado
         quem = str(evento.get("quem", "Colaborador"))[:80]
+        telefone = str(evento.get("telefone", "")).strip()
         texto = str(evento.get("texto", "")).strip()
         chave = str(evento.get("chave", "")) or f"harness:{int(time.time())}"
         anteriores = evento.get("anteriores")
         hist = anteriores if isinstance(anteriores, list) else []
         if not texto:
+            return
+        if not grupos_mod.autorizado(telefone, grupo_cfg.autorizados):
+            log.info(
+                "harness: remetente fora da lista autorizada em %s/%s", empresa.id, grupo_cfg.id
+            )
             return
 
         cota = self.consumo.checar_limite(empresa, grupo_cfg)
@@ -415,9 +539,13 @@ class HarnessEmpresas:
                 await asyncio.to_thread(self._enviar, chat, aviso, chave)
             return
 
+        pode_executar = (
+            grupo_cfg.modo == "execucao_com_aprovacao" and self._aprovar_painel is not None
+        )
         escopo = montar_escopo(
             empresa,
             grupo_cfg,
+            somente_leitura=not pode_executar,
             carregar_mcp=self._carregar_mcp,
             apps_configurado=self._apps_configurado,
         )
@@ -431,12 +559,16 @@ class HarnessEmpresas:
             empresa, grupo_cfg, self.cadastro.conhecimento(empresa.id), escopo
         )
         conteudo = grupos_mod.pedido(hist, texto, quem)
+        aprovar_fn = (
+            _negar_aprovacao
+            if escopo.somente_leitura or self._aprovar_painel is None
+            else self._criador_aprovacao(empresa, grupo_cfg, chat, quem, chave)
+        )
+        prazo_turno = TEMPO_TURNO_S if escopo.somente_leitura else TEMPO_TURNO_APROVACAO_S
         partes: list[str] = []
         try:
-            await asyncio.wait_for(
-                cerebro.start(instrucoes, aprovar=_negar_aprovacao), timeout=30.0
-            )
-            async for ev in _com_prazo(cerebro.ask(conteudo), TEMPO_TURNO_S):
+            await asyncio.wait_for(cerebro.start(instrucoes, aprovar=aprovar_fn), timeout=30.0)
+            async for ev in _com_prazo(cerebro.ask(conteudo), prazo_turno):
                 if isinstance(ev, Texto):
                     partes.append(ev.texto)
                 elif isinstance(ev, Fim) and ev.erro:
@@ -506,6 +638,63 @@ class HarnessEmpresas:
         except OSError as erro:
             log.warning("harness: registro não gravado (%s)", erro)
 
+    def _criador_aprovacao(
+        self,
+        empresa: empresas_mod.Empresa,
+        grupo_cfg: empresas_mod.GrupoEmpresa,
+        chat: str,
+        quem: str,
+        chave: str,
+    ) -> Callable[[str], Awaitable[Resposta]]:
+        """Aprovação no painel autenticado para escritas em `execucao_com_aprovacao`
+        (fail-closed)."""
+        pedidos = 0
+        area = grupo_cfg.area if grupo_cfg.area and grupo_cfg.area.lower() != "geral" else ""
+        rotulo = f"{empresa.nome} ({area})" if area else empresa.nome
+        origem = f"{PREFIXO_ORIGEM}{rotulo}"
+
+        async def _aprovar(frase: str) -> Resposta:
+            nonlocal pedidos
+            pedidos += 1
+            if pedidos > MAX_APROVACOES_TURNO:
+                atividade.PADRAO.registrar(
+                    "negada",
+                    f"Grupo {rotulo}: limite de aprovações no turno",
+                    origem="grupo",
+                    motivo="limite de aprovações por mensagem",
+                )
+                return Resposta(False, "Limite de solicitações de aprovação por mensagem atingido.")
+            acao = " ".join(str(frase or "").split())[:220] or "executar uma ação"
+            descricao = f"{quem} pediu em {rotulo}: {acao}"
+            aviso_grupo = (
+                f"Enviei para aprovação do gestor: {acao}. Assim que ele aprovar, eu executo e "
+                "aviso aqui."
+            )
+            with contextlib.suppress(Exception):
+                await asyncio.to_thread(self._enviar, chat, aviso_grupo, f"{chave}:aprov:{pedidos}")
+            ev: dict[str, Any] = {
+                "tipo": "grupo_aprovacao_pendente",
+                "empresa": empresa.nome,
+                "quem": quem,
+                "acao": acao,
+            }
+            if area:
+                ev["area"] = area
+            self._ao_evento(ev)
+            if self._aprovar_painel is None:
+                return Resposta(False, "Canal de aprovação indisponível.")
+            decisao = await self._aprovar_painel(descricao, origem)
+            if decisao is True:
+                return Resposta(True, "")
+            if decisao is None:
+                atividade.PADRAO.registrar(
+                    "negada", descricao, origem="grupo", motivo="aprovação expirada"
+                )
+                return Resposta(False, "A aprovação do gestor expirou sem resposta.")
+            return Resposta(False, "O gestor negou a execução desta ação.")
+
+        return _aprovar
+
     def parar(self) -> None:
         self._loop.call_soon_threadsafe(self._loop.stop)
 
@@ -528,11 +717,17 @@ async def _com_prazo(fluxo: Any, prazo_s: float) -> Any:
 _TRAVA_NUCLEO = threading.Lock()
 
 
-def do_nucleo(n: Any, ao_evento: Callable[[dict[str, Any]], None]) -> HarnessEmpresas:
+def do_nucleo(
+    n: Any,
+    ao_evento: Callable[[dict[str, Any]], None],
+    aprovar_painel: AprovarPainel | None = None,
+) -> HarnessEmpresas:
     """O Harness único do núcleo, criado no primeiro `grupo_chamado` (0 MB antes disso)."""
     with _TRAVA_NUCLEO:
         atual = getattr(n, "harness_empresas", None)
         if isinstance(atual, HarnessEmpresas):
+            if aprovar_painel is not None and atual._aprovar_painel is None:
+                atual._aprovar_painel = aprovar_painel
             return atual
 
         def enviar(chat: str, texto: str, chave: str) -> Any:
@@ -542,6 +737,7 @@ def do_nucleo(n: Any, ao_evento: Callable[[dict[str, Any]], None]) -> HarnessEmp
             enviar,
             ao_evento,
             provedor_padrao=lambda: str(getattr(n, "provedor", "") or "antigravity"),
+            aprovar_painel=aprovar_painel,
         )
         n.harness_empresas = novo
         return novo

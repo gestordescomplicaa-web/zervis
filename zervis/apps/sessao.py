@@ -137,6 +137,8 @@ def chamar(
                     for item in lista
                     if item.get("tipo") == "ler" and item.get("permissao") != "bloqueada"
                 ]
+            elif apps_permitidos is not None:
+                lista = [item for item in lista if item.get("permissao") != "bloqueada"]
             texto = json.dumps(lista[:8] if argumentos.get("detalhes") else lista[:40])
         elif nome == "app_executar":
             slug = str(argumentos.get("ferramenta", "")).strip()
@@ -151,6 +153,8 @@ def chamar(
                     app_dono is None or app_dono not in apps_permitidos
                 ):
                     raise apps.AppsErro("App não liberado para este grupo.")
+                if permissao == "bloqueada":
+                    raise apps.AppsErro("Ferramenta bloqueada neste projeto.")
                 if somente_leitura:
                     if tipo != "ler":
                         raise apps.AppsErro(

@@ -325,7 +325,9 @@ class ServicoAtendimento:
         from zervis.atendimento import grupos as grupos_mod
 
         if evento.get("tipo") == "grupo_chamado":  # MCP/Composio do setor, no núcleo
-            empresas_harness.do_nucleo(self.n, self._evento_do_grupo).receber(evento)
+            empresas_harness.do_nucleo(
+                self.n, self._evento_do_grupo, aprovar_painel=self.aprovacoes.esperar
+            ).receber(evento)
             return
         titulo, aviso, extras = grupos_mod.descrever_evento(evento)
         if titulo:
@@ -396,6 +398,8 @@ class ServicoAtendimento:
         pelo WhatsApp."""
         self.n.central.parar()
         self.aprovacoes.negar_todas()  # o cérebro que espera a decisão para de esperar
+        if (harness := getattr(self.n, "harness_empresas", None)) is not None:
+            harness.parar()
         if (conversa := getattr(self.n, "conversa_whatsapp", None)) is not None:
             conversa.fechar()
 

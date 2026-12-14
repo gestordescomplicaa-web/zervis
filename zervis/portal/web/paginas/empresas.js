@@ -1,12 +1,12 @@
 import { ACOES } from "../modulos/acoes.js";
-import { PAGINAS, $, api, botao, cabeca, cartao, confirmar, esc, item, mostrar, ocupado, sub, vazio } from "../painel.js";
+import { PAGINAS, $, api, botao, cabeca, cartao, confirmar, esc, item, mostrar, ocupado, sub, toast, vazio } from "../painel.js";
 
 // As empresas geridas (ADR 0105, 0108 e Harness Corporativo): múltiplos grupos de WhatsApp por
 // área (ex.: Financeiro, Design, Estratégia), motor por empresa, conectores MCP / Apps Composio
 // escopados por setor, vitrine e limites de tokens por grupo e por empresa.
 
-/** @type {{empresas: any[], pastas: string[], motores?: any[]}} */
-let ultimo = { empresas: [], pastas: [], motores: [] };
+/** @type {{empresas: any[], pastas: string[], motores?: any[], aprovacoes?: any[]}} */
+let ultimo = { empresas: [], pastas: [], motores: [], aprovacoes: [] };
 /** @type {any[] | null} */
 let gruposWa = null;
 /** A empresa em edição ("" = nova), ou null com o formulário fechado. @type {string | null} */
@@ -213,9 +213,22 @@ function formularioGrupo(e) {
       ${blocoRecursos(e, g)}
       <label class="largo">Instruções da área<textarea id="grupo-instrucoes" rows="4" maxlength="2000" placeholder="Foco e regras específicas para este grupo (ex.: conciliação bancária, formato de resposta).">${esc(g.instrucoes || "")}</textarea></label>
     </div>
+    ${sub("Execução com aprovação: leituras rodam direto nos conectores e apps do setor; toda escrita exige aprovação no painel.")}
     <div class="linha">${botao("Salvar grupo", "empresa-grupo-salvar", `data-empresa="${esc(e.id)}"`, "principal")}${botao("Cancelar", "empresa-grupo-cancelar", "", "discreta")}</div>
     <p class="resultado" id="resultado-grupo"></p>
   </div>`;
+}
+
+function blocoAprovacoes() {
+  const lista = Array.isArray(ultimo.aprovacoes) ? ultimo.aprovacoes : [];
+  if (!lista.length) return "";
+  const linhas = lista.map((a) => {
+    const botoes =
+      botao("Aprovar", "empresa-aprovacao", `data-id="${esc(a.id)}" data-aprovar="1"`, "principal")
+      + botao("Negar", "empresa-aprovacao", `data-id="${esc(a.id)}" data-aprovar="0"`, "discreta");
+    return item(`${esc(a.origem || "Empresa")} <span class="etiqueta">Aguardando</span>`, esc(a.descricao || ""), botoes);
+  }).join("");
+  return cartao("Aprovações pendentes", `${sub("Ações de escrita solicitadas por grupos no modo Execução com aprovação.")}<div class="lista">${linhas}</div>`);
 }
 
 function desenhar() {
@@ -224,7 +237,8 @@ function desenhar() {
   const lista = ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.");
   const empGrupos = gerindoGrupos ? ultimo.empresas.find((x) => x.id === gerindoGrupos) : null;
   lugar.innerHTML =
-    (editando === null ? "" : formulario())
+    blocoAprovacoes()
+    + (editando === null ? "" : formulario())
     + (empGrupos ? painelGrupos(empGrupos) : "")
     + cartao("", `<div class="lista">${lista}</div>`);
 }
@@ -257,10 +271,20 @@ PAGINAS.empresas = async () => {
   editando = null;
   gerindoGrupos = null;
   editandoGrupo = null;
-  return `${cabeca("Empresas", botao("Adicionar empresa", "empresa-nova", "", "principal"))}${sub("Empresas geridas, grupos de WhatsApp por área, conectores e cotas de tokens.")}<div id="empresas">${cartao("", `<div class="lista">${ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.")}</div>`)}</div>`;
+  return `${cabeca("Empresas", botao("Adicionar empresa", "empresa-nova", "", "principal"))}${sub("Empresas geridas, grupos de WhatsApp por área, conectores e cotas de tokens.")}<div id="empresas">${blocoAprovacoes()}${cartao("", `<div class="lista">${ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.")}</div>`)}</div>`;
 };
 
 Object.assign(ACOES, {
+  "empresa-aprovacao": async (/** @type {HTMLButtonElement} */ b) => {
+    const id = b.dataset.id || "";
+    const aprovar = b.dataset.aprovar === "1";
+    try {
+      const res = await ocupado(b, () => api("conversa/aprovacao", { id, aprovar }));
+      toast(res.aviso);
+      ultimo = await api("empresas");
+      desenhar();
+    } catch (erro) { toast(erro.message); }
+  },
   "empresa-nova": () => abrir(""),
   "empresa-editar": (/** @type {HTMLButtonElement} */ b) => abrir(b.dataset.id || ""),
   "empresa-cancelar": () => { editando = null; desenhar(); },
