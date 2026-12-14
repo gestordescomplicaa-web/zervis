@@ -2,17 +2,26 @@
 múltiplos grupos de WhatsApp por área (ex.: Financeiro, Design, Estratégia), a vitrine e os
 limites de tokens por grupo e por empresa."""
 
+from datetime import datetime
 from typing import Any
 
-from zervis import atividade, empresas, empresas_consumo, empresas_harness
+from zervis import (
+    atividade,
+    empresas,
+    empresas_consumo,
+    empresas_harness,
+    empresas_relatorios,
+    fuso,
+)
 from zervis.atendimento import cerebro as atendimento_cerebro
 from zervis.atendimento import cliente
+from zervis.automacoes import jobs as jobs_mod
 from zervis.portal.acoes.pagina import Pagina
 from zervis.portal.servidor import PedidoInvalido
 
 
 class AcoesEmpresas(Pagina):
-    dependencias = ("central", "aprovacoes_pendentes")
+    dependencias = ("central", "aprovacoes_pendentes", "jobs")
 
     def empresas(self) -> dict[str, Any]:
         cadastro = empresas.PADRAO
@@ -134,3 +143,126 @@ class AcoesEmpresas(Pagina):
             "execucao", f"Grupo {grupo_id} removido de {empresa.nome}", origem="painel"
         )
         return {**self.empresas(), "aviso": "Grupo removido."}
+
+    def historico_empresa(self, dados: dict[str, Any]) -> dict[str, Any]:
+        empresa_id = str(dados.get("id", "")).strip()
+        grupo_id = str(dados.get("grupo_id", "")).strip()
+        try:
+            return empresas_relatorios.historico_empresa(
+                empresa_id,
+                jobs=getattr(self.n, "jobs", None),
+                grupo_id=grupo_id,
+            )
+        except empresas_relatorios.RelatorioErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+
+    def agendar_relatorio_empresa(self, dados: dict[str, Any]) -> dict[str, Any]:
+        empresa_id = str(dados.get("empresa_id", "")).strip()
+        grupo_id = str(dados.get("grupo_id", "")).strip()
+        arquivo = str(dados.get("arquivo", "")).strip()
+        agenda = str(dados.get("agenda", "")).strip()
+        nome = str(dados.get("nome", "")).strip()
+        cabecalho = str(dados.get("cabecalho", "")).strip()
+        jobs = getattr(self.n, "jobs", None)
+        if jobs is None:
+            raise PedidoInvalido("Automações indisponíveis.")
+        try:
+            texto = empresas_relatorios.pedido_agendado(
+                empresa_id, grupo_id, arquivo, cabecalho=cabecalho
+            )
+            job = jobs.criar(
+                nome or f"Relatório {empresa_id}: {arquivo}",
+                agenda,
+                "relatorio",
+                texto,
+                datetime.now(fuso.local()),
+            )
+        except (empresas_relatorios.RelatorioErro, jobs_mod.JobErro) as erro:
+            raise PedidoInvalido(str(erro)) from None
+        atividade.PADRAO.registrar(
+            "execucao",
+            f"Relatório agendado para {empresa_id}/{grupo_id}: {arquivo} ({job.agenda})",
+            origem="painel",
+        )
+        return {
+            **empresas_relatorios.historico_empresa(empresa_id, jobs=jobs),
+            "aviso": "Relatório agendado.",
+        }
+
+    def remover_relatorio_empresa(self, dados: dict[str, Any]) -> dict[str, Any]:
+        empresa_id = str(dados.get("empresa_id", "")).strip()
+        job_id = str(dados.get("job_id", "")).strip()
+        jobs = getattr(self.n, "jobs", None)
+        if jobs is None:
+            raise PedidoInvalido("Automações indisponíveis.")
+        permitidos = {a["id"] for a in empresas_relatorios.agendados_empresa(empresa_id, jobs)}
+        if job_id not in permitidos:
+            raise PedidoInvalido("Agendamento não encontrado nesta empresa.")
+        try:
+            jobs.remover(job_id)
+        except jobs_mod.JobErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+        atividade.PADRAO.registrar(
+            "execucao", f"Relatório agendado {job_id} removido de {empresa_id}", origem="painel"
+        )
+        return {
+            **empresas_relatorios.historico_empresa(empresa_id, jobs=jobs),
+            "aviso": "Agendamento removido.",
+        }
+
+    def enviar_relatorio_empresa(self, dados: dict[str, Any]) -> dict[str, Any]:
+        empresa_id = str(dados.get("empresa_id", "")).strip()
+        grupo_id = str(dados.get("grupo_id", "")).strip()
+        arquivo = str(dados.get("arquivo", "")).strip()
+        cabecalho = str(dados.get("cabecalho", "")).strip()
+        try:
+            reg = empresas_relatorios.enviar_relatorio(
+                empresa_id,
+                grupo_id,
+                arquivo,
+                self.n.central.enviar_ao_grupo,
+                cabecalho=cabecalho,
+                origem="painel",
+            )
+        except (empresas_relatorios.RelatorioErro, cliente.CentralErro) as erro:
+            raise PedidoInvalido(str(erro)) from None
+        atividade.PADRAO.registrar(
+            "execucao",
+            f"Relatório enviado manualmente ({empresa_id}/{reg['area']}): {reg['arquivo']}",
+            origem="painel",
+        )
+        return {
+            **empresas_relatorios.historico_empresa(empresa_id, jobs=getattr(self.n, "jobs", None)),
+            "aviso": "Relatório enviado.",
+        }
+
+    def exportar_empresa(self, dados: dict[str, Any]) -> dict[str, Any]:
+        empresa_id = str(dados.get("id", "")).strip()
+        try:
+            pacote = empresas_relatorios.exportar_empresa(
+                empresa_id, jobs=getattr(self.n, "jobs", None)
+            )
+        except empresas_relatorios.RelatorioErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+        atividade.PADRAO.registrar(
+            "execucao", f"Dados exportados da empresa {empresa_id} (LGPD)", origem="painel"
+        )
+        return {"arquivo": f"{empresa_id}-dados.json", "dados": pacote}
+
+    def apagar_dados_empresa(self, dados: dict[str, Any]) -> dict[str, Any]:
+        empresa_id = str(dados.get("id", "")).strip()
+        manter = dados.get("manter_cadastro") is True
+        try:
+            res = empresas_relatorios.apagar_dados_empresa(
+                empresa_id,
+                jobs=getattr(self.n, "jobs", None),
+                manter_cadastro=manter,
+            )
+        except (empresas_relatorios.RelatorioErro, empresas.EmpresaErro) as erro:
+            raise PedidoInvalido(str(erro)) from None
+        atividade.PADRAO.registrar(
+            "execucao",
+            f"Dados apagados da empresa {res['empresa_nome']} (LGPD)",
+            origem="painel",
+        )
+        return {**self.empresas(), "aviso": "Dados apagados."}

@@ -1,7 +1,8 @@
 # Plano — o Zé nos grupos das empresas que você gere (18/11/2026)
 
-**Estado:** etapas 1 e 3 feitas em 18/11/2026 ([ADR 0105](adr/0105-empresas-e-grupos.md) e
-[ADR 0108](adr/0108-ze-nos-grupos.md)); as etapas 2 e 4, propostas. Parte da conversa com o Zé pelo WhatsApp ([ADR 0102](adr/0102-conversa-pelo-whatsapp.md))
+**Estado:** etapas 1 a 4 feitas ([ADR 0105](adr/0105-empresas-e-grupos.md),
+[ADR 0108](adr/0108-ze-nos-grupos.md) e [ADR 0160](adr/0160-harness-corporativo.md) — Harness
+Corporativo). Parte da conversa com o Zé pelo WhatsApp ([ADR 0102](adr/0102-conversa-pelo-whatsapp.md))
 e da aprovação só no painel ([ADR 0104](adr/0104-aprovacao-no-painel.md)), e muda a regra do
 [ADR 0056](adr/0056-arquivo-do-whatsapp.md) (hoje o Zé lê os grupos e nunca responde neles). Cada etapa entra com o seu ADR e os testes na porta de
 qualidade.
@@ -61,7 +62,7 @@ grupo de WhatsApp por empresa, com o dono e a equipe, onde o Zé:
   pessoal conectado junto (duas sessões) fica para depois.
 - Aceite: cinco empresas cadastradas, cada uma com o seu grupo, sem nenhuma mensagem enviada.
 
-### Etapa 2 — Relatórios no grupo (só de ida)
+### Etapa 2 — Relatórios no grupo (feita em 14/12/2026, ADR 0160)
 
 É a que dá mais valor com menos risco: nada que alguém escreve no grupo é lido ainda.
 
@@ -89,7 +90,7 @@ grupo de WhatsApp por empresa, com o dono e a equipe, onde o Zé:
 - Aceite: uma semana em uso, sem nenhuma ação executada por mensagem do grupo e sem nenhuma
   resposta com dado de outra empresa.
 
-### Etapa 4 — Por empresa no painel
+### Etapa 4 — Por empresa no painel (feita em 14/12/2026, ADR 0160)
 
 - A conversa de cada grupo, os relatórios enviados e os pedidos encaminhados.
 - **Consumo por empresa:** os tokens gastos com cada uma (útil para cobrar o cliente).

@@ -167,4 +167,5 @@ Os ADRs ficam como foram escritos, com a data. Os mais antigos chamam o Zé de J
 | [0157](0157-rede-propria-na-sessao-protegida.md) | Rede própria na sessão protegida: a internet sim, a máquina não | Aceito |
 | [0158](0158-nucleo-e-modulos-opcionais.md) | Zérvis Core, módulos opcionais e modo explícito (PC / servidor) | Aceito |
 | [0159](0159-seccomp-na-sessao-protegida.md) | Filtro seccomp BPF na sessão protegida | Aceito |
+| [0160](0160-harness-corporativo.md) | Harness Corporativo: multi-grupo, conectores por setor, execução com aprovação, relatórios e LGPD | Aceito |
 | [0161](0161-paridade-universal-modelos.md) | Paridade universal de modelos, Central "Quem faz o quê" e Switch Auto com fila | Aceito |
