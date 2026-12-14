@@ -16,6 +16,7 @@
     "skills",
     "apps",
     "conectores",
+    "modelos",
     "atividade",
     "melhorias",
     "ajustes",
@@ -62,7 +63,7 @@
       "marketing/fotos()"
     ],
     "Mensagem": [],
-    "Modelos Os modelos de IA e as contas.": [],
+    "Modelos Central de IA, Switch Auto, assinaturas e APIs.": [],
     "Modo de fala": [],
     "Módulos Recursos opcionais fora do núcleo.": [],
     "Navegador e Skills Roteiros, skills e cofre de senhas.": [],
@@ -70,6 +71,7 @@
     "Orçamento mensal de API": [],
     "Perfil Quem você é e como o dia começa.": [],
     "Prospecção Onde procurar clientes e o que dizer.": [],
+    "Quem faz o quê": [],
     "Reconhecimento de fala": [],
     "Redes sociais WhatsApp, Instagram e o atendimento.": [],
     "Respostas rápidas": [],
@@ -78,6 +80,7 @@
     "Site e blog": [
       "marketing/fotos()"
     ],
+    "Switch Auto (Fila)": [],
     "Versão": [],
     "Voz Como o Zé fala, ouve e avisa.": [],
     "Voz do Zé": [],
@@ -493,6 +496,12 @@
       "sessoes/agente(agente)"
     ],
     "Codex": [],
+    "Contas e APIs": [],
+    "Contas, Chaves & APIs": [],
+    "Descer Antigravity": [
+      "roteamento/fila(fila)"
+    ],
+    "Descer Claude": "desligado",
     "Exemplo": [
       "cerebro/escolher(agente)"
     ],
@@ -505,6 +514,13 @@
     "Exemplo (4)": [
       "sessoes/agente(agente)"
     ],
+    "Gerenciar abaixo": [],
+    "Gerenciar abaixo (2)": [],
+    "Limpar cooldowns": [
+      "roteamento/limpar-cooldown()"
+    ],
+    "Ordenar fila": [],
+    "Quem faz o quê": [],
     "Remover": [],
     "Remover conta": [],
     "Remover conta (2)": [],
@@ -517,12 +533,20 @@
     "Salvar (3)": [
       "escuta/chave(chave)"
     ],
+    "Salvar fila": [
+      "roteamento/fila(fila)"
+    ],
     "Salvar teto": [
       "orcamento/salvar(teto_mensal_usd)"
     ],
     "Sempre": [
       "cerebro(endereco,ligada,modelo,motor,quando)"
     ],
+    "Subir Antigravity": "desligado",
+    "Subir Claude": [
+      "roteamento/fila(fila)"
+    ],
+    "Switch Auto (Fila)": [],
     "Só no Live": [
       "cerebro(endereco,ligada,modelo,motor,quando)"
     ],

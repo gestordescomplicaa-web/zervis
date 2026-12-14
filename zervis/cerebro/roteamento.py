@@ -129,7 +129,7 @@ PAPEIS: tuple[PapelInfo, ...] = (
         "via_rapida",
         "Respostas rápidas & Live",
         "Conversas simples em tempo real, sem ferramentas.",
-        "zap",
+        "rocket",
     ),
     PapelInfo(
         "atendimento",
@@ -153,7 +153,7 @@ PAPEIS: tuple[PapelInfo, ...] = (
         "fundo",
         "Tarefas de fundo",
         "Revisão de memória e skills, nota do dia, avisos e roteiros.",
-        "sparkles",
+        "cpu",
     ),
     PapelInfo(
         "automacoes",

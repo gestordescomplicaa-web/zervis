@@ -60,12 +60,17 @@ Data: 06/10/2026. Regras para evitar falhas. Valem para qualquer pessoa ou agent
   os modelos de som, a prova some sem aviso. Lição de 16/10/2026: numa máquina sem Chromium, os
   testes do painel foram pulados e o `make check` passou assim mesmo.
 
-## Os cérebros (ADR 0154)
+## Os cérebros (ADR 0154 e ADR 0161)
 
 - O Zé é um só; o cérebro é só o modelo. Persona, ferramentas, ambiente, aprovação, Atividade e
-  vigia vêm da mesma política em todo cérebro (Claude, Codex, Antigravity, local, OmniRoute).
+  vigia vêm da mesma política em todo cérebro (Claude, Codex, Antigravity, OpenCode, API direta,
+  local, OmniRoute).
 - Capacidade nova do cérebro entra na política comum (`ClaudeBrain.executar` e os ganchos do
   Claude), nunca num adaptador. O adaptador só traduz o transporte.
+- Toda funcionalidade que usa LLM passa pelo despacho único (`zervis/cerebro/despacho.py` e
+  `zervis/cerebro/roteamento.py`, ADR 0161) — nunca instancia um provedor fixo fora de
+  `zervis/cerebro/`. O teste `tests/test_paridade_funcionalidades.py` bloqueia novas violações por
+  AST e valida a matriz de provedores × papéis e a cascata do Switch Auto.
 - `tests/test_paridade_dos_cerebros.py` passa o mesmo pedido por todos e exige o mesmo rastro.
   Cérebro novo entra na lista dele; regra nova entra no rastro.
 - A persona cita a ferramenta pelo nome dela e do servidor, nunca pelo prefixo de um cérebro

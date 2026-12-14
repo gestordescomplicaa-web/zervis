@@ -16,7 +16,7 @@ export const ICONES = {
 /** @type {Record<string, [string, string]>} */
 export const DENTRO = {
   camera: ["dispositivos", "Câmera"], impressora: ["dispositivos", "Impressora"], tv: ["dispositivos", "TV"],
-  perfil: ["ajustes", "Perfil"], modelos: ["ajustes", "Modelos"], voz: ["ajustes", "Voz"], atualizacoes: ["ajustes", "Atualizações"], modulos: ["ajustes", "Módulos"],
+  perfil: ["ajustes", "Perfil"], voz: ["ajustes", "Voz"], atualizacoes: ["ajustes", "Atualizações"], modulos: ["ajustes", "Módulos"],
 };
 /** @type {Record<string, string>} */
 const FORA_DO_MENU = { configurar: "Configuração inicial" };

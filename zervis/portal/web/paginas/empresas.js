@@ -117,7 +117,7 @@ function formulario() {
     <label class="interruptor"><input type="checkbox" id="empresa-ligada" ${e.ligada ? "checked" : ""}> Ligada</label>
     <label class="largo">O que os grupos podem saber<textarea id="empresa-sobre" rows="6" maxlength="8000" placeholder="Serviços, horários, políticas e perguntas frequentes da empresa.">${esc(e.sobre || "")}</textarea></label>
   </div>
-  ${sub("Ligada: responde nos grupos ativos quando mencionada (@Zé ou resposta). Cada grupo pode ter área, conectores, instruções e limite de tokens próprios.")}
+  ${sub("Ligada: responde nos grupos ativos quando mencionada (@Zé ou resposta). Sem motor fixo, segue o Switch Auto configurado em <a href=\"#modelos\">Modelos</a>.")}
   <div class="linha">${botao("Salvar", "empresa-salvar", "", "principal")}${botao("Cancelar", "empresa-cancelar", "", "discreta")}</div>
   <p class="resultado" id="resultado-empresa"></p>`);
 }

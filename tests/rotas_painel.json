@@ -11,6 +11,7 @@
     "inicio",
     "precisa",
     "cerebro",
+    "roteamento",
     "escuta",
     "sintese",
     "skills",
@@ -47,6 +48,10 @@
   ],
   "escritas": [
     "cerebro",
+    "roteamento/switch",
+    "roteamento/fila",
+    "roteamento/papel",
+    "roteamento/limpar-cooldown",
     "fala/modo",
     "escuta/modo",
     "voz/token",

@@ -106,6 +106,7 @@ class Acoes:
             "inicio": self.inicio,
             "precisa": self.precisa,
             "cerebro": self.cerebro,
+            "roteamento": self.roteamento,
             "escuta": self.escuta,
             "sintese": self.sintese,
             "skills": self.skills,
@@ -142,6 +143,10 @@ class Acoes:
     def escritas(self) -> dict[str, Escrita]:
         return {
             "cerebro": self.mudar_cerebro,
+            "roteamento/switch": self.roteamento_switch,
+            "roteamento/fila": self.roteamento_fila,
+            "roteamento/papel": self.roteamento_papel,
+            "roteamento/limpar-cooldown": self.roteamento_limpar_cooldown,
             # O navegador ao lado da conversa (ADR 0143).
             "navegador/pausar": self.pausar_navegador,
             "navegador/continuar": self.continuar_navegador,

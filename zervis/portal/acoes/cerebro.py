@@ -1,10 +1,20 @@
 """Ações da página cerebro."""
 
 import asyncio
+import contextlib
 import logging
 from typing import Any
 
-from zervis.cerebro import api_brain, catalogo, local, modelos, rapido
+from zervis.cerebro import (
+    api_brain,
+    catalogo,
+    contas,
+    despacho,
+    local,
+    modelos,
+    rapido,
+)
+from zervis.cerebro import roteamento as rot_mod
 from zervis.portal.acoes.apoio import (
     AGENTES,
     AGENTES_SESSOES,
@@ -202,3 +212,198 @@ class AcoesCerebro(Pagina):
             return {"ok": False, "erro": "falta a chave deste motor"}
         persona = self.n.persona_rapida()
         return asyncio.run(rapido.medir(motor, persona))
+
+    # --- Central Unificada de Modelos & Switch Auto -------------------------------------------
+
+    @staticmethod
+    def _extras_api() -> list[dict[str, Any]]:
+        """Resumo de todas as demais funcionalidades do Zérvis que usam assinatura ou API."""
+        from zervis import apps, lugares
+        from zervis.video import pixabay
+        from zervis.voz import deepgram
+
+        dg = deepgram.ler_chave(lugares.CONFIG / "deepgram.key")
+        eleven = deepgram.ler_chave(lugares.CONFIG / "elevenlabs.key")
+        fish_k = deepgram.ler_chave(lugares.CONFIG / "fish.key")
+        px = pixabay.chave()
+        comp = apps.PADRAO.configurado()
+        return [
+            {
+                "id": "deepgram",
+                "nome": "Deepgram · Reconhecimento de fala",
+                "tipo": "api",
+                "icone": "mic",
+                "pronto": bool(dg),
+                "detalhe": f"Chave salva ····{dg[-4:]}"
+                if dg
+                else "Sem chave (voz por microfone desligada)",
+                "alvo": "#cartao-escuta",
+                "acao_texto": "Gerenciar abaixo",
+            },
+            {
+                "id": "elevenlabs",
+                "nome": "ElevenLabs · Síntese de voz",
+                "tipo": "api",
+                "icone": "audio-lines",
+                "pronto": bool(eleven),
+                "detalhe": f"Chave salva ····{eleven[-4:]}"
+                if eleven
+                else "Usando Piper local (grátis)",
+                "alvo": "#voz",
+                "acao_texto": "Abrir Voz",
+            },
+            {
+                "id": "fish",
+                "nome": "Fish Audio · Narração e Vídeos",
+                "tipo": "api",
+                "icone": "audio-lines",
+                "pronto": bool(fish_k),
+                "detalhe": f"Chave salva ····{fish_k[-4:]}"
+                if fish_k
+                else "Opcional (narração natural)",
+                "alvo": "#voz",
+                "acao_texto": "Abrir Voz",
+            },
+            {
+                "id": "pixabay",
+                "nome": "Pixabay · Banco de mídia (Vídeos)",
+                "tipo": "api",
+                "icone": "image",
+                "pronto": bool(px),
+                "detalhe": f"Chave salva ····{px[-4:]}"
+                if px
+                else "Opcional para vídeos em Marketing",
+                "alvo": "#marketing",
+                "acao_texto": "Abrir Marketing",
+            },
+            {
+                "id": "composio",
+                "nome": "Composio · Apps integrados",
+                "tipo": "api",
+                "icone": "layout-grid",
+                "pronto": bool(comp),
+                "detalhe": "Conectado (apps OAuth disponíveis)" if comp else "Sem chave (opcional)",
+                "alvo": "#apps",
+                "acao_texto": "Abrir Apps",
+            },
+        ]
+
+    def roteamento(self) -> dict[str, Any]:
+        """Estado completo da Central de Modelos: papéis, fila de Switch Auto e APIs auxiliares."""
+        rot = rot_mod.ler(primeiro=self.n.provedor)
+        cfg = self.n.cfg
+        fila_tela = []
+        for item in rot["fila"]:
+            pid = str(item["id"])
+            disp = rot_mod.disponibilidade(pid, cfg=cfg, checar_rede=False)
+            fila_tela.append(
+                {
+                    "id": pid,
+                    "nome": disp["nome"],
+                    "tipo": disp["tipo"],
+                    "ativo": bool(item.get("ativo", True)),
+                    "modelo": str(item.get("modelo") or ""),
+                    "configurado": disp["configurado"],
+                    "pronto": disp["pronto"],
+                    "motivo": disp["motivo"],
+                    "cooldown": disp["cooldown"],
+                }
+            )
+        papeis_tela = []
+        for info in rot_mod.PAPEIS:
+            pcfg = rot["papeis"].get(info.id) or {
+                "modo": "auto",
+                "provedor": "",
+                "modelo": "",
+                "fallback": True,
+            }
+            cands = despacho.candidatos(
+                info.id,
+                apenas_clis=(info.id == "sessoes"),
+                cfg=cfg,
+                primeiro_padrao=self.n.provedor,
+            )
+            ativo = cands[0] if cands else None
+            papeis_tela.append(
+                {
+                    "id": info.id,
+                    "titulo": info.titulo,
+                    "descricao": info.descricao,
+                    "icone": info.icone,
+                    "apenas_clis": info.id == "sessoes",
+                    "modo": pcfg["modo"],
+                    "provedor": pcfg["provedor"],
+                    "modelo": pcfg["modelo"],
+                    "fallback": bool(pcfg.get("fallback", True)),
+                    "ativo_agora": {
+                        "id": ativo.provedor,
+                        "nome": rot_mod.NOME_PROVEDOR.get(ativo.provedor, ativo.provedor),
+                        "tipo": rot_mod.TIPO_PROVEDOR.get(ativo.provedor, "api"),
+                        "modelo": ativo.modelo,
+                    }
+                    if ativo
+                    else None,
+                }
+            )
+        return {
+            "switch_auto": bool(rot["switch_auto"]),
+            "empresas_isolam_api": bool(rot["empresas_isolam_api"]),
+            "fila": fila_tela,
+            "papeis": papeis_tela,
+            "historico": rot_mod.SAUDE.historico()[:10],
+            "extras_api": self._extras_api(),
+        }
+
+    def roteamento_switch(self, dados: dict[str, Any]) -> dict[str, Any]:
+        try:
+            rot_mod.atualizar_switch(
+                switch_auto=dados.get("switch_auto") if "switch_auto" in dados else None,
+                empresas_isolam_api=dados.get("empresas_isolam_api")
+                if "empresas_isolam_api" in dados
+                else None,
+            )
+        except rot_mod.RoteamentoErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+        return {**self.roteamento(), "aviso": "Switch Auto atualizado."}
+
+    def roteamento_fila(self, dados: dict[str, Any]) -> dict[str, Any]:
+        fila = dados.get("fila")
+        if not isinstance(fila, list):
+            raise PedidoInvalido("Informe a fila de provedores.")
+        try:
+            rot_mod.atualizar_fila(fila)
+        except rot_mod.RoteamentoErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+        return {**self.roteamento(), "aviso": "Ordem da fila salva."}
+
+    def roteamento_papel(self, dados: dict[str, Any]) -> dict[str, Any]:
+        papel = str(dados.get("papel", ""))
+        modo = str(dados.get("modo", "auto"))
+        provedor = str(dados.get("provedor", ""))
+        modelo = str(dados.get("modelo", ""))
+        fallback = dados.get("fallback", True) is not False
+        try:
+            salvo = rot_mod.definir_papel(
+                papel, modo=modo, provedor=provedor, modelo=modelo, fallback=fallback
+            )
+        except rot_mod.RoteamentoErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+        aviso = "Papel atualizado."
+        pcfg = salvo["papeis"][papel]
+        if papel == "cerebro" and pcfg["modo"] == "fixo" and pcfg["provedor"]:
+            aviso = self.n.trocar_cerebro(catalogo_provedor(pcfg["provedor"])) or aviso
+            if pcfg["modelo"]:
+                with contextlib.suppress(ValueError):
+                    aviso = (
+                        self.n.mudar_modelo_do_cerebro(pcfg["provedor"], pcfg["modelo"]) or aviso
+                    )
+        elif papel == "sessoes":
+            alvo = pcfg["provedor"] if pcfg["modo"] == "fixo" else ""
+            with contextlib.suppress(contas.ContaErro):
+                contas.Contas().escolher_agente_das_sessoes(alvo)
+        return {**self.roteamento(), "aviso": aviso}
+
+    def roteamento_limpar_cooldown(self, dados: dict[str, Any]) -> dict[str, Any]:
+        provedor = str(dados.get("provedor", "")).strip() or None
+        rot_mod.SAUDE.limpar(provedor)
+        return {**self.roteamento(), "aviso": "Cooldowns limpos."}
