@@ -16,7 +16,7 @@ let abaAtiva = "papeis";
 
 /** @param {string} ativa */
 const barraAbas = (ativa) => `<div class="abas abas-modelos" role="tablist" aria-label="Central de Modelos">
-  ${ABAS.map(([id, titulo, ic]) => `<button type="button" role="tab" id="mod-tab-${id}" data-acao="modelos-aba" data-aba="${id}" aria-selected="${id === ativa}" aria-controls="mod-aba-${id}">${icone(ic)}<span>${esc(titulo)}</span></button>`).join("")}
+  ${ABAS.map(([id, titulo, ic]) => `<button type="button" class="aba" role="tab" id="mod-tab-${id}" data-acao="modelos-aba" data-aba="${id}" aria-selected="${id === ativa}" aria-controls="mod-aba-${id}">${icone(ic)}<span>${esc(titulo)}</span></button>`).join("")}
 </div>`;
 
 /** @param {string} id @param {string} corpo @param {string} ativa */
@@ -111,10 +111,10 @@ PAGINAS.modelos = async function() {
       ${agruparProvedores([{ id: "", nome: "Automático" }, ...c.sessoes.agentes.filter((a) => a.disponivel)], GRUPOS_SESSOES, (a) => `<button type="button" data-acao="sessoes-agente" data-agente="${esc(a.id)}" aria-pressed="${a.id === (ct.sessoes || "")}">${logoMarca(a.id)}${esc(a.nome)}</button>`)}
       <p class="nota">Agente das sessões novas, também as abertas pela voz. Automático: segue a fila do Switch Auto (CLIs conectados).</p>`)}
     <section class="cartao" id="cartao-escuta"></section>
-    <div id="modelos-extras-contas">${renderExtrasApi(rot?.extras_api || [])}</div>`;
+    <div class="m-stack" id="modelos-extras-contas">${renderExtrasApi(rot?.extras_api || [])}</div>`;
 
-  return `${cabeca("Modelos")}${sub("Central única de assinaturas, APIs, papéis e Switch Auto do Zérvis.")}${barraAbas(abaAtiva)}
-    ${painelAba("papeis", `<div id="modelos-painel-papeis">${renderQuemFazOQue(rot)}</div>`, abaAtiva)}
-    ${painelAba("fila", `<div id="modelos-painel-fila">${renderFilaSwitch(rot)}</div>`, abaAtiva)}
+  return `${cabeca("Modelos")}${sub("Assinaturas, chaves de API, papéis e Switch Auto em um só lugar.")}${barraAbas(abaAtiva)}
+    ${painelAba("papeis", `<div class="m-stack" id="modelos-painel-papeis">${renderQuemFazOQue(rot)}</div>`, abaAtiva)}
+    ${painelAba("fila", `<div class="m-stack" id="modelos-painel-fila">${renderFilaSwitch(rot)}</div>`, abaAtiva)}
     ${painelAba("contas", abaContas, abaAtiva)}`;
 };
