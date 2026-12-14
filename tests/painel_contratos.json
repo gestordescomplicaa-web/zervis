@@ -271,6 +271,9 @@
       "empresas/grupos()"
     ],
     "Grupos": [],
+    "Painel": [
+      "empresas/historico(id)"
+    ],
     "Remover": []
   },
   "foco": {

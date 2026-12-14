@@ -193,6 +193,15 @@ class ServicoAutomacoes:
             threading.Thread(
                 target=self._ligar_agendado, args=(x,), name="ligacao-agendada", daemon=True
             ).start()
+        elif x.tipo == "relatorio":
+            log.info("automação %s: relatório de empresa", x.job)
+            self.n._rodando.add(x.id)
+            threading.Thread(
+                target=self._enviar_relatorio_agendado,
+                args=(x,),
+                name="relatorio-empresa",
+                daemon=True,
+            ).start()
         else:
             self.n._rodando.add(x.id)
             asyncio.run_coroutine_threadsafe(self.n._rodar_pergunta(x), self.n.ponte.laco)
@@ -204,6 +213,11 @@ class ServicoAutomacoes:
                 texto = (
                     f"A ligação agendada {x.nome} foi interrompida por um reinício e pode não "
                     "ter sido feita. Peça de novo se ainda quiser."
+                )
+            elif x.tipo == "relatorio":
+                texto = (
+                    f"O relatório agendado {x.nome} foi interrompido por um reinício e pode não "
+                    "ter sido enviado ao grupo."
                 )
             else:
                 texto = f"A automação {x.nome} foi interrompida por um reinício."
@@ -225,6 +239,41 @@ class ServicoAutomacoes:
             status, erro = "erro", "pedido ilegível"
         except RuntimeError:
             status, erro = "erro", "não ligou"  # o aviso de que não ligou já saiu
+        finally:
+            self.n.jobs.concluir(x.id, status, datetime.now(FUSO), erro)
+            self.n._rodando.discard(x.id)
+
+    def _enviar_relatorio_agendado(self, x: Execucao) -> None:
+        """Relatório de vitrine agendado para um grupo de empresa (ADR 0160)."""
+        from zervis import empresas_relatorios
+        from zervis.atendimento import cliente
+
+        status, erro = "ok", ""
+        try:
+            pedido = empresas_relatorios.ler_pedido(x.texto)
+            central = getattr(self.n, "central", None)
+            if central is None:
+                raise empresas_relatorios.RelatorioErro("WhatsApp indisponível.")
+            reg = empresas_relatorios.enviar_relatorio(
+                pedido["empresa_id"],
+                pedido["grupo_id"],
+                pedido["arquivo"],
+                central.enviar_ao_grupo,
+                cabecalho=pedido["cabecalho"],
+                execucao_id=x.id,
+                origem="agendado",
+            )
+            atividade.PADRAO.registrar(
+                "execucao",
+                f"Relatório enviado ao grupo ({reg['empresa_id']} / {reg['area']}): "
+                f"{reg['arquivo']}",
+                origem="automacoes",
+            )
+        except (empresas_relatorios.RelatorioErro, cliente.CentralErro) as falha:
+            status, erro = "erro", str(falha)[:200]
+            texto = f"Não enviei o relatório {x.nome}: {erro}"
+            self.n._na_linha("aviso", texto)
+            self.n.fila.guardar(texto, "automacao")
         finally:
             self.n.jobs.concluir(x.id, status, datetime.now(FUSO), erro)
             self.n._rodando.discard(x.id)
