@@ -126,6 +126,13 @@ class AcoesEmpresas(Pagina):
                     if "responder_sem_chamar" in dados
                     else None
                 ),
+                acoes_diretas=(dados.get("acoes_diretas") if "acoes_diretas" in dados else None),
+                acoes_bloqueadas=(
+                    dados.get("acoes_bloqueadas") if "acoes_bloqueadas" in dados else None
+                ),
+                operadores_diretos=(
+                    dados.get("operadores_diretos") if "operadores_diretos" in dados else None
+                ),
                 grupo_id=str(dados.get("grupo_id", "")).strip(),
             )
         except empresas.EmpresaErro as erro:

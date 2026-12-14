@@ -16,7 +16,6 @@ import logging
 import threading
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +42,10 @@ from zervis.cerebro.claude import ClaudeBrain
 from zervis.cerebro.codex import CodexBrain
 from zervis.cerebro.ferramentas.comum import _texto
 from zervis.cerebro.reserva import ComReserva
+from zervis.empresas_permissoes import (
+    EscopoGrupo as EscopoGrupo,
+)
+from zervis.empresas_permissoes import RegrasSetor, operador_pode_direto
 
 log = logging.getLogger(__name__)
 
@@ -68,11 +71,11 @@ def pasta_da_empresa(pasta: str) -> Path | None:
     return resolvido if resolvido.is_dir() else None
 
 
-def recursos_do_projeto(pasta: str) -> dict[str, list[dict[str, Any]]]:
+def recursos_do_projeto(pasta: str) -> dict[str, Any]:
     """Conectores MCP e Apps Composio disponíveis no projeto de uma empresa (para o painel)."""
     caminho = pasta_da_empresa(pasta)
     if caminho is None:
-        return {"conectores": [], "apps": []}
+        return {"conectores": [], "apps": [], "projeto": ""}
     externos = mcp_externo.para_projeto(caminho)
     conectores = [
         {
@@ -89,7 +92,7 @@ def recursos_do_projeto(pasta: str) -> dict[str, list[dict[str, Any]]]:
         apps_lista = [
             {"id": slug, "nome": str(nomes.get(slug, slug))} for slug in sorted(conectados)
         ]
-    return {"conectores": conectores, "apps": apps_lista}
+    return {"conectores": conectores, "apps": apps_lista, "projeto": str(caminho)}
 
 
 def _servidor_apps_grupo(
@@ -97,6 +100,7 @@ def _servidor_apps_grupo(
     apps_permitidos: frozenset[str],
     *,
     somente_leitura: bool = True,
+    acoes_bloqueadas: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """Servidor MCP em processo para Apps Composio travado no escopo da empresa e do grupo."""
 
@@ -107,6 +111,7 @@ def _servidor_apps_grupo(
             escopo,
             apps_permitidos=apps_permitidos,
             somente_leitura=somente_leitura,
+            acoes_bloqueadas=acoes_bloqueadas,
         )
         partes = [getattr(c, "text", "") for c in res.content]
         saida = "\n".join(p for p in partes if p)
@@ -146,102 +151,6 @@ def _servidor_apps_grupo(
     return dict(create_sdk_mcp_server("apps", tools=ferramentas))
 
 
-def _resolver_app_ferramenta(slug: str, escopo: str) -> tuple[str | None, str, str]:
-    app_dono, tipo, permissao = apps.PADRAO.decisao(slug, escopo)
-    if app_dono is None:
-        contas_app = [c for c in apps.PADRAO.contas(escopo) if c["estado"] == "conectado"]
-        app_dono = apps.Apps._app_da_ferramenta(slug, sorted({c["app"] for c in contas_app}))
-    return app_dono, tipo, permissao
-
-
-def _resumo_argumentos(argumentos: dict[str, Any], limite: int = 120) -> str:
-    partes: list[str] = []
-    for k, v in argumentos.items():
-        if isinstance(v, str | int | float | bool):
-            partes.append(f"{k}={v}")
-    texto = ", ".join(partes)
-    return texto[:limite] + ("…" if len(texto) > limite else "")
-
-
-@dataclass(frozen=True)
-class EscopoGrupo:
-    """Ferramentas e travas montadas para um turno de um grupo específico."""
-
-    pasta: Path | None
-    mcp: dict[str, Any] = field(default_factory=dict)
-    livres: list[str] = field(default_factory=list)
-    bloqueadas: list[str] = field(default_factory=list)
-    conectores_ativos: tuple[str, ...] = ()
-    apps_ativos: tuple[str, ...] = ()
-    somente_leitura: bool = True
-
-    def _no_escopo(self, nome: str) -> bool:
-        if nome in (
-            "mcp__apps__apps_listar",
-            "mcp__apps__app_ferramentas",
-            "mcp__apps__app_executar",
-        ):
-            return "apps" in self.mcp
-        return any(nome.startswith(f"mcp__{c}__") for c in self.conectores_ativos)
-
-    def prechecar(self, nome: str, argumentos: dict[str, Any]) -> str | None:
-        """Trava em código: bloqueia ferramentas proibidas, fora do escopo e, em somente leitura,
-        qualquer escrita."""
-        if nome in self.bloqueadas:
-            return "Ferramenta bloqueada para este grupo."
-        if nome == "mcp__apps__app_executar":
-            if "apps" not in self.mcp or self.pasta is None:
-                return "App não liberado para este grupo."
-            slug = str(argumentos.get("ferramenta", "")).strip()
-            app_dono, tipo, permissao = _resolver_app_ferramenta(slug, str(self.pasta))
-            if app_dono is None or app_dono not in self.apps_ativos:
-                return "App não liberado para este grupo."
-            if permissao == "bloqueada":
-                return "Ferramenta bloqueada para este grupo."
-            if self.somente_leitura and (tipo != "ler" or permissao != "livre"):
-                return (
-                    "Ação bloqueada neste grupo (somente leitura): encaminhe o pedido para o "
-                    "gestor."
-                )
-            return None
-        if self.somente_leitura:
-            if nome not in self.livres:
-                return (
-                    "Ação bloqueada neste grupo (somente leitura): encaminhe o pedido para o "
-                    "gestor."
-                )
-            return None
-        if not self._no_escopo(nome):
-            return "Ferramenta fora do escopo deste grupo."
-        return None
-
-    def autoaprovar(self, nome: str, argumentos: dict[str, Any]) -> bool:
-        """Em `execucao_com_aprovacao`, libera apenas leituras livres em Apps Composio; toda
-        escrita (Composio ou MCP fora de `livres`) exige aprovação explícita do gestor."""
-        if self.somente_leitura or nome != "mcp__apps__app_executar" or self.pasta is None:
-            return False
-        slug = str(argumentos.get("ferramenta", "")).strip()
-        app_dono, tipo, permissao = _resolver_app_ferramenta(slug, str(self.pasta))
-        return app_dono in self.apps_ativos and tipo == "ler" and permissao == "livre"
-
-    def descrever(self, nome: str, argumentos: dict[str, Any]) -> str | None:
-        """Descrição objetiva da ação corporativa para o cartão de aprovação no painel."""
-        if nome == "mcp__apps__app_executar":
-            slug = str(argumentos.get("ferramenta", "")).strip() or "ação"
-            conta = str(argumentos.get("conta", "")).strip()
-            bruto = argumentos.get("argumentos")
-            resumo = _resumo_argumentos(bruto) if isinstance(bruto, dict) else ""
-            alvo = f"{slug} ({conta})" if conta else slug
-            return f"executar {alvo}" + (f": {resumo}" if resumo else "")
-        if nome.startswith("mcp__"):
-            _, servidor, ferramenta = [*nome.split("__", 2), "", ""][:3]
-            resumo = _resumo_argumentos(argumentos)
-            return f"usar {ferramenta.replace('_', ' ')} em {servidor}" + (
-                f": {resumo}" if resumo else ""
-            )
-        return None
-
-
 def montar_escopo(
     empresa: empresas_mod.Empresa,
     grupo: empresas_mod.GrupoEmpresa,
@@ -249,32 +158,46 @@ def montar_escopo(
     somente_leitura: bool | None = None,
     carregar_mcp: Callable[[Path], mcp_externo.Externos] = mcp_externo.para_projeto,
     apps_configurado: Callable[[], bool] | None = None,
+    telefone: str = "",
+    ao_acao_direta: Callable[[str, dict[str, Any], str], None] | None = None,
 ) -> EscopoGrupo:
-    """Monta o escopo estrito de MCPs e Apps Composio para `(empresa, grupo)`."""
+    """Monta o escopo estrito de MCPs, Apps e permissões por setor para `(empresa, grupo)`."""
     leitura = (
         grupo.modo != "execucao_com_aprovacao" if somente_leitura is None else bool(somente_leitura)
     )
+    regras = RegrasSetor.de_listas(grupo.acoes_diretas, grupo.acoes_bloqueadas)
     caminho = pasta_da_empresa(empresa.pasta)
     if caminho is None:
-        return EscopoGrupo(pasta=None, somente_leitura=True)
+        return EscopoGrupo(pasta=None, somente_leitura=True, regras=regras)
 
     externos_proj = carregar_mcp(caminho)
     externos = mcp_externo.filtrar_grupo(externos_proj, grupo.conectores)
     mcp: dict[str, Any] = dict(externos.servidores)
-    livres = list(externos.livres)
-    bloqueadas = list(externos.bloqueadas)
+    bloqueadas_set = set(externos.bloqueadas) | {
+        m
+        for m in regras.mcp_bloqueadas
+        if any(m.startswith(f"mcp__{c}__") for c in externos.servidores)
+    }
+    livres = [f for f in externos.livres if f not in bloqueadas_set]
+    bloqueadas = sorted(bloqueadas_set)
     apps_ativos: tuple[str, ...] = ()
 
     tem_apps = apps.PADRAO.configurado() if apps_configurado is None else apps_configurado()
     if tem_apps and grupo.apps:
         permitidos = frozenset(a.strip().lower() for a in grupo.apps if a.strip())
         if permitidos:
-            mcp["apps"] = _servidor_apps_grupo(str(caminho), permitidos, somente_leitura=leitura)
+            mcp["apps"] = _servidor_apps_grupo(
+                str(caminho),
+                permitidos,
+                somente_leitura=leitura,
+                acoes_bloqueadas=regras.apps_bloqueadas,
+            )
             livres.extend(["mcp__apps__apps_listar", "mcp__apps__app_ferramentas"])
             if leitura:
                 livres.append("mcp__apps__app_executar")
             apps_ativos = tuple(sorted(permitidos))
 
+    pode_direto = (not leitura) and operador_pode_direto(telefone, grupo.operadores_diretos)
     return EscopoGrupo(
         pasta=caminho,
         mcp=mcp,
@@ -283,6 +206,9 @@ def montar_escopo(
         conectores_ativos=tuple(sorted(externos.servidores)),
         apps_ativos=apps_ativos,
         somente_leitura=leitura,
+        regras=regras,
+        operador_direto=pode_direto,
+        ao_acao_direta=ao_acao_direta,
     )
 
 
@@ -325,15 +251,23 @@ def prompt_harness(
             "envio, pagamento ou exclusão continua proibida: responda que encaminhou ao gestor e "
             "termine com [[ENCAMINHAR: resumo do pedido]]."
         )
+    bloco_diretas = ""
+    if escopo.operador_direto and escopo.regras.rotulos_diretas:
+        lista_dir = ", ".join(escopo.regras.rotulos_diretas)
+        bloco_diretas = (
+            f"- Ações liberadas para execução direta (sem pedir aprovação do gestor): "
+            f"{lista_dir}.\n"
+        )
     return (
         f"{base}\n\n"
         "Recursos desta empresa liberados para este setor (modo execução com aprovação):\n"
         f"{extra}\n"
         "- Consultas de leitura rodam direto: consulte a ferramenta ANTES de responder e nunca "
         "invente valores.\n"
-        "- Para ações de escrita nos sistemas listados acima (criar, atualizar, enviar, disparar), "
-        "chame a ferramenta certa com os parâmetros exatos do pedido: o sistema pausa e pede a "
-        "aprovação explícita do gestor no painel antes de executar.\n"
+        f"{bloco_diretas}"
+        "- Para outras ações de escrita nos sistemas listados acima (criar, atualizar, enviar, "
+        "disparar), chame a ferramenta certa com os parâmetros exatos do pedido: o sistema pausa "
+        "e pede a aprovação explícita do gestor no painel antes de executar.\n"
         "- Se o gestor negar ou a aprovação expirar, informe ao grupo com clareza que a ação não "
         "foi autorizada e nunca finja que executou.\n"
         "- Para qualquer pedido fora dos sistemas listados acima ou bloqueado, responda que "
@@ -567,15 +501,39 @@ class HarnessEmpresas:
                 await asyncio.to_thread(self._enviar, chat, aviso, chave)
             return True, ""
 
-        pode_executar = (
-            grupo_cfg.modo == "execucao_com_aprovacao" and self._aprovar_painel is not None
+        pode_executar = grupo_cfg.modo == "execucao_com_aprovacao" and (
+            self._aprovar_painel is not None or bool(grupo_cfg.acoes_diretas)
         )
+        acoes_executadas: list[str] = []
+
+        def _registrar_direta(_nome: str, _args: dict[str, Any], acao: str) -> None:
+            acoes_executadas.append(acao)
+            area = grupo_cfg.area if grupo_cfg.area and grupo_cfg.area.lower() != "geral" else ""
+            rotulo = f"{empresa.nome} ({area})" if area else empresa.nome
+            atividade.PADRAO.registrar(
+                "execucao",
+                f"{quem} executou ação liberada em {rotulo}: {acao}",
+                origem="grupo",
+                motivo="permissão direta do setor",
+            )
+            ev_dir: dict[str, Any] = {
+                "tipo": "grupo_acao_direta",
+                "empresa": empresa.nome,
+                "quem": quem,
+                "acao": acao,
+            }
+            if area:
+                ev_dir["area"] = area
+            self._ao_evento(ev_dir)
+
         escopo = montar_escopo(
             empresa,
             grupo_cfg,
             somente_leitura=not pode_executar,
             carregar_mcp=self._carregar_mcp,
             apps_configurado=self._apps_configurado,
+            telefone=telefone,
+            ao_acao_direta=_registrar_direta,
         )
         pasta_estado = self.cadastro.pasta / empresa.id / "harness" / grupo_cfg.id
         instrucoes = prompt_harness(
@@ -591,7 +549,7 @@ class HarnessEmpresas:
         chave_pool = f"{empresa.id}:{grupo_cfg.id}"
         assinatura = (
             f"{empresa.motor}|{empresa.modelo}|{escopo.conectores_ativos}|{escopo.apps_ativos}|"
-            f"{escopo.somente_leitura}"
+            f"{escopo.somente_leitura}|{grupo_cfg.acoes_bloqueadas}"
         )
         reusar = escopo.somente_leitura and self._pool.idle_s > 0
         cerebro = self._pool.pegar(chave_pool, assinatura) if reusar else None
@@ -641,7 +599,9 @@ class HarnessEmpresas:
         except Exception as erro:
             log.warning("harness: resposta não enviada ao grupo (%s)", erro)
             return False, f"envio: {erro}"
-        self._registrar_jsonl(empresa.id, grupo_cfg, quem, texto, resposta, encaminhar, gasto)
+        self._registrar_jsonl(
+            empresa.id, grupo_cfg, quem, texto, resposta, encaminhar, gasto, acoes_executadas
+        )
         comum: dict[str, Any] = {"empresa": empresa.nome, "quem": quem}
         if grupo_cfg.area and grupo_cfg.area.lower() != "geral":
             comum["area"] = grupo_cfg.area
@@ -661,6 +621,7 @@ class HarnessEmpresas:
         resposta: str,
         encaminhar: str | None,
         gasto: dict[str, Any],
+        acoes_diretas: list[str] | None = None,
     ) -> None:
         linha: dict[str, Any] = {
             "em": time.time(),
@@ -673,6 +634,8 @@ class HarnessEmpresas:
             "modo": grupo_cfg.modo,
             "tokens": int(gasto.get("tokens_efetivos") or 0),
         }
+        if acoes_diretas:
+            linha["acoes_diretas"] = list(acoes_diretas)
         arquivo = self.cadastro.pasta / empresa_id / "grupo.jsonl"
         try:
             arquivo.parent.mkdir(parents=True, exist_ok=True)
