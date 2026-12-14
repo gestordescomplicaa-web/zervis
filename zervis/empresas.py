@@ -111,6 +111,7 @@ class GrupoEmpresa:
     acao_limite: str = "bloquear"
     autorizados: tuple[str, ...] = ()
     ligado: bool = True
+    responder_sem_chamar: bool = False
 
     def para_json(self) -> dict[str, Any]:
         dados = asdict(self)
@@ -226,6 +227,7 @@ def _grupo_do_dict(d: Mapping[str, Any]) -> GrupoEmpresa | None:
         acao_limite=acao,
         autorizados=_limpar_telefones(d.get("autorizados")),
         ligado=d.get("ligado", True) is not False,
+        responder_sem_chamar=d.get("responder_sem_chamar") is True,
     )
 
 
@@ -509,6 +511,7 @@ class Empresas:
         acao_limite: str = "bloquear",
         autorizados: Iterable[str] | str = (),
         ligado: bool = True,
+        responder_sem_chamar: bool | None = None,
         grupo_id: str = "",
     ) -> tuple[Empresa, GrupoEmpresa]:
         """Adiciona ou atualiza um grupo/área dentro de uma empresa."""
@@ -553,6 +556,11 @@ class Empresas:
                 base, n = gid, 2
                 while gid in usados:
                     gid, n = f"{base}-{n}", n + 1
+            sem_chamar = (
+                bool(responder_sem_chamar)
+                if responder_sem_chamar is not None
+                else (existentes[indice].responder_sem_chamar if indice >= 0 else False)
+            )
             novo = GrupoEmpresa(
                 id=gid,
                 chat=chat,
@@ -568,6 +576,7 @@ class Empresas:
                 acao_limite=acao_limpa,
                 autorizados=_limpar_telefones(autorizados),
                 ligado=ligado,
+                responder_sem_chamar=sem_chamar,
             )
             if indice >= 0:
                 existentes[indice] = novo

@@ -277,6 +277,7 @@ Object.assign(ACOES, {
       limite_hora: Number(/** @type {HTMLInputElement} */ ($("grupo-limite-hora")).value || 20),
       autorizados: /** @type {HTMLInputElement} */ ($("grupo-autorizados")).value,
       ligado: /** @type {HTMLInputElement} */ ($("grupo-ligado")).checked,
+      responder_sem_chamar: /** @type {HTMLInputElement} */ ($("grupo-sem-chamar")).checked,
       instrucoes: /** @type {HTMLTextAreaElement} */ ($("grupo-instrucoes")).value,
     };
     try {

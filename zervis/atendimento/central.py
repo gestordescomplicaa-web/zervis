@@ -149,11 +149,10 @@ class Central:
             criar_motor, self.whatsapp.enviar, self._passou, perfil=projeto.perfil
         )
         self.eventos = Eventos(registros=self.atendente.registros)
-        self.grupos = grupos.Grupos(  # o Zé nos grupos das empresas ligadas (ADR 0108)
-            criar_motor,
-            lambda c, t, k: self.whatsapp.enviar_ao_grupo(c, t, k),
-            self.eventos.publicar,
-        )
+        self.grupos = grupos.Grupos(
+            criar_motor, lambda c, t, k: self.whatsapp.enviar_ao_grupo(c, t, k),
+            self.eventos.publicar, idle_motor_s=240.0, usar_switch_auto=True,
+        )  # fmt: skip
         self._servidor: ThreadingHTTPServer | None = None
 
     # --- o que chega do WhatsApp e do agente -------------------------------------------------
@@ -187,7 +186,9 @@ class Central:
         else:
             self.eventos.publicar("mensagem", nome=r.nome, telefone=r.telefone, **comum)
         if r.grupo:
-            self.grupos.receber(r)  # só responde em grupo de empresa ligada, quando chamado
+            grupos.receber_ou_transcrever(
+                self.grupos, r, getattr(self.whatsapp, "baixar_audio", None), self.chave_deepgram
+            )
         elif not r.midia:
             self.atendente.receber(r)
 
@@ -673,7 +674,8 @@ class Central:
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(corpo)))
                 self.end_headers()
-                self.wfile.write(corpo)
+                with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+                    self.wfile.write(corpo)
 
             def _tratar(self, metodo: str) -> None:
                 recebido = self.headers.get("X-Atendimento-Token", "")

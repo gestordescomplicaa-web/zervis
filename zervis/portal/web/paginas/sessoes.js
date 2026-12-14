@@ -164,6 +164,7 @@ export async function abrirSessao(id) {
     const aj = $("ajustes-sessao");
     if (aj && !aj.querySelector(".escolha-menu:not([hidden])")) {
       aj.innerHTML = seletorConta(compartilhado.sessaoAtual) + seletorModeloSessao(compartilhado.sessaoAtual);
+      travarAjustes(compartilhado.sessaoAtual.estado === "trabalhando");
     }
     const fx = $("limite-sessao");
     if (fx && compartilhado.sessaoAtual.limite) fx.innerHTML = faixaLimite(compartilhado.sessaoAtual);
