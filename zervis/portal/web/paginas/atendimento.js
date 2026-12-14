@@ -145,7 +145,7 @@ function cartaoCerebro(c, chaves) {
     </div>
     <h3 class="sub-titulo">Chaves de API</h3>
     <div class="itens">${chaves.map(linhaChave).join("")}</div>
-    <p class="nota">As chaves são as mesmas da via rápida (Modelos) e ficam só neste computador.</p>`);
+    <p class="nota">As chaves são compartilhadas com toda a <a href="#modelos">Central de Modelos</a> (incluindo Switch Auto e fila de prioridade) e ficam só neste computador.</p>`);
 }
 
 // --- Agente: a persona ----------------------------------------------------------------------------

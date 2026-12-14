@@ -1413,7 +1413,9 @@ def test_agente_sem_cli_instalado_mostra_atalho_oficial_em_vez_de_entrar(tmp_pat
         async with websockets.connect(depuracao, max_size=None) as ws:
             nav = _Navegador(ws)
             await _carregar(nav, endereco + "#modelos")
-            await asyncio.sleep(0.5)
+            await _esperar(nav, "!!document.getElementById('mod-tab-contas')")
+            await nav.avaliar("document.getElementById('mod-tab-contas').click()")
+            await asyncio.sleep(0.3)
             estado = await nav.avaliar(
                 """(() => {
                     const card = document.getElementById('cartao-contas');
@@ -2535,6 +2537,8 @@ def test_ajustes_em_listas_e_a_busca_acha_pelo_que_saiu_da_descricao(tmp_path: P
             assert await buscar("deepgram") == [
                 [
                     "Modelos",
+                    "Quem faz o quê",
+                    "Switch Auto (Fila)",
                     "Cérebro",
                     "Respostas rápidas",
                     "Contas",

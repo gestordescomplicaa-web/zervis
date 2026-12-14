@@ -11,8 +11,8 @@ import { PAGINAS, cabeca, esc, sub } from "../painel.js";
 const ASSUNTOS = [
   ["voz", "Voz", "Como o Zé fala, ouve e avisa.", "fala ouvir microfone ei ze live silencioso celular",
     [["Voz do Zé", "Voz do Zé"], ["Modo de fala", "Modo de fala"], ["Escuta", "Escuta"], ["Ativação", "Ativação"], ["Espera", "Espera"], ["Avisos pelo WhatsApp", "WhatsApp"], ["Acesso pelo celular", "Acesso pelo celular"], ["App de voz", "App de voz"]]],
-  ["modelos", "Modelos", "Os modelos de IA e as contas.", "llm cerebro claude codex openai anthropic assinatura api chave whisper deepgram orcamento teto gasto",
-    [["Cérebro", "#cartao-acesso"], ["Respostas rápidas", "Respostas rápidas"], ["Contas", "#cartao-contas"], ["Orçamento mensal de API", "#cartao-orcamento"], ["Sessões de código", "Sessões de código"], ["Reconhecimento de fala", "#cartao-escuta"]]],
+  ["modelos", "Modelos", "Central de IA, Switch Auto, assinaturas e APIs.", "llm cerebro claude codex antigravity opencode openai anthropic gemini assinatura api chave switch auto fila whisper deepgram orcamento teto gasto",
+    [["Quem faz o quê", "#modelos-painel-papeis"], ["Switch Auto (Fila)", "#modelos-painel-fila"], ["Cérebro", "#cartao-acesso"], ["Respostas rápidas", "Respostas rápidas"], ["Contas", "#cartao-contas"], ["Orçamento mensal de API", "#cartao-orcamento"], ["Sessões de código", "Sessões de código"], ["Reconhecimento de fala", "#cartao-escuta"]]],
   ["perfil", "Perfil", "Quem você é e como o dia começa.", "nome jeito sobre horario dia",
     [["Nome e fuso", ""], ["Abertura do dia", "#cartao-abertura"]]],
   ["atendimento", "Redes sociais", "WhatsApp, Instagram e o atendimento.", "zap direct comentarios leads agente clientes",
@@ -81,6 +81,10 @@ Object.assign(ACOES, {
   "ajustes-ir": async (b) => {
     const pagina = b.dataset.pagina || "", alvo = b.dataset.alvo || "";
     if (pagina === "marketing") try { localStorage.setItem("ze.marketing-aba", "ajustes"); } catch { /* abre na aba de antes */ }
+    if (pagina === "modelos") {
+      const aba = alvo === "#modelos-painel-fila" ? "fila" : alvo === "#modelos-painel-papeis" ? "papeis" : alvo ? "contas" : "papeis";
+      try { localStorage.setItem("ze.modelos-aba", aba); } catch { /* abre na aba de antes */ }
+    }
     location.hash = `#${pagina}`;
     if (!alvo) return;
     for (let i = 0; i < 60; i++) {
