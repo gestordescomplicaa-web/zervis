@@ -31,7 +31,10 @@ collect_ignore = [] if os.environ.get("ZE_TESTES_IMERSIVO") else ["imersivo"]
 def _sem_o_agy_desta_maquina(monkeypatch: pytest.MonkeyPatch) -> None:
     """O login do Antigravity fica no chaveiro do sistema, que os testes não isolam: o catálogo e a
     reserva dos cérebros (ADR 0152) não veem o agy desta máquina. Quem testa o Antigravity liga."""
+    from zervis.cerebro import roteamento
+
     monkeypatch.setattr("zervis.cerebro.agy.instalado", lambda: False)
+    roteamento.SAUDE.limpar()
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:

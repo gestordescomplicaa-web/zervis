@@ -209,7 +209,9 @@ def padrao(primeiro: str = "") -> dict[str, Any]:
     fila = [
         {
             "id": pid,
-            "ativo": pid != "omniroute",
+            # Assinaturas, OpenCode e Local entram ligados por padrão; APIs pagas e OmniRoute
+            # entram desligados para evitar gasto por token sem opt-in (salvo se já for o ativo).
+            "ativo": (pid == alvo) or TIPO_PROVEDOR.get(pid) not in ("api", "gateway"),
             "modelo": MODELO_PADRAO_PROVEDOR.get(pid, ""),
         }
         for pid in ordem

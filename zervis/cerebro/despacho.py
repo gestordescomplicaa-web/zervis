@@ -198,8 +198,21 @@ def candidatos(
             prontos.append(cand)
         elif disp["configurado"] and disp["cooldown"] is not None:
             em_cooldown.append(cand)
-    # Se todos configurados estão em cooldown, devolve os configurados como último recurso.
-    return prontos or em_cooldown
+    if prontos or em_cooldown:
+        return prontos or em_cooldown
+    # Sem nenhum provedor ativo pronto (ex.: instalação só com chave de API salva): tenta
+    # provedores configurados na fila quando em modo automático com Switch Auto ligado.
+    if primario is None and usar_fallback and not apenas_clis:
+        for item in rot["fila"]:
+            if item.get("ativo", True):
+                continue
+            cand = Candidato(str(item["id"]), str(item.get("modelo") or ""))
+            disp = roteamento.disponibilidade(
+                cand.provedor, cfg=cfg, saude=painel_saude, checar_rede=checar_rede
+            )
+            if disp["pronto"]:
+                prontos.append(cand)
+    return prontos
 
 
 def _modelo_padrao_motor(provedor: str, modelo: str) -> str:
