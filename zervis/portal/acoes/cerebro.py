@@ -47,10 +47,10 @@ class AcoesCerebro(Pagina):
             "listas": {
                 motor: [{"id": m["id"], "nome": m["nome"]} for m in lista]
                 for motor, lista in (
-                    ("plano", modelos.do_cerebro("claude")),
-                    ("codex", modelos.do_cerebro("codex")),
-                    ("antigravity", modelos.do_cerebro("antigravity")),
-                    ("opencode", modelos.do_cerebro("opencode")),
+                    ("plano", modelos.do_cerebro("claude", aguardar=False)),
+                    ("codex", modelos.do_cerebro("codex", aguardar=False)),
+                    ("antigravity", modelos.do_cerebro("antigravity", aguardar=False)),
+                    ("opencode", modelos.do_cerebro("opencode", aguardar=False)),
                     ("gemini", api_brain.modelos_padrao("gemini_api")),
                     ("anthropic", modelos.CLAUDE),
                     ("omniroute", [{"id": r, "nome": r} for r in self.n.modelos_do_omniroute()]),
@@ -108,7 +108,7 @@ class AcoesCerebro(Pagina):
                 "api": api_brain.info_painel(provedor),
             }
         com_lista = ("claude", "codex", "antigravity", "opencode")
-        lista = modelos.do_cerebro(provedor) if provedor in com_lista else []
+        lista = modelos.do_cerebro(provedor, aguardar=False) if provedor in com_lista else []
         return {
             "provedor": provedor,
             "modelo": c[catalogo.CHAVE_DO_MODELO.get(provedor, "modelo")],

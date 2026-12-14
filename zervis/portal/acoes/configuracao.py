@@ -144,10 +144,6 @@ class AcoesConfiguracao(Pagina):
         tem_agy = shutil.which("agy") is not None
         instalados.setdefault("antigravity", tem_agy)
         instalados.setdefault("opencode", shutil.which("opencode") is not None)
-        if tem_agy:
-            from zervis.oficina import antigravity
-
-            antigravity.esquecer_se_vazio()
         return {
             "sessoes": cs.agente_das_sessoes(),  # o agente das sessões novas ("": automático)
             "agentes": [
@@ -165,7 +161,7 @@ class AcoesConfiguracao(Pagina):
                             "padrao": not c.pasta,
                             "provedor": c.provedor,
                             "comando": " ".join(c.comando_login()[1:]),
-                            **contas.quem(c),
+                            **contas.quem(c, aguardar=False),
                         }
                         for c in cs.listar(agente)
                     ],
@@ -244,6 +240,10 @@ class AcoesConfiguracao(Pagina):
         estado = logins.PADRAO.ler(id_, float(dados.get("espera", 2)))
         if estado["codigo"] == 0:
             logins.PADRAO.fechar(id_)
+            if id_.startswith("antigravity:"):
+                from zervis.oficina import antigravity
+
+                antigravity.esquecer()
             return {**estado, "contas": self.painel.contas(), "aviso": "Conta conectada."}
         return estado
 

@@ -482,13 +482,13 @@ class Sessoes:
     def _trocar(self, id_: str, motor: str, conta_id: str) -> tuple[Sessao, str]:
         return sessoes_envio._trocar(self, id_, motor, conta_id)
 
-    def modelos_da_sessao(self, s: Sessao) -> list[dict[str, Any]]:
+    def modelos_da_sessao(self, s: Sessao, *, aguardar: bool = True) -> list[dict[str, Any]]:
         """Os modelos que a conta da sessão oferece (com a versão), para a escolha no painel."""
         try:
             conta = contas.Contas().achar(s.conta) if s.conta else contas.Contas().em_uso(s.motor)
         except contas.ContaErro:
             return []
-        return modelos.da_conta(conta)
+        return modelos.da_conta(conta, aguardar=aguardar)
 
     def ajustar_modelo(self, id_: str, modelo: str, esforco: str = "") -> Sessao:
         return sessoes_envio.ajustar_modelo(self, id_, modelo, esforco)

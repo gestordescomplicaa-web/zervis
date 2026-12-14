@@ -231,6 +231,7 @@ def comando(s: Any, pedido: str) -> list[str]:
 # --- a conta: o que o próprio agy diz, sem tocar no login ----------------------------------
 
 _lidos: dict[str, tuple[float, Any]] = {}
+_atualizando: set[str] = set()
 _trava = threading.Lock()
 
 
@@ -249,10 +250,25 @@ def _agy(*args: str) -> str | None:
     return feito.stdout if feito.returncode == 0 else None
 
 
-def _guardado(nome: str, ler: Any) -> Any:
+def _guardado(nome: str, ler: Any, *, aguardar: bool = True, vazio: Any = None) -> Any:
     with _trava:
-        quando, valor = _lidos.get(nome, (0.0, None))
-        if time.monotonic() - quando < CACHE_S and quando:
+        quando, valor = _lidos.get(nome, (0.0, vazio))
+        if quando and time.monotonic() - quando < CACHE_S:
+            return valor
+        if not aguardar:
+            if nome not in _atualizando:
+                _atualizando.add(nome)
+
+                def atualizar() -> None:
+                    try:
+                        novo = ler()
+                        with _trava:
+                            _lidos[nome] = (time.monotonic(), novo)
+                    finally:
+                        with _trava:
+                            _atualizando.discard(nome)
+
+                threading.Thread(target=atualizar, name=f"agy-{nome}", daemon=True).start()
             return valor
     valor = ler()
     with _trava:
@@ -273,7 +289,7 @@ def esquecer_se_vazio() -> None:
             _lidos.clear()
 
 
-def cota() -> list[dict[str, str]] | None:
+def cota(*, aguardar: bool = True) -> list[dict[str, str]] | None:
     """A cota da conta (`agy usage`): por grupo de modelos e janela, quanto resta. None: sem o agy
     ou sem login."""
 
@@ -288,7 +304,7 @@ def cota() -> list[dict[str, str]] | None:
                 linhas.append({"grupo": partes[0], "janela": partes[1], "resta": partes[2]})
         return linhas or None
 
-    resultado: list[dict[str, str]] | None = _guardado("cota", ler)
+    resultado: list[dict[str, str]] | None = _guardado("cota", ler, aguardar=aguardar, vazio=None)
     return resultado
 
 
@@ -309,7 +325,7 @@ def esgotada(linhas: list[dict[str, str]], modelo: str) -> bool:
     return any(x["resta"] == "0%" and x["grupo"].lower().startswith(grupo) for x in linhas)
 
 
-def modelos() -> list[dict[str, str]]:
+def modelos(*, aguardar: bool = True) -> list[dict[str, str]]:
     """Os modelos da conta (`agy models`): o id, que o `--model` aceita, e o nome."""
 
     def ler() -> list[dict[str, str]]:
@@ -321,7 +337,7 @@ def modelos() -> list[dict[str, str]]:
                 lista.append({"id": partes[0], "nome": partes[1]})
         return lista
 
-    resultado: list[dict[str, str]] = _guardado("modelos", ler)
+    resultado: list[dict[str, str]] = _guardado("modelos", ler, aguardar=aguardar, vazio=[])
     return resultado
 
 

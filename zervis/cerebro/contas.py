@@ -163,7 +163,7 @@ def _mascarar(email: str) -> str:
     return f"{nome[:3]}…@{dominio}"
 
 
-def quem(conta: Conta) -> dict[str, Any]:
+def quem(conta: Conta, *, aguardar: bool = True) -> dict[str, Any]:
     """Se há login e de quem (e-mail mascarado, plano), lido dos arquivos do próprio agente."""
     if conta.provedor:
         nome = PROVEDORES[conta.provedor].nome if conta.provedor in PROVEDORES else conta.provedor
@@ -171,7 +171,7 @@ def quem(conta: Conta) -> dict[str, Any]:
     if conta.agente == "antigravity":
         from zervis.oficina import antigravity
 
-        linhas = antigravity.cota()
+        linhas = antigravity.cota(aguardar=aguardar)
         resumo = antigravity.resumo_da_cota(linhas or [])
         return {"logado": linhas is not None, "email": "", "plano": resumo}
     if conta.agente == "opencode":
