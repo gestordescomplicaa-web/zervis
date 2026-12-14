@@ -383,12 +383,17 @@ class Grupos:
             await self._pool.descartar(chave_pool, motor)
             return False, f"{type(erro).__name__}: {erro}"
         await self._pool.guardar(chave_pool, assinatura, motor)
+        motor_nome = empresa.motor or str(
+            getattr(motor, "provedor_ativo", "")
+            or getattr(motor, "nome", "")
+            or type(motor).__name__.lower()
+        )
         gasto = self.consumo.registrar(
             empresa.id,
             grupo_cfg.id,
             uso if isinstance(uso, dict) else None,
             remetente=quem,
-            motor=empresa.motor or type(motor).__name__.lower(),
+            motor=motor_nome,
             modelo=modelo,
         )
         resposta, encaminhar = separar(bruta)

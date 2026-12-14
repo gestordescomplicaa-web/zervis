@@ -146,6 +146,7 @@ class Empresa:
     limite_tokens_mes: int = 0
     motor: str = ""  # ex.: "anthropic", "openai", "plano", "codex" (vazio = padrão)
     modelo: str = ""
+    conectores: tuple[str, ...] = ()
 
     def para_json(self) -> dict[str, Any]:
         return {
@@ -160,6 +161,7 @@ class Empresa:
             "limite_tokens_mes": self.limite_tokens_mes,
             "motor": self.motor,
             "modelo": self.modelo,
+            "conectores": list(self.conectores),
         }
 
     def para_tela(
@@ -287,6 +289,7 @@ def _empresa_do_dict(d: Mapping[str, Any]) -> Empresa | None:
         limite_tokens_mes=limite_mes,
         motor=str(d.get("motor", "")).strip()[:40],
         modelo=str(d.get("modelo", "")).strip()[:100],
+        conectores=_limpar_lista_texto(d.get("conectores")),
     )
 
 
@@ -407,6 +410,7 @@ class Empresas:
         limite_tokens_mes: int | None = None,
         motor: str | None = None,
         modelo: str | None = None,
+        conectores: Iterable[str] | str | None = None,
     ) -> Empresa:
         """Cria (sem `ident`) ou altera uma empresa. Ligar exige ao menos um grupo."""
         nome = " ".join(nome.split())
@@ -465,6 +469,11 @@ class Empresas:
                     antes.modelo
                     if modelo is None and antes is not None
                     else (modelo or "").strip()[:100]
+                ),
+                conectores=(
+                    antes.conectores
+                    if conectores is None and antes is not None
+                    else _limpar_lista_texto(conectores)
                 ),
             )
             empresas[ident] = empresa
@@ -612,18 +621,11 @@ class Empresas:
                 existentes.append(novo)
             grupos_finais = tuple(existentes)
             primeiro = grupos_finais[0]
-            atualizada = Empresa(
-                id=empresa.id,
-                nome=empresa.nome,
+            atualizada = replace(
+                empresa,
                 grupo=primeiro.chat,
                 grupo_nome=primeiro.nome,
-                pasta=empresa.pasta,
-                ligada=empresa.ligada,
-                criada=empresa.criada,
                 grupos=grupos_finais,
-                limite_tokens_mes=empresa.limite_tokens_mes,
-                motor=empresa.motor,
-                modelo=empresa.modelo,
             )
             empresas[empresa_id] = atualizada
             self._gravar(list(empresas.values()))
@@ -641,19 +643,53 @@ class Empresas:
                 raise EmpresaErro("Grupo não encontrado nesta empresa.")
             primeiro = restantes[0] if restantes else None
             ligada = empresa.ligada and any(g.ligado for g in restantes)
-            atualizada = Empresa(
-                id=empresa.id,
-                nome=empresa.nome,
+            atualizada = replace(
+                empresa,
                 grupo=primeiro.chat if primeiro else "",
                 grupo_nome=primeiro.nome if primeiro else "",
-                pasta=empresa.pasta,
                 ligada=ligada,
-                criada=empresa.criada,
                 grupos=restantes,
-                limite_tokens_mes=empresa.limite_tokens_mes,
-                motor=empresa.motor,
-                modelo=empresa.modelo,
             )
+            empresas[empresa_id] = atualizada
+            self._gravar(list(empresas.values()))
+        return atualizada
+
+    def garantir_escopo(self, empresa_id: str) -> tuple[Empresa, Path]:
+        """Garante uma pasta isolada de recursos (MCP/Apps) para a empresa quando ela ainda não
+        tem um projeto de código vinculado (nunca usa o escopo pessoal do dono)."""
+        with self._trava:
+            empresas = {e.id: e for e in self.listar()}
+            empresa = empresas.get(empresa_id)
+            if empresa is None:
+                raise EmpresaErro("Empresa não encontrada.")
+            if empresa.pasta.strip():
+                caminho = Path(empresa.pasta).expanduser().resolve()
+                if caminho.is_dir():
+                    return empresa, caminho
+            proprio = (self.pasta / empresa.id / "recursos").resolve()
+            proprio.mkdir(parents=True, exist_ok=True)
+            caminho_tela = str(proprio).replace(str(Path.home()), "~", 1)
+            atualizada = replace(empresa, pasta=caminho_tela)
+            empresas[empresa_id] = atualizada
+            self._gravar(list(empresas.values()))
+        return atualizada, proprio
+
+    def atualizar_conectores(
+        self, empresa_id: str, conectores_lista: Iterable[str] | str
+    ) -> Empresa:
+        """Define os conectores MCP vinculados diretamente a uma empresa (painel Empresas)."""
+        limpos = _limpar_lista_texto(conectores_lista)
+        with self._trava:
+            empresas = {e.id: e for e in self.listar()}
+            empresa = empresas.get(empresa_id)
+            if empresa is None:
+                raise EmpresaErro("Empresa não encontrada.")
+            pasta = empresa.pasta
+            if limpos and not pasta.strip():
+                proprio = (self.pasta / empresa.id / "recursos").resolve()
+                proprio.mkdir(parents=True, exist_ok=True)
+                pasta = str(proprio).replace(str(Path.home()), "~", 1)
+            atualizada = replace(empresa, pasta=pasta, conectores=limpos)
             empresas[empresa_id] = atualizada
             self._gravar(list(empresas.values()))
         return atualizada

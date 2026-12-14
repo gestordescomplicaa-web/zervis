@@ -315,6 +315,36 @@ def para_projeto(
     )
 
 
+def para_empresa(
+    pasta: Path | None,
+    conectores_empresa: Iterable[str] = (),
+    caminho: Path | None = None,
+    painel: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> Externos:
+    """Conectores ligados disponíveis para uma empresa: os do projeto (`para_projeto`) somados
+    aos explicitamente vinculados à empresa na aba Empresas (`empresa.conectores`)."""
+    caminho = CAMINHO if caminho is None else caminho
+    painel = PAINEL if painel is None else painel
+    blocos = _blocos(caminho, painel)
+    extras = {str(c).strip() for c in conectores_empresa if str(c).strip()}
+    escolhidos: list[str] = []
+    for nome, (bloco, _origem) in blocos.items():
+        projetos = _lista_de_textos(bloco.get("projetos", []), f"{nome}.projetos")
+        no_projeto = pasta is not None and vale_no_projeto(projetos, pasta)
+        if no_projeto or nome in extras:
+            escolhidos.append(nome)
+    todos = carregar(caminho, env, painel, avisar=False)
+    prefixos = tuple(f"mcp__{nome}__" for nome in escolhidos)
+    return Externos(
+        servidores={n: c for n, c in todos.servidores.items() if n in escolhidos},
+        livres=[f for f in todos.livres if f.startswith(prefixos)],
+        bloqueadas=[f for f in todos.bloqueadas if f.startswith(prefixos)],
+        nomes={k: v for k, v in todos.nomes.items() if v in escolhidos},
+        projeto=str(pasta) if pasta is not None else "",
+    )
+
+
 def filtrar_grupo(externos: Externos, conectores: Iterable[str]) -> Externos:
     """Subconjunto estrito de `externos` liberado para um grupo/setor específico da empresa.
     Lista vazia devolve zero conectores (falhar fechado)."""

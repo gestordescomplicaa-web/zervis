@@ -1,5 +1,5 @@
 import { ACOES } from "../modulos/acoes.js";
-import { blocoAprovacoes, listaAcoesApp, listaGrupos, opcoesGrupoWa, painelGrupos, resumoCota } from "../modulos/empresas-grupos.js";
+import { acoesRecursosEmpresa, blocoAprovacoes, listaAcoesApp, listaGrupos, opcoesGrupoWa, painelGrupos, resumoCota } from "../modulos/empresas-grupos.js";
 import { painelEmpresa } from "../modulos/empresas-painel.js";
 import { PAGINAS, $, api, botao, cabeca, cartao, confirmar, esc, item, mostrar, ocupado, sub, toast, vazio } from "../painel.js";
 
@@ -22,6 +22,8 @@ let vendoPainel = null;
 /** @type {any | null} */
 let historicoAtual = null;
 let carregandoPainel = false;
+/** @type {any[] | null} */
+let catalogoApps = null;
 
 /** @param {any} e */
 const estado = (e) => !listaGrupos(e).length ? ["Sem grupo", ""] : e.ligada ? ["Ligada", "bom"] : ["Desligada", ""];
@@ -103,7 +105,7 @@ function desenhar() {
     blocoAprovacoes(ultimo.aprovacoes)
     + (editando === null ? "" : formulario())
     + (empPainel ? painelEmpresa(empPainel, historicoAtual, carregandoPainel) : "")
-    + (empGrupos ? painelGrupos(empGrupos, editandoGrupo, gruposWa) : "")
+    + (empGrupos ? painelGrupos(empGrupos, editandoGrupo, gruposWa, catalogoApps) : "")
     + cartao("", `<div class="lista">${lista}</div>`);
 }
 
@@ -140,10 +142,15 @@ PAGINAS.empresas = async () => {
   vendoPainel = null;
   historicoAtual = null;
   carregandoPainel = false;
+  catalogoApps = null;
   return `${cabeca("Empresas", botao("Adicionar empresa", "empresa-nova", "", "principal"))}${sub("Empresas geridas, grupos de WhatsApp por área, conectores e cotas de tokens.")}<div id="empresas">${blocoAprovacoes(ultimo.aprovacoes)}${cartao("", `<div class="lista">${ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.")}</div>`)}</div>`;
 };
 
-Object.assign(ACOES, {
+Object.assign(ACOES, acoesRecursosEmpresa({
+  atualizar: (dados) => { ultimo = dados; desenhar(); },
+  setCatalogo: (lista) => { catalogoApps = lista; desenhar(); },
+  recarregar: async () => { ultimo = await api("empresas"); desenhar(); },
+}), {
   "empresa-painel": async (/** @type {HTMLButtonElement} */ b) => {
     const id = b.dataset.id || "";
     editando = null;

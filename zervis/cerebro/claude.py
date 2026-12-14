@@ -249,12 +249,14 @@ class ClaudeBrain:
         autoaprovar_de_fora: Callable[[str, dict[str, Any]], bool] | None = None,
         essenciais: Callable[[], set[str]] = carga.do_uso_registrado,
         vigia: Vigia | None = None,
+        enxuto: bool = False,
     ) -> None:
         self.modelo = modelo
         self.ferramentas = ferramentas
         self.pasta = pasta
         self.env = env or {}
         self.tempo_limite_s = tempo_limite_s
+        self.enxuto = enxuto
         self.mcp = mcp or {}  # servidores MCP do Zé (o pacote ferramentas)
         self.livres = livres or []  # ferramentas só de leitura: sem pergunta falada
         # Ferramentas MCP fora da lista: o cérebro nem as vê (cada descrição custa tokens em
@@ -317,6 +319,13 @@ class ClaudeBrain:
                 nativas.append(carga.BUSCA)
             livres.append(carga.BUSCA)  # achar uma ferramenta não muda nada: sem pergunta
             carga.marcar(self.mcp, self.essenciais())
+        extras: dict[str, Any] = {}
+        if self.enxuto:
+            # Em grupos corporativos e respostas rápidas, desliga skills/plugins/slash commands
+            # pessoais do CLI para cortar overhead de tokens sem afetar MCP/Apps do escopo.
+            extras["skills"] = []
+            extras["plugins"] = []
+            extras["extra_args"] = {"disable-slash-commands": None}
         return ClaudeAgentOptions(
             system_prompt=prompt,
             tools=nativas,
@@ -338,6 +347,7 @@ class ClaudeBrain:
             model=self.modelo,
             cwd=str(self.pasta),
             env=self.env,
+            **extras,
         )
 
     async def _conectar(self) -> ClaudeSDKClient:

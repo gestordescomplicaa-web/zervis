@@ -15,6 +15,7 @@ Invariantes fail-closed:
 
 from __future__ import annotations
 
+import contextlib
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -26,6 +27,25 @@ MAX_TAMANHO_REGRA = 100
 _SEPARADOR = re.compile(r"[\n,;]+")
 _MCP_PAR = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}:[A-Za-z0-9_.:/-]{1,80}$")
 _APP_SLUG = re.compile(r"^[A-Z0-9][A-Z0-9_.-]{1,80}$")
+_TERMO_TRIVIAL = (
+    r"(?:oi|ol[aá]|e\s*a[ií]|bom\s+dia|boa\s+tarde|boa\s+noite|tudo\s+bem|tudo\s+certo|"
+    r"td\s+bem|ok|okay|certo|beleza|blz|show|valeu|vlw|obrigad[oa]|obg|resolvido|"
+    r"fechado|perfeito|combinado|entendido|sim|n[aã]o|joia|top|por\s+aqui|pessoal|z[eé])"
+)
+_SAUDACAO_TRIVIAL = re.compile(
+    rf"^(?:@[\w.\-]+\s+)*{_TERMO_TRIVIAL}"
+    rf"(?:[\s,!?.😊👍🙏]+{_TERMO_TRIVIAL}){{0,2}}"
+    r"[\s,!?.😊👍🙏]*$",
+    re.IGNORECASE,
+)
+
+
+def eh_saudacao_simples(texto: str) -> bool:
+    """True para saudações/confirmações curtas sem pedido de dados ou ação (dispensa montar MCP)."""
+    limpo = " ".join((texto or "").split())
+    if not limpo or len(limpo) > 48:
+        return False
+    return bool(_SAUDACAO_TRIVIAL.fullmatch(limpo))
 
 
 def normalizar_regra_acao(valor: str) -> str:
@@ -206,6 +226,90 @@ def resumo_argumentos(argumentos: dict[str, Any], limite: int = 120) -> str:
             partes.append(f"{k}={v}")
     texto = ", ".join(partes)
     return texto[:limite] + ("…" if len(texto) > limite else "")
+
+
+def pasta_da_empresa(pasta: str) -> Path | None:
+    """Resolve `empresa.pasta` quando existe em disco; vazio ou inexistente devolve None."""
+    bruto = (pasta or "").strip()
+    if not bruto:
+        return None
+    caminho = Path(bruto).expanduser()
+    try:
+        resolvido = caminho.resolve()
+    except OSError:
+        return None
+    return resolvido if resolvido.is_dir() else None
+
+
+def recursos_do_projeto(pasta: str, *, conectores_empresa: tuple[str, ...] = ()) -> dict[str, Any]:
+    """Conectores MCP e Apps Composio disponíveis para a empresa (para a aba Empresas)."""
+    from zervis import apps
+    from zervis.cerebro import conectores as conectores_mod
+    from zervis.cerebro import mcp_externo
+
+    caminho = pasta_da_empresa(pasta)
+    vinculados_emp = set(conectores_empresa)
+    externos = (
+        mcp_externo.para_empresa(caminho, conectores_empresa)
+        if caminho is not None or vinculados_emp
+        else mcp_externo.Externos()
+    )
+    conectores = [
+        {
+            "id": nome,
+            "livres": sum(1 for f in externos.livres if f.startswith(f"mcp__{nome}__")),
+        }
+        for nome in sorted(externos.servidores)
+    ]
+    conectores_todos: list[dict[str, Any]] = []
+    with contextlib.suppress(Exception):
+        for c in conectores_mod.listar():
+            cid = str(c.get("nome", ""))
+            if not cid:
+                continue
+            projs = [str(p) for p in c.get("projetos") or []]
+            no_proj = caminho is not None and mcp_externo.vale_no_projeto(projs, caminho)
+            conectores_todos.append(
+                {
+                    "id": cid,
+                    "ligado": c.get("ligado", True) is not False,
+                    "vinculado": cid in vinculados_emp or no_proj,
+                    "no_projeto": no_proj,
+                    "vinculado_empresa": cid in vinculados_emp,
+                }
+            )
+    apps_cfg = apps.PADRAO.configurado()
+    apps_lista: list[dict[str, Any]] = []
+    contas_apps: list[dict[str, str]] = []
+    if apps_cfg and caminho is not None:
+        estado = apps.PADRAO.estado(str(caminho))
+        nomes = estado.get("nomes", {})
+        conectados: set[str] = set()
+        for conta in estado.get("contas", []):
+            est = str(conta.get("estado", ""))
+            slug = str(conta.get("app", ""))
+            if slug and est != "aguardando":
+                conectados.add(slug)
+            if slug:
+                contas_apps.append(
+                    {
+                        "id": str(conta.get("id", "")),
+                        "app": slug,
+                        "nome": str(conta.get("nome", "") or nomes.get(slug, slug)),
+                        "estado": est,
+                    }
+                )
+        apps_lista = [
+            {"id": slug, "nome": str(nomes.get(slug, slug))} for slug in sorted(conectados)
+        ]
+    return {
+        "conectores": conectores,
+        "conectores_todos": conectores_todos,
+        "apps": apps_lista,
+        "contas_apps": contas_apps,
+        "apps_configurado": apps_cfg,
+        "projeto": str(caminho) if caminho is not None else "",
+    }
 
 
 @dataclass(frozen=True)
