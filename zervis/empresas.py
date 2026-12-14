@@ -25,12 +25,12 @@ import re
 import threading
 import unicodedata
 from collections.abc import Iterable, Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from zervis import fuso, lugares
+from zervis import empresas_permissoes, fuso, lugares
 
 log = logging.getLogger(__name__)
 ARQUIVO = lugares.CONFIG / "empresas.json"
@@ -112,12 +112,18 @@ class GrupoEmpresa:
     autorizados: tuple[str, ...] = ()
     ligado: bool = True
     responder_sem_chamar: bool = False
+    acoes_diretas: tuple[str, ...] = ()
+    acoes_bloqueadas: tuple[str, ...] = ()
+    operadores_diretos: tuple[str, ...] = ()
 
     def para_json(self) -> dict[str, Any]:
         dados = asdict(self)
         dados["conectores"] = list(self.conectores)
         dados["apps"] = list(self.apps)
         dados["autorizados"] = list(self.autorizados)
+        dados["acoes_diretas"] = list(self.acoes_diretas)
+        dados["acoes_bloqueadas"] = list(self.acoes_bloqueadas)
+        dados["operadores_diretos"] = list(self.operadores_diretos)
         return dados
 
     def para_tela(self, consumo: Mapping[str, Any] | None = None) -> dict[str, Any]:
@@ -228,6 +234,13 @@ def _grupo_do_dict(d: Mapping[str, Any]) -> GrupoEmpresa | None:
         autorizados=_limpar_telefones(d.get("autorizados")),
         ligado=d.get("ligado", True) is not False,
         responder_sem_chamar=d.get("responder_sem_chamar") is True,
+        acoes_diretas=empresas_permissoes.limpar_regras_acoes(
+            d.get("acoes_diretas"), estrito=False
+        ),
+        acoes_bloqueadas=empresas_permissoes.limpar_regras_acoes(
+            d.get("acoes_bloqueadas"), estrito=False
+        ),
+        operadores_diretos=_limpar_telefones(d.get("operadores_diretos")),
     )
 
 
@@ -475,21 +488,11 @@ class Empresas:
             primeiro = antes.grupos[0]
             if any(g.chat == grupo for g in antes.grupos[1:]):
                 raise EmpresaErro("Esse grupo já está cadastrado nesta empresa.")
-            atualizado = GrupoEmpresa(
-                id=primeiro.id,
+            atualizado = replace(
+                primeiro,
                 chat=grupo,
                 nome=nome_limpo or primeiro.nome,
                 area=primeiro.area or "Geral",
-                instrucoes=primeiro.instrucoes,
-                modo=primeiro.modo,
-                conectores=primeiro.conectores,
-                apps=primeiro.apps,
-                limite_tokens_dia=primeiro.limite_tokens_dia,
-                limite_tokens_mes=primeiro.limite_tokens_mes,
-                limite_hora=primeiro.limite_hora,
-                acao_limite=primeiro.acao_limite,
-                autorizados=primeiro.autorizados,
-                ligado=primeiro.ligado,
             )
             return (atualizado, *antes.grupos[1:])
         return (GrupoEmpresa(id="geral", chat=grupo, nome=nome_limpo, area="Geral", ligado=True),)
@@ -512,6 +515,9 @@ class Empresas:
         autorizados: Iterable[str] | str = (),
         ligado: bool = True,
         responder_sem_chamar: bool | None = None,
+        acoes_diretas: Iterable[str] | str | None = None,
+        acoes_bloqueadas: Iterable[str] | str | None = None,
+        operadores_diretos: Iterable[str] | str | None = None,
         grupo_id: str = "",
     ) -> tuple[Empresa, GrupoEmpresa]:
         """Adiciona ou atualiza um grupo/área dentro de uma empresa."""
@@ -561,6 +567,25 @@ class Empresas:
                 if responder_sem_chamar is not None
                 else (existentes[indice].responder_sem_chamar if indice >= 0 else False)
             )
+            try:
+                diretas = (
+                    empresas_permissoes.limpar_regras_acoes(acoes_diretas, estrito=True)
+                    if acoes_diretas is not None
+                    else (existentes[indice].acoes_diretas if indice >= 0 else ())
+                )
+                bloqueadas_setor = (
+                    empresas_permissoes.limpar_regras_acoes(acoes_bloqueadas, estrito=True)
+                    if acoes_bloqueadas is not None
+                    else (existentes[indice].acoes_bloqueadas if indice >= 0 else ())
+                )
+                empresas_permissoes.validar_conflito_acoes(diretas, bloqueadas_setor)
+            except ValueError as erro:
+                raise EmpresaErro(str(erro)) from None
+            op_diretos = (
+                _limpar_telefones(operadores_diretos)
+                if operadores_diretos is not None
+                else (existentes[indice].operadores_diretos if indice >= 0 else ())
+            )
             novo = GrupoEmpresa(
                 id=gid,
                 chat=chat,
@@ -577,6 +602,9 @@ class Empresas:
                 autorizados=_limpar_telefones(autorizados),
                 ligado=ligado,
                 responder_sem_chamar=sem_chamar,
+                acoes_diretas=diretas,
+                acoes_bloqueadas=bloqueadas_setor,
+                operadores_diretos=op_diretos,
             )
             if indice >= 0:
                 existentes[indice] = novo

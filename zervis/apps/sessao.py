@@ -109,6 +109,7 @@ def chamar(
     *,
     apps_permitidos: frozenset[str] | None = None,
     somente_leitura: bool = False,
+    acoes_bloqueadas: frozenset[str] = frozenset(),
 ) -> types.CallToolResult:
     """Uma ferramenta de apps para a sessão/grupo de um projeto (`escopo` é a pasta dele).
     Com `apps_permitidos`, restringe o acesso a esse subconjunto; com `somente_leitura`, recusa
@@ -139,9 +140,20 @@ def chamar(
                 ]
             elif apps_permitidos is not None:
                 lista = [item for item in lista if item.get("permissao") != "bloqueada"]
+            if acoes_bloqueadas:
+                lista = [
+                    item
+                    for item in lista
+                    if str(item.get("ferramenta") or item.get("slug") or item.get("nome") or "")
+                    .strip()
+                    .upper()
+                    not in acoes_bloqueadas
+                ]
             texto = json.dumps(lista[:8] if argumentos.get("detalhes") else lista[:40])
         elif nome == "app_executar":
             slug = str(argumentos.get("ferramenta", "")).strip()
+            if acoes_bloqueadas and slug.upper() in acoes_bloqueadas:
+                raise apps.AppsErro("Ação bloqueada para este setor.")
             if apps_permitidos is not None or somente_leitura:
                 app_dono, tipo, permissao = apps.PADRAO.decisao(slug, escopo)
                 if app_dono is None:

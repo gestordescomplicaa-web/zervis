@@ -1,5 +1,5 @@
 import { ACOES } from "../modulos/acoes.js";
-import { blocoAprovacoes, listaGrupos, opcoesGrupoWa, painelGrupos, resumoCota } from "../modulos/empresas-grupos.js";
+import { blocoAprovacoes, listaAcoesApp, listaGrupos, opcoesGrupoWa, painelGrupos, resumoCota } from "../modulos/empresas-grupos.js";
 import { painelEmpresa } from "../modulos/empresas-painel.js";
 import { PAGINAS, $, api, botao, cabeca, cartao, confirmar, esc, item, mostrar, ocupado, sub, toast, vazio } from "../painel.js";
 
@@ -278,6 +278,9 @@ Object.assign(ACOES, {
       autorizados: /** @type {HTMLInputElement} */ ($("grupo-autorizados")).value,
       ligado: /** @type {HTMLInputElement} */ ($("grupo-ligado")).checked,
       responder_sem_chamar: /** @type {HTMLInputElement} */ ($("grupo-sem-chamar")).checked,
+      acoes_diretas: /** @type {HTMLTextAreaElement} */ ($("grupo-acoes-diretas")).value,
+      acoes_bloqueadas: /** @type {HTMLTextAreaElement} */ ($("grupo-acoes-bloqueadas")).value,
+      operadores_diretos: /** @type {HTMLInputElement} */ ($("grupo-operadores-diretos")).value,
       instrucoes: /** @type {HTMLTextAreaElement} */ ($("grupo-instrucoes")).value,
     };
     try {
@@ -285,6 +288,26 @@ Object.assign(ACOES, {
       editandoGrupo = null;
       desenhar();
     } catch (erro) { mostrar("resultado-grupo", false, erro.message); }
+  },
+  "empresa-app-acoes": async (/** @type {HTMLButtonElement} */ b) => {
+    const app = b.dataset.app || "";
+    const projeto = b.dataset.projeto || "";
+    const alvo = $("acoes-app-lista");
+    if (!app || !alvo) return;
+    try {
+      const res = await ocupado(b, () => api("apps/ferramentas", { app, projeto }));
+      alvo.innerHTML = listaAcoesApp(app, Array.isArray(res.ferramentas) ? res.ferramentas : []);
+    } catch (erro) { alvo.innerHTML = `<p class="resultado erro">${esc(erro.message)}</p>`; }
+  },
+  "empresa-acao-incluir": (/** @type {HTMLButtonElement} */ b) => {
+    const campo = /** @type {HTMLTextAreaElement | null} */ ($(b.dataset.destino || ""));
+    const slug = (b.dataset.acaoSlug || "").trim();
+    if (!campo || !slug) return;
+    const linhas = campo.value.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
+    if (!linhas.includes(slug)) {
+      campo.value = [...linhas, slug].join("\n");
+      toast(`${slug} adicionada.`);
+    }
   },
   "empresa-grupo-remover": (/** @type {HTMLButtonElement} */ b) => confirmar(b, "Remover grupo da empresa?", async () => {
     ultimo = await api("empresas/grupo/remover", { empresa_id: b.dataset.empresa, grupo_id: b.dataset.grupo });
