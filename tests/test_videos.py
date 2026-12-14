@@ -322,7 +322,7 @@ def test_do_pedido_ao_mp4(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     feito = v.criar(tema="Atendimento fora do horário", esperar=True)
     assert feito.estado == "rascunho" and feito.erro == "" and feito.etapa == ""
     assert feito.titulo == ROTEIRO["titulo"] and feito.duracao > 6
-    assert v.pedidos[0].startswith("[claude-opus-5-5]")  # o Opus dirige por padrão
+    assert v.pedidos[0].startswith("[auto]")  # segue Switch Auto (Modelos) por padrão
     assert "Clínica Sorriso (@clinica)" in v.pedidos[0] and "Fale com donos" in v.pedidos[0]
     pasta = tmp_path / feito.id
     assert v.arquivo(feito.id).read_bytes() == b"mp4" and v.arquivo(feito.id, "capa").is_file()

@@ -1,24 +1,33 @@
 """O cérebro do agente de atendimento e dos grupos: o modelo que responde no texto e nas ligações.
 
-Escolhido na página Atendimento ou por empresa na página Empresas: as mesmas contas do Zé
-(Antigravity, Claude e Codex pela assinatura) e as chaves de API guardadas na via rápida
-(Anthropic, OpenAI, Gemini API e OpenRouter). Numa ligação, cada segundo conta: com chave de API
-o modelo fala direto com o serviço, como no Ligatia, e começa a responder em frações de segundo;
-pela assinatura passa pelo agente da conta e leva dois a três segundos.
+Suporta todos os provedores configurados no Zérvis (Switch Auto pela fila, Antigravity, Claude,
+Codex, OpenCode, Anthropic, OpenAI, Gemini API, OpenRouter, OmniRoute e Local/Ollama).
 """
 
 import shutil
 from pathlib import Path
 from typing import Any
 
-from zervis.cerebro import agy, modelos, rapido
+from zervis import lugares
+from zervis.cerebro import (
+    agy,
+    despacho,
+    local,
+    modelos,
+    omniroute,
+    opencode_brain,
+    rapido,
+    roteamento,
+)
 
 PADRAO = {"motor": "plano", "modelo": "claude-haiku-4-5-20251001"}
-ASSINATURAS = ("plano", "codex", "antigravity")
+ASSINATURAS = ("auto", "plano", "codex", "antigravity", "opencode")
+EXTRAS = ("omniroute", "local")
 # Os modelos rápidos de cada chave de API (o primeiro é o sugerido para ligações).
 API = {
     "anthropic": [
         ("claude-haiku-4-5-20251001", "Haiku 4.5"),
+        ("claude-sonnet-4-5", "Sonnet 4.5"),
         ("claude-sonnet-5-5", "Sonnet 5.5"),
     ],
     "openai": [("gpt-5.4-mini", "GPT-5.4 mini"), ("gpt-4o-mini", "GPT-4o mini")],
@@ -34,6 +43,9 @@ NOMES_API = {
     "gemini": "Gemini API",
     "openrouter": "OpenRouter",
 }
+SEM_MODELO_OBRIGATORIO = frozenset(
+    {"auto", "antigravity", "codex", "opencode", "local", "omniroute"}
+)
 MAX_TOKENS = 400
 
 
@@ -42,10 +54,27 @@ def tem_chave(motor: str) -> bool:
 
 
 def opcoes() -> list[dict[str, Any]]:
-    """Os grupos da escolha na página: valor "motor|modelo", nome e detalhe."""
-    grupos: list[dict[str, Any]] = []
+    """Os grupos da escolha na página: valor `"motor|modelo"`, nome e detalhe."""
+    rot = roteamento.ler()
+    ativos = [
+        roteamento.NOME_PROVEDOR.get(str(i["id"]), str(i["id"]))
+        for i in rot["fila"]
+        if i.get("ativo", True)
+    ][:3]
+    grupos: list[dict[str, Any]] = [
+        {
+            "titulo": "Automático · Switch Auto",
+            "itens": [
+                {
+                    "valor": "auto|",
+                    "nome": "Switch Auto (Fila de Modelos)",
+                    "detalhe": " → ".join(ativos) if ativos else "Segue a fila em Modelos.",
+                }
+            ],
+        }
+    ]
     if agy.instalado():
-        modelos_agy = modelos.do_cerebro("antigravity")
+        modelos_agy = modelos.do_cerebro("antigravity", aguardar=False)
         itens_agy = [
             {"valor": "antigravity|", "nome": "Automático (Sonnet)", "detalhe": "Conta Google."}
         ] + [
@@ -67,17 +96,21 @@ def opcoes() -> list[dict[str, Any]]:
         }
     )
     if shutil.which("codex"):
-        codex = modelos.do_cerebro("codex")
-        if codex:
-            grupos.append(
-                {
-                    "titulo": "Codex · assinatura",
-                    "itens": [
-                        {"valor": f"codex|{m['id']}", "nome": m["nome"], "detalhe": "Sem chave."}
-                        for m in codex
-                    ],
-                }
-            )
+        codex_lista = modelos.do_cerebro("codex", aguardar=False)
+        itens_codex = [{"valor": "codex|", "nome": "Padrão da conta", "detalhe": "Sem chave."}] + [
+            {"valor": f"codex|{m['id']}", "nome": m["nome"], "detalhe": "Sem chave."}
+            for m in codex_lista
+        ]
+        grupos.append({"titulo": "Codex · assinatura", "itens": itens_codex})
+    if shutil.which("opencode"):
+        oc_lista = modelos.do_cerebro("opencode", aguardar=False)[:15]
+        itens_oc = [
+            {"valor": "opencode|", "nome": "Padrão do OpenCode", "detalhe": "75+ provedores."}
+        ] + [
+            {"valor": f"opencode|{m['id']}", "nome": m["nome"], "detalhe": "OpenCode."}
+            for m in oc_lista
+        ]
+        grupos.append({"titulo": "OpenCode · 75+ provedores", "itens": itens_oc})
     for motor, lista in API.items():
         if tem_chave(motor):
             grupos.append(
@@ -93,55 +126,117 @@ def opcoes() -> list[dict[str, Any]]:
                     ],
                 }
             )
+    if omniroute.ler_chave(lugares.CONFIG / "omniroute.key"):
+        grupos.append(
+            {
+                "titulo": "OmniRoute · gateway",
+                "itens": [
+                    {
+                        "valor": "omniroute|auto/subscription",
+                        "nome": "Auto Subscription",
+                        "detalhe": "Gateway OmniRoute configurado em Modelos.",
+                    }
+                ],
+            }
+        )
+    if modelos_locais := local.que_funcionam(local.ENDERECO):
+        grupos.append(
+            {
+                "titulo": "Local · Ollama",
+                "itens": [
+                    {
+                        "valor": f"local|{m['id']}",
+                        "nome": m["nome"],
+                        "detalhe": "Roda nesta máquina, sem custo por token.",
+                    }
+                    for m in modelos_locais
+                ],
+            }
+        )
     return grupos
 
 
 def validar(valor: Any) -> dict[str, str]:
-    """ "motor|modelo" (da página) ou o dicionário gravado -> a escolha conferida."""
+    """`"motor|modelo"` (da página) ou o dicionário gravado -> a escolha conferida."""
     if isinstance(valor, dict):
         motor, modelo = str(valor.get("motor", "")), str(valor.get("modelo", ""))
     else:
         motor, _, modelo = str(valor or "").partition("|")
-    if motor not in (*ASSINATURAS, *API) or len(modelo) > 100:
+    aliases = {"gemini_api": "gemini", "anthropic_api": "anthropic", "claude": "plano"}
+    motor = aliases.get(motor.strip().lower(), motor.strip().lower())
+    modelo = modelo.strip()
+    if motor not in (*ASSINATURAS, *API, *EXTRAS) or len(modelo) > 120:
         raise ValueError("Modelo inválido.")
-    if motor != "antigravity" and not modelo:
+    if motor not in SEM_MODELO_OBRIGATORIO and not modelo:
         raise ValueError("Modelo inválido.")
     return {"motor": motor, "modelo": modelo}
 
 
 def nome(escolha: dict[str, str]) -> str:
-    """Como a página mostra a escolha: "Haiku 4.5 · Claude (assinatura)"."""
+    """Como a página mostra a escolha: `"Haiku 4.5 · Claude (assinatura)"`."""
     motor, modelo = escolha.get("motor", ""), escolha.get("modelo", "")
+    if motor == "auto":
+        return "Switch Auto (Fila de Modelos)"
     if motor == "antigravity":
         return f"{modelo or 'Automático'} · Antigravity (Google)"
+    if motor == "opencode":
+        return f"{modelo or 'Padrão'} · OpenCode"
     if motor == "plano":
         rotulo = next((m["nome"] for m in modelos.CLAUDE if m["id"] == modelo), modelo)
         return f"{rotulo} · Claude (assinatura)"
     if motor == "codex":
-        return f"{modelo} · Codex (assinatura)"
+        return f"{modelo or 'Padrão'} · Codex (assinatura)"
+    if motor == "omniroute":
+        return f"{modelo or 'auto/subscription'} · OmniRoute"
+    if motor == "local":
+        return f"{modelo or local.MODELO} · Local (Ollama)"
     rotulo = next((n for mid, n in API.get(motor, []) if mid == modelo), modelo)
     return f"{rotulo} · {NOMES_API.get(motor, motor)} (API)"
 
 
 def rapido_nas_ligacoes(escolha: dict[str, str]) -> bool:
-    return escolha.get("motor") in API
+    return escolha.get("motor") in (*API, "omniroute")
 
 
-def criar(escolha: dict[str, str], pasta: Path) -> Any:
-    """O motor da escolha; sem a chave da API, o padrão (Haiku pela assinatura)."""
+def criar(
+    escolha: dict[str, str],
+    pasta: Path,
+    *,
+    papel: str = "atendimento",
+    isolar_api: bool = False,
+) -> Any:
+    """O motor da escolha, com Switch Auto automático quando ligado em Modelos."""
     motor, modelo = escolha.get("motor", ""), escolha.get("modelo", "")
-    if motor == "antigravity":
-        return rapido.MotorAntigravity(modelo, pasta / "antigravity")
-    if motor == "plano":
-        return rapido.MotorPlano(modelo, pasta)
-    if motor == "codex":
-        return rapido.MotorCodex(modelo, pasta / "codex")
+    if motor == "auto":
+        try:
+            return despacho.criar_motor(papel, pasta, isolar_api=isolar_api)
+        except rapido.MotorErro:
+            return rapido.MotorPlano(PADRAO["modelo"], pasta)
+    override = f"{motor}|{modelo}" if modelo else motor
     if motor in API:
         via = {"motor": motor, "modelo": modelo, "endereco": "", "arquivo_chave": "",
                "raciocinio": "minimal", "max_tokens": MAX_TOKENS}  # fmt: skip
         if (feito := rapido.criar_motor(via, pasta)) is not None:
             return feito
-    return rapido.MotorPlano(PADRAO["modelo"], pasta)
+        return rapido.MotorPlano(PADRAO["modelo"], pasta)
+    if motor == "opencode" and opencode_brain.instalado():
+        return opencode_brain.MotorOpenCode(modelo, pasta / "opencode")
+    if motor == "local":
+        return rapido.MotorLocal(modelo or local.MODELO, local.ENDERECO)
+    if motor == "omniroute":
+        via = {"motor": "omniroute", "modelo": modelo or "auto/subscription", "endereco": "",
+               "arquivo_chave": "", "raciocinio": "minimal", "max_tokens": MAX_TOKENS}  # fmt: skip
+        if (feito := rapido.criar_motor(via, pasta)) is not None:
+            return feito
+    try:
+        return despacho.criar_motor(papel, pasta, override=override, isolar_api=isolar_api)
+    except rapido.MotorErro:
+        pass
+    if motor == "antigravity":
+        return rapido.MotorAntigravity(modelo, pasta / "antigravity")
+    if motor == "codex":
+        return rapido.MotorCodex(modelo, pasta / "codex")
+    return rapido.MotorPlano(modelo or PADRAO["modelo"], pasta)
 
 
 def chaves() -> list[dict[str, Any]]:

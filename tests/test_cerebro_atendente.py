@@ -15,10 +15,17 @@ from zervis.cerebro import rapido
 
 def test_opcoes_mostram_api_so_com_chave(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("zervis.atendimento.cerebro.shutil.which", lambda _: None)
+    monkeypatch.setattr("zervis.cerebro.local.que_funcionam", lambda _e="": [])
+    monkeypatch.setattr("zervis.cerebro.omniroute.ler_chave", lambda _p=None: None)
     monkeypatch.setattr(c, "tem_chave", lambda motor: motor == "anthropic")
     grupos = c.opcoes()
-    assert [g["titulo"] for g in grupos] == ["Claude · assinatura", "Anthropic · chave de API"]
-    assert grupos[1]["itens"][0]["valor"] == "anthropic|claude-haiku-4-5-20251001"
+    assert [g["titulo"] for g in grupos] == [
+        "Automático · Switch Auto",
+        "Claude · assinatura",
+        "Anthropic · chave de API",
+    ]
+    assert grupos[0]["itens"][0]["valor"] == "auto|"
+    assert grupos[2]["itens"][0]["valor"] == "anthropic|claude-haiku-4-5-20251001"
     assert all("|" in i["valor"] for g in grupos for i in g["itens"])
 
 

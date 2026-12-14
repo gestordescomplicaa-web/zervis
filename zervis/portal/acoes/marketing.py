@@ -275,11 +275,13 @@ class AcoesMarketing(Pagina):
     # --- os vídeos (Reels) da marca (ADR 0106) --------------------------------------------
 
     def videos(self) -> dict[str, Any]:
+        from zervis.cerebro import despacho
+
         v = videos.PADRAO
         return {
             "lista": [v.para_tela(x) for x in v.listar()],
             "estilos": [e.para_tela() for e in estilos_video.listar()],
-            "modelos": [{"id": k, "nome": n} for k, n in videos.MODELOS.items()],
+            "modelos": despacho.opcoes_select_simples(),
             "duracoes": sorted(roteiro_video.DURACOES),
             "vozes": v.vozes(),
             "paleta": v.paleta(),

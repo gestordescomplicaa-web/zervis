@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from claude_agent_sdk import SdkMcpTool
 
@@ -78,6 +78,31 @@ def criar_codex(modelo: str) -> avaliacao.CriarCerebro:
             mcp={"jarvis": servidor(ferramentas)},
             livres=list(LIVRES),
         )
+
+    return criar
+
+
+def criar_cerebro_avaliacao(
+    agente: str, modelo: str, cfg: Any, assinatura: bool = False
+) -> avaliacao.CriarCerebro:
+    """Cria qualquer cérebro suportado por `catalogo.criar` para rodar a bateria de avaliação."""
+    from zervis.cerebro import acesso, catalogo
+    from zervis.cerebro.ferramentas import LIVRES, servidor
+
+    if agente == "claude":
+        return criar_claude(modelo, assinatura)
+    if agente == "codex":
+        return criar_codex(modelo)
+    provedor = catalogo.PROVEDOR_DO_AGENTE.get(agente, agente)
+    if modelo and agente in catalogo.CHAVE_DO_MODELO:
+        cfg["cerebro"][catalogo.CHAVE_DO_MODELO[agente]] = modelo
+    if not assinatura:
+        acesso.aplicar()
+
+    def criar(ferramentas: list[SdkMcpTool[Any]]) -> Cerebro:
+        pasta = Path(tempfile.mkdtemp(prefix=f"ze-avaliacao-{agente}-"))
+        extras = catalogo.Extras(mcp={"jarvis": servidor(ferramentas)}, livres=tuple(LIVRES))
+        return cast(Cerebro, catalogo.criar(provedor, cfg, pasta, extras))
 
     return criar
 
@@ -267,7 +292,18 @@ def main(argv: list[str] | None = None) -> int:
     partes.add_argument("--modelo", default="", help="o modelo do cérebro (padrão: o do Zé)")
     partes.add_argument(
         "--cerebro",
-        choices=("claude", "codex"),
+        choices=(
+            "claude",
+            "codex",
+            "antigravity",
+            "opencode",
+            "anthropic_api",
+            "gemini_api",
+            "openai",
+            "openrouter",
+            "omniroute",
+            "local",
+        ),
         default="",
         help="o cérebro (padrão: o escolhido no Zé)",
     )
@@ -296,10 +332,12 @@ def main(argv: list[str] | None = None) -> int:
     cfg = carregar()
     catalogo.aplicar_modelos(cfg, catalogo.ler_modelos(lugares.ESTADO / "cerebro-modelos.json"))
     agente = args.cerebro or catalogo.ler_escolha(lugares.ESTADO / "cerebro") or "claude"
-    if agente not in ("claude", "codex"):
-        agente = "claude"  # o OmniRoute não tem conta própria para a bateria
+    if agente == "auto":
+        agente = "omniroute"
+    if agente not in catalogo.CHAVE_DO_MODELO:
+        agente = "claude"
     modelo = args.modelo or cfg["cerebro"][catalogo.CHAVE_DO_MODELO[agente]]
-    criar = criar_codex(modelo) if agente == "codex" else criar_claude(modelo, args.assinatura)
+    criar = criar_cerebro_avaliacao(agente, modelo, cfg, args.assinatura)
     rotulo = f"{agente}:{modelo or 'padrão da conta'}"
     if args.rapidas:
         via = rapido.efetiva(cfg["via_rapida"])

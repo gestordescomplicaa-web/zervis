@@ -105,19 +105,29 @@ def _pasta(sessoes: Sessoes, args: dict[str, Any]) -> str:
 
 
 def motor_conectado() -> str:
-    """O agente escolhido em Modelos para as sessões novas (ADR 0153), se estiver à mão; senão, o
-    primeiro com conta conectada (o Claude também vale pela chave da Anthropic)."""
-    from zervis.cerebro import agy
+    """O agente escolhido em Modelos (ou papel `sessoes` da Fila de Switch Auto), se disponível;
+    senão, o primeiro com conta conectada."""
+    from zervis.cerebro import agy, despacho, opencode_brain, roteamento
+    from zervis.oficina import opencode as oficina_opencode
 
     cs = contas.Contas()
     escolhido = cs.agente_das_sessoes()
     if escolhido == "antigravity" and agy.instalado():
         return escolhido  # a conta Google fica no chaveiro dele: o próprio agy pede o login
+    if escolhido == "opencode" and opencode_brain.instalado():
+        return escolhido
     if escolhido in ("claude", "codex") and _conectado(cs, escolhido):
         return escolhido
+    if roteamento.ARQUIVO.is_file():
+        cands = despacho.candidatos("sessoes", apenas_clis=True)
+        if cands:
+            return cands[0].provedor
     for motor in contas.NOMES:
-        if motor not in contas.UMA_CONTA and _conectado(cs, motor):
-            return motor  # o Antigravity só por escolha de quem usa
+        if motor == "opencode":
+            if opencode_brain.instalado() and oficina_opencode.credenciais_presentes()[0]:
+                return motor
+        elif motor not in contas.UMA_CONTA and _conectado(cs, motor):
+            return motor  # o Antigravity só por escolha de quem usa ou fila explícita
     return MOTORES[0]
 
 

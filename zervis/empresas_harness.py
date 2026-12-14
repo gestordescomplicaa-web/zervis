@@ -34,11 +34,22 @@ from zervis import apps, empresas_consumo, lugares
 from zervis import empresas as empresas_mod
 from zervis.apps import sessao as apps_sessao
 from zervis.atendimento import grupos as grupos_mod
-from zervis.cerebro import agy, api_brain, contas, mcp_externo, rapido
-from zervis.cerebro.base import EventoCerebro, Fim, Resposta, Texto
+from zervis.cerebro import (
+    agy,
+    api_brain,
+    contas,
+    despacho,
+    local,
+    mcp_externo,
+    opencode_brain,
+    rapido,
+    roteamento,
+)
+from zervis.cerebro.base import Brain, EventoCerebro, Fim, Resposta, Texto
 from zervis.cerebro.claude import ClaudeBrain
 from zervis.cerebro.codex import CodexBrain
 from zervis.cerebro.ferramentas.comum import _texto
+from zervis.cerebro.reserva import ComReserva
 
 log = logging.getLogger(__name__)
 
@@ -237,8 +248,9 @@ def criar_cerebro_grupo(
     escopo: EscopoGrupo,
     pasta_estado: Path,
     provedor_padrao: str = "",
-) -> ClaudeBrain:
-    """Instancia o cérebro sob demanda (API, Antigravity, Codex ou Claude) sem host tools."""
+) -> Brain:
+    """Instancia o cérebro sob demanda (Switch Auto, API, Antigravity, OpenCode, Codex, Claude ou
+    Local) sem host tools."""
     motor = (empresa.motor or provedor_padrao or "antigravity").strip().lower()
     modelo = (empresa.modelo or "").strip()
     pasta_estado.mkdir(parents=True, exist_ok=True)
@@ -252,21 +264,68 @@ def criar_cerebro_grupo(
     mapa_api = {
         "gemini": "gemini_api",
         "gemini_api": "gemini_api",
+        "anthropic": "anthropic_api",
+        "anthropic_api": "anthropic_api",
         "openrouter": "openrouter",
         "openai": "openai",
     }
-    if motor in mapa_api:
-        prov = mapa_api[motor]
-        info = api_brain.PROVEDORES[prov]
-        chave = rapido.ler_chave(info.chave_motor, "") or ""
-        if chave:
-            return api_brain.ApiBrain(
-                prov, modelo or info.modelo_padrao, pasta_estado, chave, **comuns
+
+    def montar_um(pid: str, mod: str) -> Brain | None:
+        if pid in mapa_api:
+            prov = mapa_api[pid]
+            info = api_brain.PROVEDORES[prov]
+            chave = rapido.ler_chave(info.chave_motor, "") or ""
+            if chave:
+                return api_brain.ApiBrain(
+                    prov, mod or info.modelo_padrao, pasta_estado, chave, **comuns
+                )
+            return None
+        if pid == "antigravity" and agy.instalado():
+            return agy.AntigravityBrain(mod, [], pasta_estado, **comuns)
+        if pid == "opencode" and opencode_brain.instalado():
+            return opencode_brain.OpenCodeBrain(mod, [], pasta_estado, **comuns)
+        if pid == "codex":
+            return CodexBrain(mod, [], pasta_estado, **comuns)
+        if pid == "local":
+            return local.LocalBrain(mod or local.MODELO, pasta_estado / "local", **comuns)
+        if pid in ("claude", "plano"):
+            conta = contas.Contas().em_uso("claude")
+            return ClaudeBrain(
+                mod or "claude-haiku-4-5-20251001",
+                [],
+                pasta_estado,
+                env={"CLAUDE_CONFIG_DIR": str(conta.onde)},
+                **comuns,
             )
-    if motor == "antigravity" and agy.instalado():
-        return agy.AntigravityBrain(modelo, [], pasta_estado, **comuns)
-    if motor == "codex":
-        return CodexBrain(modelo, [], pasta_estado, **comuns)
+        return None
+
+    ov = "" if motor in ("", "auto") else (f"{motor}|{modelo}" if modelo else motor)
+    cands = despacho.candidatos("empresas", override=ov, isolar_api=True)
+    principal: Brain | None = None
+    principal_id = ""
+    reservas: list[tuple[str, Callable[[], Brain]]] = []
+    for cand in cands:
+        pid_c, mod_c = cand.provedor, cand.modelo
+        if principal is None:
+            if (criado := montar_um(pid_c, mod_c)) is not None:
+                principal, principal_id = criado, pid_c
+        else:
+
+            def _fabrica(p: str = pid_c, m: str = mod_c) -> Brain:
+                feito = montar_um(p, m)
+                if feito is None:
+                    raise RuntimeError(f"provedor indisponível: {p}")
+                return feito
+
+            reservas.append((pid_c, _fabrica))
+    if principal is not None:
+        if reservas:
+            return ComReserva(
+                principal, reservas, provedor_principal=principal_id, papel="empresas"
+            )
+        return principal
+    if (direto := montar_um(roteamento.canonico(motor or "claude"), modelo)) is not None:
+        return direto
     conta = contas.Contas().em_uso("claude")
     return ClaudeBrain(
         modelo or "claude-haiku-4-5-20251001",
