@@ -210,9 +210,11 @@ PAGINAS: dict[str, Pagina] = {
     ),
     "modelos": Pagina(
         "Modelos",
-        "o cérebro, as respostas rápidas, as contas e o reconhecimento de fala",
+        "a central única de IA do Zé (ADR 0161): quem faz o quê em cada papel, a fila ordenável "
+        "do Switch Auto, as contas de assinatura, chaves de API, orçamento mensal, respostas "
+        "rápidas, reconhecimento de fala e APIs auxiliares",
         ("ze_sobre",),
-        dentro="ajustes",
+        ("modelo", "modelos", "switch", "provedor", "provedores", "assinatura", "opencode"),
     ),
     "voz": Pagina(
         "Voz",
