@@ -125,12 +125,12 @@ class Video:
 
 
 def _perguntar_ao_modelo(prompt: str, modelo: str) -> str:
-    from zervis.habilidades import revisao
+    from zervis.cerebro import despacho
 
-    saida, _uso = asyncio.run(
-        revisao.perguntar_ao_modelo(prompt, modelo, lugares.DADOS / "cerebro", PENSAMENTO, SISTEMA)
+    coro = despacho.consultar_texto(
+        "marketing", prompt, sistema=SISTEMA, pensamento_tokens=PENSAMENTO
     )
-    return saida
+    return asyncio.run(coro)[0]
 
 
 def _ouvinte_do_ze() -> narracao.Ouvir | None:

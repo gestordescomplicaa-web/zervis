@@ -260,13 +260,10 @@ class ServicoAtendimento:
             )
 
     def _motor_das_mensagens(self) -> rapido.Motor:
-        """O motor da via rápida, se ligado; senão o Claude da assinatura, sem ferramentas."""
-        via = rapido.efetiva(self.n.cfg["via_rapida"])
-        if via["ligada"]:
-            with contextlib.suppress(rapido.MotorErro):
-                if (motor := rapido.criar_motor(via, DADOS / "mensagens")) is not None:
-                    return motor
-        return rapido.MotorPlano("haiku", DADOS / "mensagens")
+        """Via rápida se ligada; senão o despacho universal do papel `atendimento` (Switch Auto)."""
+        from zervis.cerebro import despacho
+
+        return despacho.motor_para_mensagens(self.n.cfg, DADOS / "mensagens")
 
     def _evento_da_central(self, evento: dict[str, Any]) -> None:
         if evento.get("tipo") == "passou":

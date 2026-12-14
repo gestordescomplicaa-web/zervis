@@ -15,16 +15,28 @@ RECUPERAVEIS = {
     "falha_codex",
     "falha_antigravity",
     "falha_claude",
+    "falha_opencode",
+    "falha_api",
+    "falha_local",
     "sem_resposta",
     "transporte_encerrado",
 }
 
 
 class ComReserva:
-    def __init__(self, cerebro: Brain, alternativas: list[tuple[str, Callable[[], Brain]]]) -> None:
+    def __init__(
+        self,
+        cerebro: Brain,
+        alternativas: list[tuple[str, Callable[[], Brain]]],
+        *,
+        provedor_principal: str = "",
+        papel: str = "cerebro",
+    ) -> None:
         self.cerebro_ativo = cerebro
         self.principal = cerebro
         self.alternativas = alternativas
+        self.provedor_atual = provedor_principal
+        self.papel = papel
         self.proxima = 0
         self.persona = ""
         self.aprovar: Aprovar | None = None
@@ -85,9 +97,13 @@ class ComReserva:
                 or self.ferramentas_usadas
                 or self.proxima == len(self.alternativas)
             ):
+                if erro in RECUPERAVEIS and self.provedor_atual:
+                    from zervis.cerebro import roteamento
+
+                    roteamento.SAUDE.registrar_falha(self.provedor_atual, erro)
                 yield Fim(erro)
                 return
-            if not await self._alternar():
+            if not await self._alternar(erro):
                 yield Fim(erro)
                 return
             contexto = "\n".join(f"Usuário: {p}\nZérvis: {r}" for p, r in self.turnos)
@@ -95,7 +111,12 @@ class ComReserva:
                 f"Conversa anterior (contexto):\n{contexto}\n\nPedido atual:\n" if contexto else ""
             ) + texto
 
-    async def _alternar(self) -> bool:
+    async def _alternar(self, motivo: str = "") -> bool:
+        from zervis.cerebro import roteamento
+
+        anterior = self.provedor_atual
+        if anterior and motivo:
+            roteamento.SAUDE.registrar_falha(anterior, motivo)
         while self.proxima < len(self.alternativas):
             nome, criar = self.alternativas[self.proxima]
             self.proxima += 1
@@ -112,6 +133,10 @@ class ComReserva:
             with contextlib.suppress(Exception):
                 await self.cerebro_ativo.close()
             self.cerebro_ativo = novo
+            destino = nome.split(":", 1)[0]
+            self.provedor_atual = destino
+            if anterior and destino and anterior != destino:
+                roteamento.SAUDE.registrar_troca(self.papel, anterior, destino, motivo or "falha")
             log.info("cérebro: alternativa %s", nome)
             return True
         return False
