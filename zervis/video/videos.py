@@ -1,18 +1,9 @@
 """Os vídeos de Marketing (ADR 0106, 0107 e 0109): do pedido ao Reels publicado.
 
-1. **Roteiro:** o modelo escreve as cenas e as falas (`roteiro`), a partir de um tema ou de um
-   artigo do blog, na linha editorial do site e no tom do estilo.
-2. **Voz:** cada fala pela voz do painel (`narracao`); a linha do tempo sai dela.
-3. **Trilha:** a música composta em código, abaixando sob a voz (`trilha`).
-4. **Quadros e MP4:** a página do motor no Chromium, em paralelo, e o FFmpeg (`captura`,
-   `montagem`). Os quadros são apagados no fim; ficam o MP4, a capa e o roteiro.
-
-Um vídeo por vez (é o que mais pesa no Zé); pronto, ele fica como rascunho em Marketing.
-5. **Publicar** (ADR 0109): só com a aprovação de quem usa (quem chama já a recebeu). O MP4 sai
-   por um link público temporário no endereço fixo do Zé (a Meta busca o vídeo), fechado logo
-   depois; o Reels leva a legenda que o diretor escreveu e vai também ao feed. Se o Zé parar no
-   meio, o vídeo não fica preso em "publicando": ele confere no perfil se o Reels saiu antes de
-   deixar publicar de novo (nada de Reels em dobro).
+1. Roteiro (`roteiro`, via `despacho` no papel `marketing`) -> 2. Voz (`narracao`) ->
+3. Trilha (`trilha`) -> 4. Quadros e MP4 (`captura` + `montagem`).
+5. Publicar (ADR 0109): só com aprovação, via link temporário no endereço fixo do Zé,
+conferindo no perfil antes de republicar para evitar Reels duplicados.
 """
 
 import asyncio
@@ -31,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from zervis import lugares, marketing
+from zervis.cerebro import despacho
 from zervis.marca import CORES_PADRAO, Marca
 from zervis.portal import publico
 from zervis.redes import instagram_publicar
@@ -52,9 +44,13 @@ from zervis.video import fotos as fotos_mod
 
 log = logging.getLogger(__name__)
 PASTA = lugares.DADOS / "marketing" / "videos"
-# O diretor: o plano de direção é uma chamada só, e a qualidade dele é o vídeo (ADR 0107).
-MODELOS = {"claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5"}
-MODELO = "claude-opus-5-5"
+# O diretor: por padrão segue o papel `marketing` (Switch Auto); aceita qualquer provedor/modelo.
+MODELOS = {
+    "auto": "Padrão de Modelos (Switch Auto)",
+    "claude-opus-5-5": "Opus 5.5",
+    "claude-sonnet-5-5": "Sonnet 5.5",
+}
+MODELO = "auto"
 PENSAMENTO = 3000  # tokens de raciocínio: contar as palavras e variar as cenas cabe aqui
 # os modelos do Fish que um vídeo pode pedir (o seletor "Qualidade da voz")
 MODELOS_VOZ = ("s2.1-pro", "drama-3", "s2-pro", "s2.1-pro-free")
@@ -125,10 +121,9 @@ class Video:
 
 
 def _perguntar_ao_modelo(prompt: str, modelo: str) -> str:
-    from zervis.cerebro import despacho
-
+    ov = "" if modelo in ("", "auto") else modelo
     coro = despacho.consultar_texto(
-        "marketing", prompt, sistema=SISTEMA, pensamento_tokens=PENSAMENTO
+        "marketing", prompt, sistema=SISTEMA, override=ov, pensamento_tokens=PENSAMENTO
     )
     return asyncio.run(coro)[0]
 
@@ -392,10 +387,11 @@ class Videos:
             dados = {}
         dados = dados if isinstance(dados, dict) else {}
         duracao = dados.get("duracao")
+        mod = str(dados.get("modelo") or "")
         return {
             "linha": dados["linha"] if dados.get("linha") in formatos.LINHAS else "",
             "duracao": duracao if duracao in roteiro.DURACOES else roteiro.DURACAO_PADRAO,
-            "modelo": dados["modelo"] if dados.get("modelo") in MODELOS else MODELO,
+            "modelo": mod if mod and despacho.modelo_valido(mod) else MODELO,
             "estilo": estilos.achar(str(dados.get("estilo") or estilos.PADRAO)).id,
             "voz": dados.get("voz") is not False,
             "locutor": self.locutor_padrao(),
@@ -524,7 +520,7 @@ class Videos:
             raise VideoErro(f"Vídeos indisponíveis: {falta.lower()}")
         if duracao not in roteiro.DURACOES:
             raise VideoErro("Duração inválida.")
-        if modelo not in MODELOS:
+        if not despacho.modelo_valido(modelo):
             raise VideoErro("Modelo inválido.")
         # sem escolha (o agendado, a voz), o último locutor; com escolha, ela vira o padrão
         if locutor is None:

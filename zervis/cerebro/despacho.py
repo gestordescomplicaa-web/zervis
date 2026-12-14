@@ -681,6 +681,27 @@ def motor_via_rapida_disponivel(via: dict[str, Any], pasta: Path) -> Motor | Non
         return None
 
 
+def modelo_valido(spec: str) -> bool:
+    """True para `'auto'`, vazio, ID legado Claude ou `'provedor'`/`'provedor|modelo'` válidos."""
+    bruto = str(spec or "").strip()
+    if not bruto or bruto.lower() == "auto":
+        return True
+    if len(bruto) > 160 or any(c.isspace() for c in bruto):
+        return False
+    prov, mod = parsear_override(bruto)
+    return prov in roteamento.PROVEDORES_SET and len(mod) <= 120
+
+
+def opcoes_select_simples(cfg: Any | None = None) -> list[dict[str, str]]:
+    """Lista `{id, nome}` para `<select>` (ex.: Vídeos): Switch Auto + todos os provedores."""
+    saida: list[dict[str, str]] = [{"id": "auto", "nome": "Padrão de Modelos (Switch Auto)"}]
+    for grupo in opcoes_universais(cfg=cfg, incluir_auto=False):
+        for item in grupo["itens"]:
+            sufixo = " · pronto" if item["pronto"] else ""
+            saida.append({"id": item["valor"], "nome": f"{item['nome']}{sufixo}"})
+    return saida
+
+
 def motor_para_mensagens(cfg: Any, pasta: Path) -> Motor:
     """Motor para julgamento de leads/mensagens: via rápida se ligada, senão Switch Auto."""
     via = rapido.efetiva(cfg["via_rapida"])
