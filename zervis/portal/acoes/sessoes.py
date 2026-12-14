@@ -26,24 +26,45 @@ class AcoesSessoes(Pagina):
         except contas.ContaErro:
             return ""
 
-    def _sessao(self, s: Sessao) -> dict[str, Any]:
+    def _sessao(
+        self,
+        s: Sessao,
+        *,
+        incluir_modelos: bool = True,
+        nomes_contas: dict[str, str] | None = None,
+        trabalhando: set[str] | None = None,
+    ) -> dict[str, Any]:
+        nome_conta = (
+            nomes_contas.get(s.conta, "")
+            if nomes_contas is not None
+            else self.painel._nome_da_conta(s.conta)
+        )
+        em_trabalho = (
+            s.id in trabalhando if trabalhando is not None else s.id in self.n.sessoes.trabalhando()
+        )
+        lista_modelos = (
+            [
+                {"id": m["id"], "nome": m["nome"]}
+                for m in self.n.sessoes.modelos_da_sessao(s, aguardar=False)
+            ]
+            if incluir_modelos
+            else []
+        )
         return {
             "id": s.id,
             "nome": s.nome,
             "pasta": s.pasta.replace(str(Path.home()), "~", 1),
             "motor": s.motor,
             "agente": NOMES_MOTORES.get(s.motor, s.motor),
-            "conta": self.painel._nome_da_conta(s.conta),
+            "conta": nome_conta,
             "modelo": s.modelo,
-            "modelos": [
-                {"id": m["id"], "nome": m["nome"]} for m in self.n.sessoes.modelos_da_sessao(s)
-            ],
+            "modelos": lista_modelos,
             "esforco": s.esforco,
             "isolada": s.isolada,
             "protegida": s.protegida,
             "branch": s.branch,
             "melhorias": s.origem == "manutencao" and bool(s.worktree),  # a sessão do Zé
-            "estado": "trabalhando" if s.id in self.n.sessoes.trabalhando() else s.estado,
+            "estado": "trabalhando" if em_trabalho else s.estado,
             "conta_id": s.conta,
             "limite": s.limite,
             "interrompida": s.interrompida[:300],
@@ -66,7 +87,19 @@ class AcoesSessoes(Pagina):
 
     def sessoes(self) -> list[dict[str, Any]]:
         # A sessão do Zé (melhorias) mora na página Melhorias, não junto dos projetos.
-        return [self.painel._sessao(s) for s in self.n.sessoes.listar() if s.origem != "manutencao"]
+        # A lista lateral não usa o seletor de modelos: evita consultar CLIs para cada sessão.
+        trabalhando = set(self.n.sessoes.trabalhando())
+        nomes_contas = {c.id: c.nome for c in contas.Contas().listar()}
+        return [
+            self._sessao(
+                s,
+                incluir_modelos=False,
+                nomes_contas=nomes_contas,
+                trabalhando=trabalhando,
+            )
+            for s in self.n.sessoes.listar()
+            if s.origem != "manutencao"
+        ]
 
     def protecao(self) -> dict[str, bool]:
         """Se a sessão nova pode nascer protegida nesta máquina (ADR 0074)."""

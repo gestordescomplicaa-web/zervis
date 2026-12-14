@@ -157,9 +157,19 @@ export async function abrirSessao(id) {
   mostrarLado(true);
   compartilhado.sessaoAberta = id;
   /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".item-sessao")).forEach((b) => b.setAttribute("aria-current", String(b.dataset.id === id)));
-  const [{ sessao }, ct] = await Promise.all([api("sessao/ler", { id, desde: 1e9 }), api("contas")]);
+  // Atualiza contas em paralelo sem bloquear o desenho nem a abertura do terminal.
+  const promessaContas = api("contas").then((ct) => {
+    contasSessao = ct;
+    if (compartilhado.sessaoAberta !== id || !compartilhado.sessaoAtual) return;
+    const aj = $("ajustes-sessao");
+    if (aj && !aj.querySelector(".escolha-menu:not([hidden])")) {
+      aj.innerHTML = seletorConta(compartilhado.sessaoAtual) + seletorModeloSessao(compartilhado.sessaoAtual);
+    }
+    const fx = $("limite-sessao");
+    if (fx && compartilhado.sessaoAtual.limite) fx.innerHTML = faixaLimite(compartilhado.sessaoAtual);
+  }).catch(() => {});
+  const { sessao } = await api("sessao/ler", { id, desde: 1e9 });
   if (compartilhado.sessaoAberta !== id || !$("lado-sessao")) return;
-  contasSessao = ct;
   compartilhado.sessaoAtual = sessao;
   const lado = $("lado-sessao");
   const trabalhando = sessao.estado === "trabalhando";
@@ -208,9 +218,12 @@ export async function abrirSessao(id) {
   // A faixa de mudanças entra antes do terminal medir a tela: depois, ela o encolheria logo ao
   // abrir, e o agente redesenharia duas vezes (o que embaralha a tela dele).
   if (sessao.melhorias) await carregarPagina("melhorias").then(() => carregadas.desenharMelhorias()).catch(() => {});
-  if (!(sessao.melhorias && window.unificandoSessoes)) await abrirTerminal(id);
-  await carregarPasta("", $("arvore"));
-  if (sessao.isolada && !sessao.melhorias) await carregarCopia(id);
+  const tarefas = [];
+  if (!(sessao.melhorias && window.unificandoSessoes)) tarefas.push(abrirTerminal(id));
+  tarefas.push(carregarPasta("", $("arvore")));
+  if (sessao.isolada && !sessao.melhorias) tarefas.push(carregarCopia(id));
+  tarefas.push(promessaContas);
+  await Promise.all(tarefas);
 }
 
 export async function acompanharSessao() {

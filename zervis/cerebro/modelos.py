@@ -55,21 +55,21 @@ def do_codex(conta: Conta) -> list[dict[str, Any]]:
     return saida
 
 
-def da_conta(conta: Conta) -> list[dict[str, Any]]:
+def da_conta(conta: Conta, *, aguardar: bool = True) -> list[dict[str, Any]]:
     if conta.provedor:  # os do provedor, lidos ao guardar a chave
         return [{"id": i, "nome": n, "esforcos": [], "padrao": ""} for i, n in conta.modelos]
     if conta.agente == "antigravity":  # os da conta Google, pelo próprio agy (ADR 0151)
         from zervis.oficina import antigravity
 
-        return [{**m, "esforcos": [], "padrao": ""} for m in antigravity.modelos()]
+        return [{**m, "esforcos": [], "padrao": ""} for m in antigravity.modelos(aguardar=aguardar)]
     if conta.agente == "opencode":
         from zervis.oficina import opencode
 
-        return [{**m, "esforcos": [], "padrao": ""} for m in opencode.modelos()]
+        return [{**m, "esforcos": [], "padrao": ""} for m in opencode.modelos(aguardar=aguardar)]
     return do_codex(conta) if conta.agente == "codex" else list(CLAUDE)
 
 
-def do_cerebro(agente: str) -> list[dict[str, Any]]:
+def do_cerebro(agente: str, *, aguardar: bool = True) -> list[dict[str, Any]]:
     """Os modelos que o cérebro do Zé pode usar com a conta em uso do agente: a mesma lista das
     sessões de código."""
     from zervis.cerebro import contas
@@ -78,4 +78,4 @@ def do_cerebro(agente: str) -> list[dict[str, Any]]:
         conta = contas.Contas().em_uso(agente)
     except contas.ContaErro:
         return list(CLAUDE) if agente == "claude" else []
-    return da_conta(conta)
+    return da_conta(conta, aguardar=aguardar)

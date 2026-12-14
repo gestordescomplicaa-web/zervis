@@ -134,6 +134,7 @@ export default {
 """
 
 _cache_modelos: tuple[float, list[dict[str, str]]] = (0.0, [])
+_atualizando_modelos = False
 _trava = threading.Lock()
 
 
@@ -397,13 +398,7 @@ def esquecer() -> None:
         _cache_modelos = (0.0, [])
 
 
-def modelos() -> list[dict[str, str]]:
-    """Lista os modelos disponíveis via `opencode models` (com cache de 5 minutos)."""
-    global _cache_modelos
-    with _trava:
-        quando, valor = _cache_modelos
-        if quando and time.monotonic() - quando < CACHE_S:
-            return list(valor)
+def _ler_modelos_cli() -> list[dict[str, str]]:
     programa = shutil.which("opencode")
     lista: list[dict[str, str]] = []
     if programa is not None:
@@ -423,6 +418,37 @@ def modelos() -> list[dict[str, str]]:
                         lista.append({"id": item, "nome": item})
         except (OSError, subprocess.SubprocessError):
             lista = []
+    return lista
+
+
+def modelos(*, aguardar: bool = True) -> list[dict[str, str]]:
+    """Lista os modelos disponíveis via `opencode models` (com cache de 5 minutos).
+
+    Com `aguardar=False` (chamadas HTTP do painel), devolve o último cache imediatamente e
+    dispara no máximo uma thread em segundo plano para atualizar sem travar a interface.
+    """
+    global _cache_modelos, _atualizando_modelos
+    with _trava:
+        quando, valor = _cache_modelos
+        if quando and time.monotonic() - quando < CACHE_S:
+            return list(valor)
+        if not aguardar:
+            if not _atualizando_modelos:
+                _atualizando_modelos = True
+
+                def atualizar() -> None:
+                    global _cache_modelos, _atualizando_modelos
+                    try:
+                        novos = _ler_modelos_cli()
+                        with _trava:
+                            _cache_modelos = (time.monotonic(), novos)
+                    finally:
+                        with _trava:
+                            _atualizando_modelos = False
+
+                threading.Thread(target=atualizar, name="opencode-modelos", daemon=True).start()
+            return list(valor)
+    lista = _ler_modelos_cli()
     with _trava:
         _cache_modelos = (time.monotonic(), lista)
     return list(lista)
