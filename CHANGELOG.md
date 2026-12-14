@@ -1,5 +1,35 @@
 # Mudanças
 
+## 0.9.0 (14/12/2026)
+
+- **Paridade universal de modelos, Switch Auto com fila ordenável e Central Unificada (#351, #352,
+  #354, #355, #356):** completa os 10 provedores oficiais com `OpenCodeBrain` / `MotorOpenCode`
+  (75+ provedores via `opencode acp` / `--standalone`), **Anthropic API** direta e `MotorLocal`;
+  introduz fonte única de roteamento (`zervis/cerebro/roteamento.py` + `despacho.py`) com 8 papéis
+  unificados, fila ordenável no **Switch Auto**, cooldown inteligente por causa (`limite_de_uso`,
+  `acesso_invalido`, `tempo_esgotado`), APIs pagas em opt-in por padrão e isolamento de API por
+  empresa; migra Atendimento, Empresas, Vídeos, Automações, Pesquisa (com fallback SearXNG + LLM),
+  Sessões e Avaliação para o despacho único; promove **Modelos** ao menu lateral (`O Zé → Modelos`)
+  com redesenho completo (abas nativas, lista unificada de papéis, cascata visual ao vivo e
+  arrastar-e-soltar na fila) e adiciona trava AST na CI (`tests/test_paridade_funcionalidades.py`,
+  ADR 0161).
+- **Harness Corporativo — multi-grupo, cotas e conectores por setor (#349, #350):** empresas agora
+  suportam múltiplos grupos de WhatsApp por setor com controle e alertas de cota de tokens por
+  grupo (`zervis/empresas_consumo.py`), escolha de motor/modelo por empresa (incluindo
+  Antigravity/Gemini e APIs) e execução sob demanda (`zervis/empresas_harness.py`) com Conectores
+  MCP e Apps Composio estritamente escopados ao projeto da empresa e filtrados por setor em modo
+  somente leitura fail-closed.
+- **Sessões mais rápidas, grade paralela e passagem de contexto corrigida (#345, #347, #353):**
+  elimina o travamento de 15–20 s ao abrir a aba **Sessões** com cache stale-while-revalidate e
+  listagem leve; adiciona **Time de sessões** (grade de sessões paralelas com aprovação rápida no
+  painel); corrige o `git log` na passagem de contexto, inclui `.gemini/skills` e orienta o uso de
+  `ai-memory` no OpenCode.
+- **Foco interativo, multi-perfil CLI, captura FTS5 e Imersão sob demanda (#344, #346, #348):**
+  **Foco** ganha espaços interativos (checklists, valores e micro-ferramentas) com zero-config;
+  CLI passa a aceitar múltiplos perfis (`-p`), captura FTS5 para Antigravity/OpenCode e `zervis
+  doctor` consciente de APIs; o servidor da **Imersão** sobe e para automaticamente ao alternar o
+  módulo no painel.
+
 ## 0.8.3 (10/12/2026)
 
 - **Cérebro universal por chave de API + Via rápida Gemini (#337):** novo motor `ApiBrain`
