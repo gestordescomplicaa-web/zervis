@@ -1,12 +1,13 @@
 import { ACOES } from "../modulos/acoes.js";
-import { PAGINAS, $, api, botao, cabeca, cartao, confirmar, esc, item, mostrar, ocupado, sub, vazio } from "../painel.js";
+import { blocoAprovacoes, listaGrupos, opcoesGrupoWa, painelGrupos, resumoCota } from "../modulos/empresas-grupos.js";
+import { PAGINAS, $, api, botao, cabeca, cartao, confirmar, esc, item, mostrar, ocupado, sub, toast, vazio } from "../painel.js";
 
 // As empresas geridas (ADR 0105, 0108 e Harness Corporativo): múltiplos grupos de WhatsApp por
 // área (ex.: Financeiro, Design, Estratégia), motor por empresa, conectores MCP / Apps Composio
 // escopados por setor, vitrine e limites de tokens por grupo e por empresa.
 
-/** @type {{empresas: any[], pastas: string[], motores?: any[]}} */
-let ultimo = { empresas: [], pastas: [], motores: [] };
+/** @type {{empresas: any[], pastas: string[], motores?: any[], aprovacoes?: any[]}} */
+let ultimo = { empresas: [], pastas: [], motores: [], aprovacoes: [] };
 /** @type {any[] | null} */
 let gruposWa = null;
 /** A empresa em edição ("" = nova), ou null com o formulário fechado. @type {string | null} */
@@ -15,31 +16,6 @@ let editando = null;
 let gerindoGrupos = null;
 /** O grupo em edição dentro de `gerindoGrupos` ("" = novo), ou null. @type {string | null} */
 let editandoGrupo = null;
-
-/** @type {Record<string, string>} */
-const ROTULO_MODO = {
-  vitrine: "Vitrine",
-  leitura_conectores: "Leitura de conectores",
-  execucao_com_aprovacao: "Execução com aprovação",
-};
-
-/** @param {number} n */
-function tokens(n) {
-  const v = Number(n || 0);
-  if (v >= 1_000_000) return `${(v / 1_000_000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} M`;
-  if (v >= 1000) return `${(v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil`;
-  return String(v);
-}
-
-/** @param {number} usado @param {number} limite @param {string} periodo */
-function resumoCota(usado, limite, periodo) {
-  if (!limite) return usado ? `${tokens(usado)} tokens (${periodo})` : "";
-  const pct = Math.min(999, Math.round((100 * usado) / limite));
-  return `${tokens(usado)} / ${tokens(limite)} tokens ${periodo} (${pct}%)`;
-}
-
-/** @param {any} e */
-const listaGrupos = (e) => (Array.isArray(e.grupos) ? e.grupos : e.grupo ? [{ id: "geral", chat: e.grupo, nome: e.grupo_nome || "", area: "Geral", modo: "vitrine", ligado: true }] : []);
 
 /** @param {any} e */
 const estado = (e) => !listaGrupos(e).length ? ["Sem grupo", ""] : e.ligada ? ["Ligada", "bom"] : ["Desligada", ""];
@@ -88,25 +64,13 @@ function linhaEmpresa(e) {
   return item(`${esc(e.nome)} <span class="etiqueta ${classe}">${rotulo}</span>`, detalhes, botoes);
 }
 
-/** @param {string} chatAtual @param {string} nomeAtual */
-function opcoesGrupoWa(chatAtual, nomeAtual) {
-  if (gruposWa === null) {
-    return `<option value="${esc(chatAtual)}">${esc(nomeAtual || (chatAtual ? chatAtual : "Carregando grupos…"))}</option>`;
-  }
-  return `<option value="">Nenhum</option>${gruposWa.map((g) => {
-    const usado = g.empresa && g.chat !== chatAtual;
-    const dono = g.area ? `${g.empresa} · ${g.area}` : g.empresa;
-    return `<option value="${esc(g.chat)}" data-nome="${esc(g.nome)}" ${g.chat === chatAtual ? "selected" : ""} ${usado ? "disabled" : ""}>${esc(g.nome || g.chat)} (${g.participantes})${usado ? ` · ${esc(dono)}` : ""}</option>`;
-  }).join("")}`;
-}
-
 function formulario() {
   const e = ultimo.empresas.find((x) => x.id === editando) || { nome: "", grupo: "", grupo_nome: "", pasta: "", ligada: false, sobre: "", limite_tokens_mes: 0, motor: "", modelo: "", grupos: [] };
   const multi = listaGrupos(e).length > 1;
   const pastas = [...new Set([e.pasta, ...ultimo.pastas].filter(Boolean))];
   const campoGrupo = multi
     ? `<label>Grupos configurados<input value="${listaGrupos(e).length} grupos (gerencie no botão Grupos)" disabled></label>`
-    : `<label>Grupo do WhatsApp<select id="empresa-grupo">${opcoesGrupoWa(e.grupo || "", e.grupo_nome || "")}</select></label>`;
+    : `<label>Grupo do WhatsApp<select id="empresa-grupo">${opcoesGrupoWa(gruposWa, e.grupo || "", e.grupo_nome || "")}</select></label>`;
   return cartao(editando ? "Editar empresa" : "Nova empresa", `
   <div class="campos">
     <label>Nome<input id="empresa-nome" value="${esc(e.nome)}" maxlength="60" autocomplete="off"></label>
@@ -122,110 +86,15 @@ function formulario() {
   <p class="resultado" id="resultado-empresa"></p>`);
 }
 
-/** @param {any} e */
-function painelGrupos(e) {
-  const gs = listaGrupos(e);
-  const linhas = gs.length
-    ? gs.map((g) => {
-      const c = g.consumo || {};
-      const cDia = resumoCota(c.tokens_efetivos_dia || 0, g.limite_tokens_dia || 0, "hoje");
-      const cMes = resumoCota(c.tokens_efetivos_mes || 0, g.limite_tokens_mes || 0, "mês");
-      const custo = c.custo_usd_mes ? `US$ ${Number(c.custo_usd_mes).toFixed(2)}` : "";
-      const restrito = Array.isArray(g.autorizados) && g.autorizados.length ? `${g.autorizados.length} autorizados` : "Todos os membros";
-      const mcps = Array.isArray(g.conectores) && g.conectores.length ? `MCP: ${g.conectores.map(esc).join(", ")}` : "";
-      const apps = Array.isArray(g.apps) && g.apps.length ? `Apps: ${g.apps.map(esc).join(", ")}` : "";
-      const detalhes = [
-        g.nome ? `WhatsApp: ${esc(g.nome)}` : esc(g.chat),
-        ROTULO_MODO[g.modo] || esc(g.modo || "vitrine"),
-        mcps,
-        apps,
-        restrito,
-        cDia,
-        cMes,
-        custo,
-      ].filter(Boolean).join(" · ");
-      const etiqueta = g.ligado ? `<span class="etiqueta bom">Ativo</span>` : `<span class="etiqueta">Pausado</span>`;
-      const botoes =
-        botao("Editar", "empresa-grupo-editar", `data-empresa="${esc(e.id)}" data-grupo="${esc(g.id)}"`, "discreta")
-        + botao("Remover", "empresa-grupo-remover", `data-empresa="${esc(e.id)}" data-grupo="${esc(g.id)}"`, "discreta");
-      return item(`${esc(g.area || g.nome || g.id)} ${etiqueta}`, detalhes, botoes);
-    }).join("")
-    : vazio("Nenhum grupo configurado nesta empresa.");
-
-  const formGrupo = editandoGrupo === null ? "" : formularioGrupo(e);
-  return cartao(
-    `Grupos de ${esc(e.nome)}`,
-    `${sub("Separe a empresa por áreas (ex.: Financeiro, Design, Estratégia), com conectores e cota de tokens independentes por grupo.")}
-    <div class="linha" style="margin-bottom:12px">${botao("Adicionar grupo", "empresa-grupo-novo", `data-empresa="${esc(e.id)}"`, "principal")}${botao("Fechar", "empresa-grupos-fechar", "", "discreta")}</div>
-    ${formGrupo}
-    <div class="lista">${linhas}</div>`,
-  );
-}
-
-/** @param {any} e @param {any} g */
-function blocoRecursos(e, g) {
-  const rec = e.recursos || { conectores: [], apps: [] };
-  const mcpsSel = new Set(Array.isArray(g.conectores) ? g.conectores : []);
-  const appsSel = new Set(Array.isArray(g.apps) ? g.apps : []);
-  const mcps = Array.isArray(rec.conectores) ? rec.conectores : [];
-  const apps = Array.isArray(rec.apps) ? rec.apps : [];
-  if (!e.pasta) {
-    return `<div class="largo">${sub("Vincule um projeto à empresa para liberar Conectores MCP e Apps Composio por grupo.")}</div>`;
-  }
-  const listaMcp = mcps.length
-    ? mcps.map((c) => `<label class="interruptor"><input type="checkbox" name="grupo-conector" value="${esc(c.id)}" ${mcpsSel.has(c.id) ? "checked" : ""}> ${esc(c.id)} (${Number(c.livres || 0)} leituras)</label>`).join("")
-    : `<span class="sub">Nenhum conector MCP vinculado ao projeto.</span>`;
-  const listaApps = apps.length
-    ? apps.map((a) => `<label class="interruptor"><input type="checkbox" name="grupo-app" value="${esc(a.id)}" ${appsSel.has(a.id) ? "checked" : ""}> ${esc(a.nome || a.id)}</label>`).join("")
-    : `<span class="sub">Nenhum app Composio conectado ao projeto.</span>`;
-  return `<div class="largo"><strong style="display:block;margin-bottom:6px">Conectores MCP liberados neste setor</strong><div class="linha" style="flex-wrap:wrap;gap:12px">${listaMcp}</div></div>
-  <div class="largo"><strong style="display:block;margin-bottom:6px">Apps Composio liberados neste setor</strong><div class="linha" style="flex-wrap:wrap;gap:12px">${listaApps}</div></div>`;
-}
-
-/** @param {any} e */
-function formularioGrupo(e) {
-  const g = listaGrupos(e).find((x) => x.id === editandoGrupo) || {
-    id: "", chat: "", nome: "", area: "", instrucoes: "", modo: "vitrine",
-    conectores: [], apps: [],
-    limite_tokens_dia: 0, limite_tokens_mes: 0, limite_hora: 20, acao_limite: "bloquear",
-    autorizados: [], ligado: true,
-  };
-  const aut = Array.isArray(g.autorizados) ? g.autorizados.join(", ") : "";
-  return `<div class="cartao" style="margin:12px 0">
-    <strong>${editandoGrupo ? "Editar grupo" : "Novo grupo"}</strong>
-    <div class="campos" style="margin-top:10px">
-      <label>Grupo do WhatsApp<select id="grupo-chat">${opcoesGrupoWa(g.chat || "", g.nome || "")}</select></label>
-      <label>Área / setor<input id="grupo-area" value="${esc(g.area || "")}" maxlength="40" placeholder="Financeiro, Design, Estratégia"></label>
-      <label>Modo<select id="grupo-modo">
-        <option value="vitrine" ${g.modo === "vitrine" ? "selected" : ""}>Vitrine (somente leitura)</option>
-        <option value="leitura_conectores" ${g.modo === "leitura_conectores" ? "selected" : ""}>Leitura de conectores (MCP e Apps)</option>
-        <option value="execucao_com_aprovacao" ${g.modo === "execucao_com_aprovacao" ? "selected" : ""}>Execução com aprovação</option>
-      </select></label>
-      <label>Limite diário de tokens (0 = livre)<input id="grupo-limite-dia" type="number" min="0" step="1000" value="${Number(g.limite_tokens_dia || 0)}"></label>
-      <label>Limite mensal de tokens (0 = livre)<input id="grupo-limite-mes" type="number" min="0" step="1000" value="${Number(g.limite_tokens_mes || 0)}"></label>
-      <label>Ao atingir o limite<select id="grupo-acao-limite">
-        <option value="bloquear" ${g.acao_limite !== "avisar" ? "selected" : ""}>Bloquear novas respostas</option>
-        <option value="avisar" ${g.acao_limite === "avisar" ? "selected" : ""}>Apenas avisar o gestor</option>
-      </select></label>
-      <label>Respostas por hora<input id="grupo-limite-hora" type="number" min="1" max="200" value="${Number(g.limite_hora || 20)}"></label>
-      <label>Números autorizados (opcional)<input id="grupo-autorizados" value="${esc(aut)}" placeholder="5511999990000, 5511988887777"></label>
-      <label class="interruptor"><input type="checkbox" id="grupo-ligado" ${g.ligado !== false ? "checked" : ""}> Ativo</label>
-      ${blocoRecursos(e, g)}
-      <label class="largo">Instruções da área<textarea id="grupo-instrucoes" rows="4" maxlength="2000" placeholder="Foco e regras específicas para este grupo (ex.: conciliação bancária, formato de resposta).">${esc(g.instrucoes || "")}</textarea></label>
-    </div>
-    <div class="linha">${botao("Salvar grupo", "empresa-grupo-salvar", `data-empresa="${esc(e.id)}"`, "principal")}${botao("Cancelar", "empresa-grupo-cancelar", "", "discreta")}</div>
-    <p class="resultado" id="resultado-grupo"></p>
-  </div>`;
-}
-
 function desenhar() {
   const lugar = $("empresas");
   if (!lugar) return;
   const lista = ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.");
   const empGrupos = gerindoGrupos ? ultimo.empresas.find((x) => x.id === gerindoGrupos) : null;
   lugar.innerHTML =
-    (editando === null ? "" : formulario())
-    + (empGrupos ? painelGrupos(empGrupos) : "")
+    blocoAprovacoes(ultimo.aprovacoes)
+    + (editando === null ? "" : formulario())
+    + (empGrupos ? painelGrupos(empGrupos, editandoGrupo, gruposWa) : "")
     + cartao("", `<div class="lista">${lista}</div>`);
 }
 
@@ -257,10 +126,20 @@ PAGINAS.empresas = async () => {
   editando = null;
   gerindoGrupos = null;
   editandoGrupo = null;
-  return `${cabeca("Empresas", botao("Adicionar empresa", "empresa-nova", "", "principal"))}${sub("Empresas geridas, grupos de WhatsApp por área, conectores e cotas de tokens.")}<div id="empresas">${cartao("", `<div class="lista">${ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.")}</div>`)}</div>`;
+  return `${cabeca("Empresas", botao("Adicionar empresa", "empresa-nova", "", "principal"))}${sub("Empresas geridas, grupos de WhatsApp por área, conectores e cotas de tokens.")}<div id="empresas">${blocoAprovacoes(ultimo.aprovacoes)}${cartao("", `<div class="lista">${ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.")}</div>`)}</div>`;
 };
 
 Object.assign(ACOES, {
+  "empresa-aprovacao": async (/** @type {HTMLButtonElement} */ b) => {
+    const id = b.dataset.id || "";
+    const aprovar = b.dataset.aprovar === "1";
+    try {
+      const res = await ocupado(b, () => api("conversa/aprovacao", { id, aprovar }));
+      toast(res.aviso);
+      ultimo = await api("empresas");
+      desenhar();
+    } catch (erro) { toast(erro.message); }
+  },
   "empresa-nova": () => abrir(""),
   "empresa-editar": (/** @type {HTMLButtonElement} */ b) => abrir(b.dataset.id || ""),
   "empresa-cancelar": () => { editando = null; desenhar(); },

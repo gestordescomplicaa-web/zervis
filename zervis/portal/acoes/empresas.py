@@ -12,7 +12,7 @@ from zervis.portal.servidor import PedidoInvalido
 
 
 class AcoesEmpresas(Pagina):
-    dependencias = ("central",)
+    dependencias = ("central", "aprovacoes_pendentes")
 
     def empresas(self) -> dict[str, Any]:
         cadastro = empresas.PADRAO
@@ -28,10 +28,17 @@ class AcoesEmpresas(Pagina):
                     "recursos": empresas_harness.recursos_do_projeto(e.pasta),
                 }
             )
+        pendentes = getattr(self.n, "aprovacoes_pendentes", None)
+        aprovacoes = [
+            a
+            for a in (pendentes() if pendentes is not None else [])
+            if str(a.get("origem", "")).startswith(empresas_harness.PREFIXO_ORIGEM)
+        ]
         return {
             "empresas": itens,
             "pastas": self.painel.pastas(),
             "motores": atendimento_cerebro.opcoes(),
+            "aprovacoes": aprovacoes,
         }
 
     def grupos_whatsapp(self, dados: dict[str, Any]) -> dict[str, Any]:

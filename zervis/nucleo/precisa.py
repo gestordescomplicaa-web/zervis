@@ -91,21 +91,25 @@ def _leads(n: Fontes) -> list[Item]:
 
 def _aprovacoes(n: Fontes) -> list[Item]:
     pendentes = n.aprovacoes  # sem a Central nos testes
-    return [
-        Item(
-            f"aprovacao:{a['id']}",
-            "conversa",
-            "WhatsApp",
-            "Aprovação pendente",
-            _curto(a["descricao"], 140),
-            _epoch(a["quando"]),
-            "alerta",
-            "Aprovar",
-            link="#inicio",  # a aprovação aparece no chat do Início (ADR 0136)
-            aprovacao=str(a["id"]),
+    itens = []
+    for a in pendentes() if pendentes is not None else []:
+        origem = str(a.get("origem") or "whatsapp")
+        corporativa = origem.startswith("Empresa")
+        itens.append(
+            Item(
+                f"aprovacao:{a['id']}",
+                "empresas" if corporativa else "conversa",
+                origem if corporativa else "WhatsApp",
+                "Aprovação pendente",
+                _curto(a["descricao"], 140),
+                _epoch(a["quando"]),
+                "alerta",
+                "Aprovar",
+                link="#empresas" if corporativa else "#inicio",
+                aprovacao=str(a["id"]),
+            )
         )
-        for a in (pendentes() if pendentes is not None else [])
-    ]
+    return itens
 
 
 def _sessoes(n: Fontes) -> list[Item]:

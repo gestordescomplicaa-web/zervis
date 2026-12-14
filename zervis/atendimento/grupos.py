@@ -403,6 +403,13 @@ def descrever_evento(evento: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
     if tipo == "grupo_alerta":
         alerta = str(evento.get("alerta", "")).strip()
         return alerta, alerta, {}
+    if tipo == "grupo_aprovacao_pendente":
+        acao = str(evento.get("acao", "")).strip()
+        return (
+            f"Grupo {rotulo}: aprovação pendente ({quem})",
+            f"{rotulo}: {quem} pediu aprovação no painel para {acao}.",
+            {"acao": acao},
+        )
     pedido_txt = str(evento.get("pedido", ""))
     return (
         f"Grupo {rotulo}: pedido encaminhado",
