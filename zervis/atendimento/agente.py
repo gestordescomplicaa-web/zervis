@@ -29,6 +29,7 @@ from typing import Any, Protocol
 
 from zervis import lugares
 from zervis.atendimento import cerebro as cerebro_do_agente
+from zervis.atendimento.fila_mensagens import FilaMensagens
 from zervis.atendimento.whatsapp import Recebida, privado
 from zervis.dados.atendimento import RegistrosAtendimento
 
@@ -38,7 +39,8 @@ PASTA = lugares.DADOS / "atendente"
 MODOS = ("teste", "todos")
 LIMITES = {"nome": 60, "empresa": 120, "persona": 4000, "conhecimento": 20000, "passar": 2000}
 NUMEROS_TESTE = 10
-AGRUPAR_S = 4.0
+AGRUPAR_S = 2.0
+MAX_CONCORRENTES = 4
 TURNOS = 20  # o que o agente lembra de cada contato
 TEMPO_RESPOSTA_S = 90.0
 RESPOSTA_MAXIMA = 1200  # o limite do envio do WaCalls
@@ -284,12 +286,15 @@ class Atendente:
         self._perfil = perfil or (lambda: ler(pasta))  # o publicado, que atende os clientes
         self._rascunho = rascunho or self._perfil  # o que o Testar da página usa
         self.registros = Registros(pasta)
+        self._fila = FilaMensagens(pasta / "whatsapp-fila.db")
         self._enviadas: dict[str, None] = {}  # ids do que o agente enviou (o eco volta)
         self._espera: dict[str, list[Recebida]] = {}
         self._tarefas: dict[str, asyncio.Task[None]] = {}
+        self._vezes: dict[str, asyncio.Lock] = {}
         self._loop = asyncio.new_event_loop()
-        self._vez: asyncio.Semaphore | None = None
+        self._sem: asyncio.Semaphore | None = None
         threading.Thread(target=self._loop.run_forever, name="atendente", daemon=True).start()
+        self._retomar_fila()
 
     @property
     def perfil(self) -> Perfil:
@@ -323,41 +328,73 @@ class Atendente:
             tarefa.cancel()
         self._tarefas[r.telefone] = self._loop.create_task(self._depois(r.telefone))
 
+    def _retomar_fila(self) -> None:
+        try:
+            pendentes = self._fila.recuperar_ao_subir("privado")
+        except Exception:
+            return
+        for item in pendentes:
+            self._loop.call_soon_threadsafe(self._agendar_item, item.id, item.chat, item.payload)
+
+    def _agendar_item(self, item_id: str, telefone: str, payload: dict[str, Any]) -> None:
+        self._loop.create_task(self._processar_item(item_id, telefone, payload))
+
     async def _depois(self, telefone: str) -> None:
         await asyncio.sleep(self.agrupar_s)
         lote = self._espera.pop(telefone, [])
         self._tarefas.pop(telefone, None)
-        if lote:
-            if self._vez is None:
-                self._vez = asyncio.Semaphore(1)
-            async with self._vez:
-                await self._atender(lote)
+        if not lote:
+            return
+        item_id = f"atendimento:{lote[0].id[-60:]}"
+        payload = {
+            "telefone": lote[0].telefone,
+            "nome": lote[-1].nome,
+            "texto": "\n".join(r.texto for r in lote),
+            "chave": item_id,
+        }
+        if not self._fila.enfileirar(item_id, "privado", telefone, payload):
+            return
+        await self._processar_item(item_id, telefone, payload)
 
-    async def _atender(self, lote: list[Recebida]) -> None:
-        primeira = lote[0]
-        telefone, nome = primeira.telefone, lote[-1].nome
+    async def _processar_item(self, item_id: str, telefone: str, payload: dict[str, Any]) -> None:
+        vez = self._vezes.setdefault(telefone, asyncio.Lock())
+        async with vez:
+            if self._sem is None:
+                self._sem = asyncio.Semaphore(MAX_CONCORRENTES)
+            async with self._sem:
+                if self._fila.iniciar(item_id) is None:
+                    return
+                ok, erro = await self._atender(payload)
+                if ok:
+                    self._fila.concluir(item_id)
+                elif self._fila.falhar(item_id, erro):
+                    self._loop.call_later(1.0, self._agendar_item, item_id, telefone, payload)
+
+    async def _atender(self, payload: dict[str, Any]) -> tuple[bool, str]:
+        telefone = str(payload.get("telefone", ""))
+        nome = str(payload.get("nome", ""))
+        texto = str(payload.get("texto", ""))
+        chave = str(payload.get("chave", ""))
         p = self.perfil
         if not self.atende(telefone, p) or self.registros.pausado(telefone):
-            return
-        texto = "\n".join(r.texto for r in lote)
+            return True, ""
         historico = self.registros.historico(telefone)
-        self.registros.anotar(telefone, "cliente", texto)
+        if not historico or historico[-1] != {"quem": "cliente", "texto": texto}:
+            self.registros.anotar(telefone, "cliente", texto)
         try:
             bruta = await asyncio.wait_for(
                 responder(self.criar_motor(), p, historico, texto), TEMPO_RESPOSTA_S
             )
         except Exception as erro:
-            log.warning("atendente: sem resposta do modelo (%s)", type(erro).__name__)
-            return
+            log.warning("atendente: sem resposta do modelo (%s: %s)", type(erro).__name__, erro)
+            return False, f"{type(erro).__name__}: {erro}"
         resposta, motivo = separar(bruta)
         if resposta:
             try:
-                enviado = await asyncio.to_thread(
-                    self.enviar, telefone, resposta, f"atendimento:{primeira.id[-60:]}"
-                )
+                enviado = await asyncio.to_thread(self.enviar, telefone, resposta, chave)
             except Exception as erro:
                 log.warning("atendente: resposta não enviada (%s)", erro)
-                return
+                return False, f"envio: {erro}"
             self._enviadas[enviado] = None
             while len(self._enviadas) > 500:
                 self._enviadas.pop(next(iter(self._enviadas)))
@@ -365,6 +402,7 @@ class Atendente:
         if motivo is not None:
             self.registros.pausar(telefone, nome, motivo)
             self.ao_passar(nome, motivo)
+        return True, ""
 
     def simular(self, historico: list[dict[str, str]], texto: str) -> dict[str, Any]:
         """Uma resposta do rascunho pela página, sem enviar nada ("Testar")."""

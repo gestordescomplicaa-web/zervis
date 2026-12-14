@@ -121,6 +121,11 @@ class AcoesEmpresas(Pagina):
                 acao_limite=str(dados.get("acao_limite", "bloquear")),
                 autorizados=dados.get("autorizados") or (),
                 ligado=dados.get("ligado", True) is not False,
+                responder_sem_chamar=(
+                    dados.get("responder_sem_chamar") is True
+                    if "responder_sem_chamar" in dados
+                    else None
+                ),
                 grupo_id=str(dados.get("grupo_id", "")).strip(),
             )
         except empresas.EmpresaErro as erro:

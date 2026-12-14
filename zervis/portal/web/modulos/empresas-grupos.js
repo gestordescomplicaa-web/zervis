@@ -72,7 +72,7 @@ function formularioGrupo(e, editandoGrupo, gruposWa) {
     id: "", chat: "", nome: "", area: "", instrucoes: "", modo: "vitrine",
     conectores: [], apps: [],
     limite_tokens_dia: 0, limite_tokens_mes: 0, limite_hora: 20, acao_limite: "bloquear",
-    autorizados: [], ligado: true,
+    autorizados: [], ligado: true, responder_sem_chamar: false,
   };
   const aut = Array.isArray(g.autorizados) ? g.autorizados.join(", ") : "";
   return `<div class="cartao" style="margin:12px 0">
@@ -94,6 +94,7 @@ function formularioGrupo(e, editandoGrupo, gruposWa) {
       <label>Respostas por hora<input id="grupo-limite-hora" type="number" min="1" max="200" value="${Number(g.limite_hora || 20)}"></label>
       <label>Números autorizados (opcional)<input id="grupo-autorizados" value="${esc(aut)}" placeholder="5511999990000, 5511988887777"></label>
       <label class="interruptor"><input type="checkbox" id="grupo-ligado" ${g.ligado !== false ? "checked" : ""}> Ativo</label>
+      <label class="interruptor"><input type="checkbox" id="grupo-sem-chamar" ${g.responder_sem_chamar ? "checked" : ""}> Responder sem precisar chamar @Zé</label>
       ${blocoRecursos(e, g)}
       <label class="largo">Instruções da área<textarea id="grupo-instrucoes" rows="4" maxlength="2000" placeholder="Foco e regras específicas para este grupo (ex.: conciliação bancária, formato de resposta).">${esc(g.instrucoes || "")}</textarea></label>
     </div>
@@ -118,6 +119,7 @@ export function painelGrupos(e, editandoGrupo, gruposWa) {
       const detalhes = [
         g.nome ? `WhatsApp: ${esc(g.nome)}` : esc(g.chat),
         ROTULO_MODO[g.modo] || esc(g.modo || "vitrine"),
+        g.responder_sem_chamar ? "Responde sempre" : "",
         mcps,
         apps,
         restrito,

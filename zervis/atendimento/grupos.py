@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import collections
 import contextlib
+import hashlib
 import json
 import logging
 import re
@@ -34,17 +35,19 @@ from typing import Any
 from zervis import empresas as empresas_mod
 from zervis import empresas_consumo
 from zervis.atendimento.agente import Motor
+from zervis.atendimento.fila_mensagens import FilaMensagens, PoolAquecido
 from zervis.atendimento.whatsapp import Recebida, grupo, variantes
 
 log = logging.getLogger(__name__)
 
 LIMITE_HORA = 20
-INTERVALO_S = 4.0
-AGRUPAR_S = 2.5
+INTERVALO_S = 1.5
+AGRUPAR_S = 1.2
 TEMPO_RESPOSTA_S = 60.0
 TURNOS = 12  # o que o agente vê do grupo antes da pergunta
 RESPOSTA_MAXIMA = 1500
 ENCAMINHADO = "Encaminhei para o gestor."
+SEM_RESPOSTA = "Não consegui responder agora. Tente novamente em instantes."
 # "Zé, ...", "@Zé ...", "Ei Zé", "Oi, Zérvis": o nome no começo chama (a menção de verdade vem
 # do WhatsApp, em `Recebida.chama`).
 CHAMADO = re.compile(r"^\s*(?:(?:ei|oi|ol[aá])\s*,?\s*)?@?z[ée](?:rvis)?\b", re.IGNORECASE)
@@ -135,9 +138,12 @@ class Grupos:
         publicar: Callable[..., Any],
         cadastro: empresas_mod.Empresas | None = None,
         consumo: empresas_consumo.ConsumoEmpresas | None = None,
+        fila: FilaMensagens | None = None,
         agrupar_s: float = AGRUPAR_S,
         intervalo_s: float = INTERVALO_S,
         limite_hora: int = LIMITE_HORA,
+        idle_motor_s: float = 0.0,
+        usar_switch_auto: bool = False,
     ) -> None:
         self.criar_motor = criar_motor
         self.enviar = enviar  # (grupo, texto, chave) -> id do evento enviado
@@ -150,12 +156,20 @@ class Grupos:
             if cadastro is not None
             else None
         )
+        self._fila = fila or (
+            FilaMensagens(cadastro.pasta / "whatsapp-fila.db")
+            if cadastro is not None
+            else FilaMensagens()
+        )
+        self._usar_switch_auto = usar_switch_auto
+        self._pool = PoolAquecido(lambda m: m.fechar(), idle_s=idle_motor_s)
         self.agrupar_s = agrupar_s
         self.intervalo_s = intervalo_s
         self.limite_hora = limite_hora
         self._historico: dict[str, collections.deque[dict[str, str]]] = {}
-        self._espera: dict[str, list[Recebida]] = {}
-        self._tarefas: dict[str, asyncio.Task[None]] = {}
+        self._espera: dict[tuple[str, str], list[Recebida]] = {}
+        self._chegada: dict[tuple[str, str], float] = {}
+        self._tarefas: dict[tuple[str, str], asyncio.Task[None]] = {}
         self._vezes: dict[str, asyncio.Lock] = {}
         self._respostas: dict[str, collections.deque[float]] = {}
         self._enviadas: dict[str, None] = {}
@@ -163,6 +177,7 @@ class Grupos:
         threading.Thread(target=self._loop.run_forever, name="grupos", daemon=True).start()
         with contextlib.suppress(OSError):  # a lista do WaCalls existe antes do primeiro envio
             self.cadastro.publicar_grupos()
+        self._retomar_fila()
 
     @property
     def cadastro(self) -> empresas_mod.Empresas:
@@ -185,7 +200,7 @@ class Grupos:
             return  # o eco da própria resposta (já está no histórico)
         if r.texto:
             self._loop.call_soon_threadsafe(self._anotar, r.chat, papel, r.nome, r.texto)
-        if r.de_mim or r.midia or not chamado(r):
+        if r.de_mim or r.midia or (not grupo_cfg.responder_sem_chamar and not chamado(r)):
             return
         if not autorizado(r.telefone, grupo_cfg.autorizados):
             log.info("grupos: remetente fora da lista autorizada em %s", grupo_cfg.id)
@@ -197,20 +212,70 @@ class Grupos:
         h.append({"papel": papel, "quem": quem, "texto": texto[:600]})
 
     def _juntar(self, r: Recebida) -> None:
-        self._espera.setdefault(r.chat, []).append(r)
-        if (tarefa := self._tarefas.get(r.chat)) is not None:
+        # Agrupa mensagens seguidas do MESMO operador no grupo; operadores diferentes entram em
+        # itens separados para responder cada um na ordem exata de chegada (FIFO por grupo).
+        chave_op = (r.chat, r.telefone or r.nome or r.id)
+        if chave_op not in self._chegada:
+            self._chegada[chave_op] = time.time()
+        self._espera.setdefault(chave_op, []).append(r)
+        if (tarefa := self._tarefas.get(chave_op)) is not None:
             tarefa.cancel()
-        self._tarefas[r.chat] = self._loop.create_task(self._depois(r.chat))
+        self._tarefas[chave_op] = self._loop.create_task(self._depois(chave_op))
 
-    async def _depois(self, chat: str) -> None:
+    def _retomar_fila(self) -> None:
+        try:
+            pendentes = self._fila.recuperar_ao_subir("grupo")
+        except Exception:
+            return
+        for chat in dict.fromkeys(item.chat for item in pendentes):
+            self._loop.call_soon_threadsafe(self._agendar_chat, chat)
+
+    def _agendar_chat(self, chat: str) -> None:
+        self._loop.create_task(self._drenar_chat(chat))
+
+    async def _depois(self, chave_op: tuple[str, str]) -> None:
         await asyncio.sleep(self.agrupar_s)
-        lote = self._espera.pop(chat, [])
-        self._tarefas.pop(chat, None)
+        lote = self._espera.pop(chave_op, [])
+        chegada = self._chegada.pop(chave_op, time.time())
+        self._tarefas.pop(chave_op, None)
         if not lote:
             return
-        vez = self._vezes.setdefault(chat, asyncio.Lock())  # cada grupo na sua vez
+        chat = chave_op[0]
+        item_id = f"grupo:{lote[-1].id[-60:]}"
+        anteriores = list(self._historico.get(chat, ()))[: -len(lote)] or []
+        payload: dict[str, Any] = {
+            "quem": lote[-1].nome,
+            "telefone": lote[-1].telefone,
+            "texto": "\n".join(r.texto for r in lote),
+            "chave": item_id,
+            "anteriores": anteriores,
+        }
+        if not self._fila.enfileirar(item_id, "grupo", chat, payload, agora=chegada):
+            return
+        await self._drenar_chat(chat)
+
+    async def _drenar_chat(self, chat: str) -> None:
+        vez = self._vezes.setdefault(chat, asyncio.Lock())  # um operador por vez, em ordem FIFO
         async with vez:
-            await self._atender(chat, lote)
+            while True:
+                itens = self._fila.pendentes("grupo", chat)
+                if not itens:
+                    return
+                item = itens[0]
+                if self._fila.iniciar(item.id) is None:
+                    continue
+                ok, erro = await self._atender(chat, item.payload)
+                if ok:
+                    self._fila.concluir(item.id)
+                else:
+                    reagendou = self._fila.falhar(item.id, erro)
+                    if reagendou:
+                        self._loop.call_later(1.0, self._agendar_chat, chat)
+                        return
+                    with contextlib.suppress(Exception):
+                        await self._enviar_texto(
+                            chat, SEM_RESPOSTA, f"{item.payload['chave']}:erro"
+                        )
 
     def _cabe(self, chat: str, limite: int) -> float | None:
         """Quanto esperar para responder (0: já), ou None se o grupo passou do limite da hora."""
@@ -235,10 +300,10 @@ class Grupos:
         self._anotar(chat, "ze", "Zé", texto)
         return True
 
-    async def _atender(self, chat: str, lote: list[Recebida]) -> None:
+    async def _atender(self, chat: str, payload: dict[str, Any]) -> tuple[bool, str]:
         achado = self.cadastro.grupo_ativo(chat)
         if achado is None:
-            return
+            return True, ""
         empresa, grupo_cfg = achado
         teto_hora = min(self.limite_hora, grupo_cfg.limite_hora)
         espera = self._cabe(chat, teto_hora)
@@ -246,11 +311,14 @@ class Grupos:
             log.warning(
                 "grupos: %s/%s passou de %d respostas na hora", empresa.id, grupo_cfg.id, teto_hora
             )
-            return
+            return True, ""
         await asyncio.sleep(espera)
-        quem = lote[-1].nome
-        texto = "\n".join(r.texto for r in lote)
-        chave_envio = f"grupo:{lote[-1].id[-60:]}"
+        quem = str(payload.get("quem", ""))
+        telefone = str(payload.get("telefone", ""))
+        texto = str(payload.get("texto", ""))
+        chave_envio = str(payload.get("chave", ""))
+        anteriores_bruto = payload.get("anteriores")
+        anteriores = anteriores_bruto if isinstance(anteriores_bruto, list) else []
 
         cota = self.consumo.checar_limite(empresa, grupo_cfg)
         if cota.alerta:
@@ -267,9 +335,8 @@ class Grupos:
             aviso = f"{cota.motivo} Fale com o gestor para liberar mais cota."
             if await self._enviar_texto(chat, aviso, chave_envio):
                 self._registrar(empresa.id, quem, texto, aviso, None, grupo_cfg, 0)
-            return
+            return True, ""
 
-        anteriores = list(self._historico.get(chat, ()))[: -len(lote)] or []
         if grupo_cfg.modo != "vitrine":
             # Modos com MCP/Composio ou sessão rodam no núcleo (`HarnessEmpresas`).
             self._respostas.setdefault(chat, collections.deque()).append(time.monotonic())
@@ -279,12 +346,12 @@ class Grupos:
                 empresa_id=empresa.id,
                 grupo_id=grupo_cfg.id,
                 quem=quem[:80],
-                telefone=lote[-1].telefone,
+                telefone=telefone,
                 texto=texto[:1500],
                 chave=chave_envio,
                 anteriores=anteriores,
             )
-            return
+            return True, ""
 
         instrucoes = sistema(
             empresa.nome,
@@ -292,9 +359,18 @@ class Grupos:
             area=grupo_cfg.area,
             instrucoes=grupo_cfg.instrucoes,
         )
-        motor = self._motor_da_empresa(empresa)
+        chave_pool = f"{empresa.id}:{grupo_cfg.id}"
+        assinatura = (
+            f"{empresa.motor}|{empresa.modelo}|"
+            f"{hashlib.sha256(instrucoes.encode()).hexdigest()[:12]}"
+        )
+        motor = self._pool.pegar(chave_pool, assinatura)
+        reusado = motor is not None
+        if motor is None:
+            motor = self._motor_da_empresa(empresa)
         try:
-            await motor.iniciar(instrucoes)
+            if not reusado:
+                await motor.iniciar(instrucoes)
             conteudo = pedido(anteriores, texto, quem)
             mensagens = [{"role": "user", "content": conteudo}]
             bruta = await asyncio.wait_for(
@@ -303,11 +379,10 @@ class Grupos:
             uso = getattr(motor, "uso", None)
             modelo = str(getattr(motor, "modelo", "") or empresa.modelo)
         except Exception as erro:
-            log.warning("grupos: sem resposta do modelo (%s)", type(erro).__name__)
-            return
-        finally:
-            with contextlib.suppress(Exception):
-                await motor.fechar()
+            log.warning("grupos: sem resposta do modelo (%s: %s)", type(erro).__name__, erro)
+            await self._pool.descartar(chave_pool, motor)
+            return False, f"{type(erro).__name__}: {erro}"
+        await self._pool.guardar(chave_pool, assinatura, motor)
         gasto = self.consumo.registrar(
             empresa.id,
             grupo_cfg.id,
@@ -318,9 +393,9 @@ class Grupos:
         )
         resposta, encaminhar = separar(bruta)
         if not resposta:
-            return
+            return False, "resposta vazia"
         if not await self._enviar_texto(chat, resposta, chave_envio):
-            return
+            return False, "falha ao enviar ao WhatsApp"
         self._registrar(
             empresa.id,
             quem,
@@ -336,6 +411,7 @@ class Grupos:
         self.publicar("grupo_resposta", **comum, pergunta=texto[:300], resposta=resposta[:300])
         if encaminhar is not None:
             self.publicar("grupo_pedido", **comum, pedido=encaminhar)
+        return True, ""
 
     def _registrar(
         self,
@@ -368,16 +444,19 @@ class Grupos:
             log.warning("grupos: registro não gravado (%s)", erro)
 
     def _motor_da_empresa(self, empresa: empresas_mod.Empresa) -> Motor:
-        """Usa o motor configurado na empresa, ou cai no padrão do atendimento."""
-        if empresa.motor:
+        """Usa o motor da empresa ou Switch Auto (`papel='empresas'`); em testes, cai em
+        `self.criar_motor`."""
+        if empresa.motor or self._usar_switch_auto:
             from zervis.atendimento import cerebro as atendimento_cerebro
 
-            escolha = {"motor": empresa.motor, "modelo": empresa.modelo}
+            escolha = {"motor": empresa.motor or "auto", "modelo": empresa.modelo}
             pasta = self.cadastro.pasta / empresa.id / "motor"
-            return atendimento_cerebro.criar(escolha, pasta)  # type: ignore[no-any-return]
+            return atendimento_cerebro.criar(escolha, pasta, papel="empresas", isolar_api=True)  # type: ignore[no-any-return]
         return self.criar_motor()
 
     def parar(self) -> None:
+        with contextlib.suppress(Exception):
+            asyncio.run_coroutine_threadsafe(self._pool.fechar_todos(), self._loop).result(3.0)
         self._loop.call_soon_threadsafe(self._loop.stop)
 
 
@@ -436,3 +515,43 @@ def registro(
             if isinstance(dado, dict) and (not grupo_id or dado.get("grupo_id") == grupo_id):
                 saida.append(dado)
     return saida
+
+
+def receber_ou_transcrever(
+    grupos_svc: Grupos,
+    r: Recebida,
+    baixar_audio: Callable[[str], tuple[bytes, str]] | None,
+    chave_deepgram: Callable[[], str | None],
+) -> None:
+    """Encaminha mensagens de grupo; para áudios em grupos ativos (quando chamado ou com
+    `responder_sem_chamar`), transcreve em thread separada via Deepgram antes de enfileirar."""
+    if r.midia != "audio" or r.de_mim or baixar_audio is None:
+        grupos_svc.receber(r)
+        return
+    achado = grupos_svc.cadastro.grupo_ativo(r.chat)
+    if achado is None:
+        return
+    _, grupo_cfg = achado
+    if not grupo_cfg.responder_sem_chamar and not r.chama:
+        return
+    if not autorizado(r.telefone, grupo_cfg.autorizados):
+        return
+
+    def _transcrever() -> None:
+        from dataclasses import replace
+
+        from zervis.voz import deepgram
+
+        chave = chave_deepgram()
+        if not chave:
+            return
+        try:
+            dados, tipo = baixar_audio(r.id)
+            texto = deepgram.transcrever(chave, dados, tipo)
+        except Exception as erro:
+            log.warning("grupos: áudio não transcrito (%s)", erro)
+            return
+        if texto:
+            grupos_svc.receber(replace(r, texto=texto, midia="", chama=True))
+
+    threading.Thread(target=_transcrever, name="grupos-audio", daemon=True).start()

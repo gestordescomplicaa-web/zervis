@@ -1,22 +1,10 @@
-"""Harness Corporativo no núcleo: executa pedidos de grupos de empresas com Conectores MCP e
-Apps Composio estritamente escopados ao projeto da empresa e filtrados pelo setor/grupo.
+"""Harness Corporativo no núcleo (ADR 0160): executa pedidos de grupos de empresas com MCP e
+Apps Composio estritamente escopados ao projeto (`empresa.pasta`) e ao setor (`grupo.conectores`,
+`grupo.apps`), com fila durável FIFO em SQLite e pool aquecido com TTL (0 MB ocioso).
 
-Garantias de isolamento (impostas em código, não apenas no prompt):
-- Uma empresa só alcança conectores MCP e Apps Composio ligados à pasta do próprio projeto
-  (`empresa.pasta`). Sem pasta configurada, nenhum conector ou app é montado (nunca cai para o
-  escopo pessoal do dono).
-- Dentro da empresa, cada grupo/setor (ex.: Financeiro, Design, Estratégia) só enxerga o
-  subconjunto marcado em `grupo.conectores` e `grupo.apps`, e a lista opcional `grupo.autorizados`
-  é conferida novamente no núcleo (defesa em profundidade).
-- No modo `leitura_conectores` (ou sem canal de aprovação no painel), somente ferramentas de
-  leitura (`livres` nos MCPs e `tipo == "ler"` no Composio) podem rodar; qualquer escrita é
-  recusada em `prechecar` e em `apps.sessao.chamar`, virando encaminhamento ao gestor.
-- No modo `execucao_com_aprovacao`, leituras liberadas continuam automáticas e qualquer ação de
-  escrita em conector MCP ou App Composio do setor exige aprovação explícita do gestor no painel
-  autenticado (com teto de pedidos por turno e recusa automática ao negar, expirar ou reiniciar).
-- Zero ferramentas de host (`ferramentas=[]`) e bloqueio em `prechecar` de qualquer ferramenta
-  fora do escopo do setor (fail-closed).
-- O cérebro é criado sob demanda e encerrado ao fim do turno (0 MB de RAM parado na VPS).
+Invariantes em código (fail-closed): zero host tools (`ferramentas=[]`), revalidação de
+`grupo.autorizados`, bloqueio de ferramentas fora do escopo em `prechecar`, `leitura_conectores`
+somente leitura e `execucao_com_aprovacao` exigindo aprovação explícita no painel (máx. 3/turno).
 """
 
 from __future__ import annotations
@@ -38,6 +26,7 @@ from zervis import apps, atividade, empresas_consumo, lugares
 from zervis import empresas as empresas_mod
 from zervis.apps import sessao as apps_sessao
 from zervis.atendimento import grupos as grupos_mod
+from zervis.atendimento.fila_mensagens import FilaMensagens, PoolAquecido
 from zervis.cerebro import (
     agy,
     api_brain,
@@ -467,6 +456,8 @@ class HarnessEmpresas:
         carregar_mcp: Callable[[Path], mcp_externo.Externos] = mcp_externo.para_projeto,
         apps_configurado: Callable[[], bool] | None = None,
         aprovar_painel: AprovarPainel | None = None,
+        fila: FilaMensagens | None = None,
+        idle_cerebro_s: float = 0.0,
     ) -> None:
         self._enviar = enviar_ao_grupo
         self._ao_evento = ao_evento
@@ -476,6 +467,12 @@ class HarnessEmpresas:
             if cadastro is not None
             else None
         )
+        self._fila = fila or (
+            FilaMensagens(cadastro.pasta / "whatsapp-fila.db")
+            if cadastro is not None
+            else FilaMensagens()
+        )
+        self._pool = PoolAquecido(lambda c: c.close(), idle_s=idle_cerebro_s)
         self._criar_cerebro = criar_cerebro
         self._provedor_padrao = provedor_padrao
         self._carregar_mcp = carregar_mcp
@@ -486,6 +483,7 @@ class HarnessEmpresas:
         threading.Thread(
             target=self._loop.run_forever, name="harness-empresas", daemon=True
         ).start()
+        self._retomar_fila()
 
     @property
     def cadastro(self) -> empresas_mod.Empresas:
@@ -495,25 +493,55 @@ class HarnessEmpresas:
     def consumo(self) -> empresas_consumo.ConsumoEmpresas:
         return self._consumo or empresas_consumo.PADRAO
 
+    def _retomar_fila(self) -> None:
+        try:
+            pendentes = self._fila.recuperar_ao_subir("harness")
+        except Exception:
+            return
+        for chat in dict.fromkeys(item.chat for item in pendentes):
+            self._loop.call_soon_threadsafe(self._agendar, chat)
+
     def receber(self, evento: dict[str, Any]) -> None:
-        """Agenda o atendimento de um evento `grupo_chamado` fora do laço principal do Zé."""
+        """Enfileira e agenda `grupo_chamado` em SQLite fora do laço principal do Zé (FIFO)."""
         chat = str(evento.get("chat", "")).strip()
         if not chat:
             return
-        self._loop.call_soon_threadsafe(self._agendar, chat, dict(evento))
+        copia = dict(evento)
+        item_id = f"harness:{copia.get('chave') or int(time.time() * 1000)}"
+        if not self._fila.enfileirar(item_id, "harness", chat, copia):
+            return
+        self._loop.call_soon_threadsafe(self._agendar, chat)
 
-    def _agendar(self, chat: str, evento: dict[str, Any]) -> None:
-        self._loop.create_task(self._atender_com_trava(chat, evento))
+    def _agendar(self, chat: str) -> None:
+        self._loop.create_task(self._drenar_chat(chat))
 
-    async def _atender_com_trava(self, chat: str, evento: dict[str, Any]) -> None:
+    async def _drenar_chat(self, chat: str) -> None:
         vez = self._vezes.setdefault(chat, asyncio.Lock())
         async with vez:
-            await self._atender(chat, evento)
+            while True:
+                itens = self._fila.pendentes("harness", chat)
+                if not itens:
+                    return
+                item = itens[0]
+                if self._fila.iniciar(item.id) is None:
+                    continue
+                ok, erro = await self._atender(chat, item.payload)
+                if ok:
+                    self._fila.concluir(item.id)
+                elif self._fila.falhar(item.id, erro):
+                    self._loop.call_later(1.0, self._agendar, chat)
+                    return
+                else:
+                    chave = str(item.payload.get("chave", item.id))
+                    with contextlib.suppress(Exception):
+                        await asyncio.to_thread(
+                            self._enviar, chat, grupos_mod.SEM_RESPOSTA, f"{chave}:erro"
+                        )
 
-    async def _atender(self, chat: str, evento: dict[str, Any]) -> None:
+    async def _atender(self, chat: str, evento: dict[str, Any]) -> tuple[bool, str]:
         achado = self.cadastro.grupo_ativo(chat)
         if achado is None:
-            return
+            return True, ""
         empresa, grupo_cfg = achado
         quem = str(evento.get("quem", "Colaborador"))[:80]
         telefone = str(evento.get("telefone", "")).strip()
@@ -522,12 +550,12 @@ class HarnessEmpresas:
         anteriores = evento.get("anteriores")
         hist = anteriores if isinstance(anteriores, list) else []
         if not texto:
-            return
+            return True, ""
         if not grupos_mod.autorizado(telefone, grupo_cfg.autorizados):
             log.info(
                 "harness: remetente fora da lista autorizada em %s/%s", empresa.id, grupo_cfg.id
             )
-            return
+            return True, ""
 
         cota = self.consumo.checar_limite(empresa, grupo_cfg)
         if cota.alerta:
@@ -537,7 +565,7 @@ class HarnessEmpresas:
             aviso = f"{cota.motivo} Fale com o gestor para liberar mais cota."
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(self._enviar, chat, aviso, chave)
-            return
+            return True, ""
 
         pode_executar = (
             grupo_cfg.modo == "execucao_com_aprovacao" and self._aprovar_painel is not None
@@ -550,11 +578,6 @@ class HarnessEmpresas:
             apps_configurado=self._apps_configurado,
         )
         pasta_estado = self.cadastro.pasta / empresa.id / "harness" / grupo_cfg.id
-        cerebro = (
-            self._criar_cerebro(empresa, escopo, pasta_estado)
-            if self._criar_cerebro is not None
-            else criar_cerebro_grupo(empresa, escopo, pasta_estado, self._provedor_padrao())
-        )
         instrucoes = prompt_harness(
             empresa, grupo_cfg, self.cadastro.conhecimento(empresa.id), escopo
         )
@@ -565,21 +588,40 @@ class HarnessEmpresas:
             else self._criador_aprovacao(empresa, grupo_cfg, chat, quem, chave)
         )
         prazo_turno = TEMPO_TURNO_S if escopo.somente_leitura else TEMPO_TURNO_APROVACAO_S
+        chave_pool = f"{empresa.id}:{grupo_cfg.id}"
+        assinatura = (
+            f"{empresa.motor}|{empresa.modelo}|{escopo.conectores_ativos}|{escopo.apps_ativos}|"
+            f"{escopo.somente_leitura}"
+        )
+        reusar = escopo.somente_leitura and self._pool.idle_s > 0
+        cerebro = self._pool.pegar(chave_pool, assinatura) if reusar else None
+        reusado = cerebro is not None
+        if cerebro is None:
+            cerebro = (
+                self._criar_cerebro(empresa, escopo, pasta_estado)
+                if self._criar_cerebro is not None
+                else criar_cerebro_grupo(empresa, escopo, pasta_estado, self._provedor_padrao())
+            )
         partes: list[str] = []
         try:
-            await asyncio.wait_for(cerebro.start(instrucoes, aprovar=aprovar_fn), timeout=30.0)
+            if not reusado:
+                await asyncio.wait_for(cerebro.start(instrucoes, aprovar=aprovar_fn), timeout=30.0)
             async for ev in _com_prazo(cerebro.ask(conteudo), prazo_turno):
                 if isinstance(ev, Texto):
                     partes.append(ev.texto)
                 elif isinstance(ev, Fim) and ev.erro:
                     log.warning("harness: falha do modelo (%s)", ev.erro)
-                    return
+                    await self._pool.descartar(chave_pool, cerebro)
+                    return False, str(ev.erro)
             uso = getattr(cerebro, "uso", None)
             modelo = str(getattr(cerebro, "modelo_usado", "") or empresa.modelo)
         except Exception as erro:
             log.warning("harness: erro ao atender %s/%s (%s)", empresa.id, grupo_cfg.id, erro)
-            return
-        finally:
+            await self._pool.descartar(chave_pool, cerebro)
+            return False, f"{type(erro).__name__}: {erro}"
+        if reusar:
+            await self._pool.guardar(chave_pool, assinatura, cerebro)
+        else:
             with contextlib.suppress(Exception):
                 await cerebro.close()
 
@@ -593,12 +635,12 @@ class HarnessEmpresas:
         )
         resposta, encaminhar = grupos_mod.separar("".join(partes).strip())
         if not resposta:
-            return
+            return False, "resposta vazia"
         try:
             await asyncio.to_thread(self._enviar, chat, resposta, chave)
         except Exception as erro:
             log.warning("harness: resposta não enviada ao grupo (%s)", erro)
-            return
+            return False, f"envio: {erro}"
         self._registrar_jsonl(empresa.id, grupo_cfg, quem, texto, resposta, encaminhar, gasto)
         comum: dict[str, Any] = {"empresa": empresa.nome, "quem": quem}
         if grupo_cfg.area and grupo_cfg.area.lower() != "geral":
@@ -608,6 +650,7 @@ class HarnessEmpresas:
         )
         if encaminhar is not None:
             self._ao_evento({"tipo": "grupo_pedido", **comum, "pedido": encaminhar})
+        return True, ""
 
     def _registrar_jsonl(
         self,
@@ -696,6 +739,8 @@ class HarnessEmpresas:
         return _aprovar
 
     def parar(self) -> None:
+        with contextlib.suppress(Exception):
+            asyncio.run_coroutine_threadsafe(self._pool.fechar_todos(), self._loop).result(3.0)
         self._loop.call_soon_threadsafe(self._loop.stop)
 
 
@@ -738,6 +783,7 @@ def do_nucleo(
             ao_evento,
             provedor_padrao=lambda: str(getattr(n, "provedor", "") or "antigravity"),
             aprovar_painel=aprovar_painel,
+            idle_cerebro_s=180.0,
         )
         n.harness_empresas = novo
         return novo

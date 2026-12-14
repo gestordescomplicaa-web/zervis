@@ -249,8 +249,8 @@ func (s *Session) handleMessage(evt *events.Message) {
 		// aparecer com buracos inexplicáveis ("ela mandou um áudio aqui").
 		tipo, midia = "media", tipoDaMidia(evt)
 		texto = legendaDaMidia(evt)
-		if midia == "audio" && !evt.Info.IsGroup && !evt.Info.IsFromMe && s.mgr.audios != nil {
-			// Só a referência, para o Zé baixar se for do número autorizado (ADR 0103).
+		if midia == "audio" && !evt.Info.IsFromMe && s.mgr.audios != nil {
+			// Só a referência, para o Zé baixar se autorizado (privado ADR 0103 ou grupo ativo).
 			s.mgr.audios.guardar(eventID, evt.Message.GetAudioMessage(), time.Now())
 		}
 	}
