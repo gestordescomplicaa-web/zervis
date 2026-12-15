@@ -54,13 +54,25 @@ func destinoPermitido(bruto string) (types.JID, error) {
 	return jid, nil
 }
 
-// contextoDaMensagem é o contexto do texto (menções e a mensagem citada), quando há.
+// contextoDaMensagem é o contexto de texto ou mídia (menções e mensagem citada), quando há.
 func contextoDaMensagem(evt *events.Message) *waE2E.ContextInfo {
 	if evt == nil || evt.Message == nil {
 		return nil
 	}
 	if e := evt.Message.GetExtendedTextMessage(); e != nil {
 		return e.GetContextInfo()
+	}
+	if i := evt.Message.GetImageMessage(); i != nil {
+		return i.GetContextInfo()
+	}
+	if d := documentoDaMensagem(evt.Message); d != nil {
+		return d.GetContextInfo()
+	}
+	if a := evt.Message.GetAudioMessage(); a != nil {
+		return a.GetContextInfo()
+	}
+	if v := evt.Message.GetVideoMessage(); v != nil {
+		return v.GetContextInfo()
 	}
 	return nil
 }

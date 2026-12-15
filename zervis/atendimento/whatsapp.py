@@ -107,6 +107,8 @@ class Recebida:
     quando: float = 0.0  # a hora da mensagem no WhatsApp (epoch); 0 = desconhecida
     agenda: str = ""  # como está salva na agenda do celular; na sua mensagem, quem recebe
     chama: bool = False  # no grupo: menciona o Zé ou responde a uma mensagem dele (ADR 0108)
+    arquivo: str = ""  # nome original do documento enviado (ex.: relatorio.xlsx)
+    mime: str = ""  # tipo MIME do documento/mídia enviado
 
 
 _PRIVADO = re.compile(r"\d{5,20}(?::\d+)?@(?:s\.whatsapp\.net|lid)")  # número ou LID
@@ -284,10 +286,13 @@ def recebidas(corpo: Any) -> list[Recebida]:
         de_mim = m.get("direction") == "outbound"
         ident = str(m.get("event_id") or "")
         nome_grupo = " ".join(str(m.get("group_name") or "").split())[:80] if em_grupo else ""
+        arquivo = " ".join(str(m.get("file_name") or "").split())[:160]
+        mime = str(m.get("mime_type") or "").strip()[:120]
         saida.append(
             Recebida(
                 ident, nome, telefone, texto, de_mim, chat, midia, em_grupo, nome_grupo,
                 _hora(m.get("occurred_at")), agenda, em_grupo and m.get("calls_me") is True,
+                arquivo, mime,
             )
         )  # fmt: skip
     return saida
@@ -684,11 +689,14 @@ class WhatsApp:
             destino["reply_to"] = responder_a
         return self._mandar(destino, texto, chave)
 
-    def _mandar(self, destino: dict[str, Any], texto: str, chave: str) -> str:
+    def _sessao_aberta(self) -> str:
         sessoes = [s for s in self.sessoes() if s.get("paired") and s.get("state") == "open"]
         if not sessoes:
             raise WhatsAppErro("WhatsApp não conectado.")
-        sid = str(sessoes[0]["id"])
+        return str(sessoes[0]["id"])
+
+    def _mandar(self, destino: dict[str, Any], texto: str, chave: str) -> str:
+        sid = self._sessao_aberta()
         alvo = dict(destino)
         responder_a = str(alvo.pop("reply_to", "") or "")
         pedacos = partes(texto) or [texto]  # vazio: o WaCalls recusa, com o motivo
@@ -703,42 +711,43 @@ class WhatsApp:
             }
             if responder_a and i == 0:
                 corpo["reply_to"] = responder_a
-            r = self._api(
-                "POST",
-                f"/api/sessions/{sid}/messages",
-                corpo,
-                espera=50.0,
-            )
+            r = self._api("POST", f"/api/sessions/{sid}/messages", corpo, espera=50.0)
             if not r.get("acknowledged"):
                 raise WhatsAppErro("Mensagem não enviada.")
         return f"{sid}:{r.get('message_id', '')}"
 
-    def baixar_audio(self, evento: str) -> tuple[bytes, str]:
-        """O arquivo de um áudio recebido há pouco, pelo id do evento (ADR 0103): o WaCalls só
-        guarda a referência, e baixa agora. Devolve os bytes e o tipo (audio/ogg)."""
-        sessoes = [s for s in self.sessoes() if s.get("paired") and s.get("state") == "open"]
-        if not sessoes:
-            raise WhatsAppErro("WhatsApp não conectado.")
+    def _baixar_recurso(
+        self, rota: str, evento: str, rotulo: str, espera: float = 40.0
+    ) -> tuple[bytes, str, str]:
+        sid = self._sessao_aberta()
         consulta = urllib.parse.urlencode({"evento": evento})
         pedido = urllib.request.Request(
-            f"http://127.0.0.1:{self.porta}/api/sessions/{sessoes[0]['id']}/audio?{consulta}",
+            f"http://127.0.0.1:{self.porta}/api/sessions/{sid}/{rota}?{consulta}",
             headers={"X-Internal-Token": self.token, "X-Client-Id": CLIENTE},
         )
         try:
-            with self.abrir(pedido, timeout=40.0) as resposta:
-                return resposta.read(), str(resposta.headers.get("Content-Type", ""))
+            with self.abrir(pedido, timeout=espera) as resposta:
+                tipo = str(resposta.headers.get("Content-Type", ""))
+                nome = urllib.parse.unquote(str(resposta.headers.get("X-File-Name", "")))
+                return resposta.read(), tipo, nome
         except urllib.error.HTTPError as erro:
-            raise WhatsAppErro(f"O WhatsApp não entregou o áudio ({erro.code}).") from erro
+            raise WhatsAppErro(f"O WhatsApp não entregou o {rotulo} ({erro.code}).") from erro
         except (urllib.error.URLError, OSError) as erro:
             raise WhatsAppErro("Sem conexão com o WhatsApp.") from erro
+
+    def baixar_audio(self, evento: str) -> tuple[bytes, str]:
+        """O arquivo de um áudio recebido há pouco, pelo id do evento (ADR 0103)."""
+        dados, tipo, _ = self._baixar_recurso("audio", evento, "áudio", espera=40.0)
+        return dados, tipo
+
+    def baixar_midia(self, evento: str) -> tuple[bytes, str, str]:
+        """Baixa sob demanda um documento recente pelo id do evento: `(bytes, mime, nome)`."""
+        return self._baixar_recurso("media", evento, "documento", espera=50.0)
 
     def agenda(self) -> list[dict[str, str]]:
         """Os contatos salvos na agenda do celular (nome, número, LID), que o WhatsApp sincroniza
         depois do pareamento: para achar quem nunca escreveu desde a conexão (06/11/2026)."""
-        sessoes = [s for s in self.sessoes() if s.get("paired") and s.get("state") == "open"]
-        if not sessoes:
-            raise WhatsAppErro("WhatsApp não conectado.")
-        r = self._api("GET", f"/api/sessions/{sessoes[0]['id']}/contacts", espera=15.0)
+        r = self._api("GET", f"/api/sessions/{self._sessao_aberta()}/contacts", espera=15.0)
         lista = r.get("contacts") if isinstance(r, dict) else None
         return [
             {"nome": str(c.get("name", "")), "telefone": str(c.get("phone", "")),
@@ -750,10 +759,7 @@ class WhatsApp:
     def grupos(self) -> list[dict[str, Any]]:
         """Os grupos em que o número conectado está (o chat, o nome e quantas pessoas), para ligar
         um grupo a uma empresa (ADR 0105). Nenhuma mensagem é lida."""
-        sessoes = [s for s in self.sessoes() if s.get("paired") and s.get("state") == "open"]
-        if not sessoes:
-            raise WhatsAppErro("WhatsApp não conectado.")
-        r = self._api("GET", f"/api/sessions/{sessoes[0]['id']}/groups", espera=20.0)
+        r = self._api("GET", f"/api/sessions/{self._sessao_aberta()}/groups", espera=20.0)
         lista = r.get("groups") if isinstance(r, dict) else None
         return [
             {"chat": str(g.get("chat", "")), "nome": str(g.get("name", "")).strip(),
