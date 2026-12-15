@@ -171,13 +171,9 @@ class Central:
                 return
             self._publicar_pedido(r, r.texto, r.midia)
             return
-        comum = {
-            "chat": r.chat,
-            "texto": r.texto,
-            "midia": r.midia,
-            "evento": r.id,
-            "hora": r.quando,
-        }
+        comum: dict[str, Any] = {
+            "chat": r.chat, "texto": r.texto, "midia": r.midia, "evento": r.id, "hora": r.quando,
+        }  # fmt: skip
         if r.grupo:
             comum |= {"grupo": True, "grupo_nome": r.grupo_nome}
         if r.de_mim:  # a sua resposta: no arquivo, e encerra a pendência do lead (ADR 0053)
@@ -187,7 +183,11 @@ class Central:
             self.eventos.publicar("mensagem", nome=r.nome, telefone=r.telefone, **comum)
         if r.grupo:
             grupos.receber_ou_transcrever(
-                self.grupos, r, getattr(self.whatsapp, "baixar_audio", None), self.chave_deepgram
+                self.grupos,
+                r,
+                getattr(self.whatsapp, "baixar_audio", None),
+                self.chave_deepgram,
+                baixar_midia=getattr(self.whatsapp, "baixar_midia", None),
             )
         elif not r.midia:
             self.atendente.receber(r)

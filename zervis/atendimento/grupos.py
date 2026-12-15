@@ -46,6 +46,7 @@ INTERVALO_S = 1.5
 AGRUPAR_S = 1.2
 TEMPO_RESPOSTA_S = 60.0
 TURNOS = 12  # o que o agente vê do grupo antes da pergunta
+TEXTO_CHAMADO_MAX = 18_000  # comporta pedido + documento extraído (.xlsx/.csv/.pdf)
 RESPOSTA_MAXIMA = 1500
 ENCAMINHADO = "Encaminhei para o gestor."
 SEM_RESPOSTA = "Não consegui responder agora. Tente novamente em instantes."
@@ -390,7 +391,7 @@ class Grupos:
                 grupo_id=grupo_cfg.id,
                 quem=quem[:80],
                 telefone=telefone,
-                texto=texto[:1500],
+                texto=texto[:TEXTO_CHAMADO_MAX],
                 chave=chave_envio,
                 responder_a=responder_a,
                 anteriores=anteriores,
@@ -568,15 +569,104 @@ def registro(
     return saida
 
 
+def _processar_documento_grupo(
+    grupos_svc: Grupos,
+    doc_msg: Recebida,
+    legenda: str,
+    baixar_midia: Callable[[str], tuple[bytes, str, str]],
+    responder_com: Recebida,
+) -> None:
+    """Baixa e extrai `.xlsx`, `.csv` ou `.pdf` sob demanda em thread separada e enfileira."""
+    from dataclasses import replace
+
+    from zervis.atendimento import grupos_midia
+
+    try:
+        dados, mime_dl, nome_dl = baixar_midia(doc_msg.id)
+        nome_ref = doc_msg.arquivo or nome_dl
+        mime_ref = doc_msg.mime or mime_dl
+        nome, conteudo = grupos_midia.extrair_documento(dados, nome_ref, mime_ref)
+    except grupos_midia.DocumentoErro as erro:
+        log.info("grupos: documento recusado (%s)", erro)
+        with contextlib.suppress(Exception):
+            grupos_svc.enviar(responder_com.chat, str(erro), f"doc:{responder_com.id[-40:]}")
+        return
+    except Exception as erro:
+        log.warning("grupos: documento não baixado (%s)", erro)
+        with contextlib.suppress(Exception):
+            grupos_svc.enviar(
+                responder_com.chat,
+                "Não consegui baixar esse documento agora. Tente enviar novamente em instantes.",
+                f"doc-erro:{responder_com.id[-40:]}",
+            )
+        return
+    texto_final = grupos_midia.formatar_pedido_com_documento(legenda, nome, conteudo)
+    grupos_svc.receber(replace(responder_com, texto=texto_final, midia="", chama=True))
+
+
 def receber_ou_transcrever(
     grupos_svc: Grupos,
     r: Recebida,
     baixar_audio: Callable[[str], tuple[bytes, str]] | None,
     chave_deepgram: Callable[[], str | None],
+    *,
+    baixar_midia: Callable[[str], tuple[bytes, str, str]] | None = None,
+    pendentes: Any = None,
 ) -> None:
-    """Encaminha mensagens de grupo; para áudios em grupos ativos (quando chamado ou com
-    `responder_sem_chamar`), transcreve em thread separada via Deepgram antes de enfileirar."""
-    if r.midia != "audio" or r.de_mim or baixar_audio is None:
+    """Encaminha mensagens de grupo; para áudios (Deepgram) e documentos `.xlsx`/`.csv`/`.pdf` em
+    grupos ativos, processa sob demanda em thread separada antes de enfileirar."""
+    from zervis.atendimento import grupos_midia
+
+    fila_docs: grupos_midia.DocumentosPendentes = pendentes or grupos_midia.PENDENTES_PADRAO
+
+    if r.de_mim:
+        grupos_svc.receber(r)
+        return
+
+    if r.midia == "document" and baixar_midia is not None:
+        achado = grupos_svc.cadastro.grupo_ativo(r.chat)
+        if achado is None:
+            return
+        _, grupo_cfg = achado
+        if not autorizado(r.telefone, grupo_cfg.autorizados):
+            return
+        if not grupo_cfg.responder_sem_chamar and not chamado(r):
+            fila_docs.registrar(r)
+            rotulo = r.arquivo or "documento"
+            grupos_svc._loop.call_soon_threadsafe(
+                grupos_svc._anotar, r.chat, "grupo", r.nome, f"[enviou documento: {rotulo}]"
+            )
+            return
+        if not grupos_midia.extensao_documento(r.arquivo, r.mime):
+            with contextlib.suppress(Exception):
+                grupos_svc.enviar(r.chat, grupos_midia.AVISO_FORMATO, f"doc-fmt:{r.id[-40:]}")
+            return
+        threading.Thread(
+            target=_processar_documento_grupo,
+            args=(grupos_svc, r, r.texto, baixar_midia, r),
+            name="grupos-doc",
+            daemon=True,
+        ).start()
+        return
+
+    if not r.midia and baixar_midia is not None:
+        achado = grupos_svc.cadastro.grupo_ativo(r.chat)
+        if achado is not None:
+            _, grupo_cfg = achado
+            if (
+                (grupo_cfg.responder_sem_chamar or chamado(r))
+                and autorizado(r.telefone, grupo_cfg.autorizados)
+                and (doc_pend := fila_docs.pegar(r)) is not None
+            ):
+                threading.Thread(
+                    target=_processar_documento_grupo,
+                    args=(grupos_svc, doc_pend, r.texto, baixar_midia, r),
+                    name="grupos-doc",
+                    daemon=True,
+                ).start()
+                return
+
+    if r.midia != "audio" or baixar_audio is None:
         grupos_svc.receber(r)
         return
     achado = grupos_svc.cadastro.grupo_ativo(r.chat)

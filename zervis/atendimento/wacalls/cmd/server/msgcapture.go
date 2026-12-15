@@ -87,6 +87,8 @@ type mensagemNormalizada struct {
 	ContactName string `json:"contact_name,omitempty"`
 	Type        string `json:"type"`            // text | media
 	Media       string `json:"media,omitempty"` // Zérvis: audio | image | video | document | sticker | other
+	FileName    string `json:"file_name,omitempty"`
+	MimeType    string `json:"mime_type,omitempty"`
 	// Zérvis (ADR 0056): no grupo, ChatJID é o grupo, e Phone/LID/PushName são de quem falou.
 	IsGroup   bool   `json:"is_group,omitempty"`
 	GroupName string `json:"group_name,omitempty"`
@@ -129,7 +131,7 @@ func tipoDaMidia(evt *events.Message) string {
 		return "image"
 	case m.GetVideoMessage() != nil:
 		return "video"
-	case m.GetDocumentMessage() != nil:
+	case documentoDaMensagem(m) != nil:
 		return "document"
 	case m.GetStickerMessage() != nil:
 		return "sticker"
@@ -146,7 +148,7 @@ func legendaDaMidia(evt *events.Message) string {
 	for _, legenda := range []string{
 		m.GetImageMessage().GetCaption(),
 		m.GetVideoMessage().GetCaption(),
-		m.GetDocumentMessage().GetCaption(),
+		documentoDaMensagem(m).GetCaption(),
 	} {
 		if t := strings.TrimSpace(legenda); t != "" {
 			return t
@@ -243,15 +245,22 @@ func (s *Session) handleMessage(evt *events.Message) {
 	eventID = idEventoEscopado(s.id, eventID)
 
 	texto, ehTexto := textoDaMensagem(evt)
-	tipo, midia := "text", ""
+	tipo, midia, nomeArquivo, mimeTipo := "text", "", "", ""
 	if !ehTexto {
-		// Registra que houve algo, sem o conteúdo. Serve para a conversa não
-		// aparecer com buracos inexplicáveis ("ela mandou um áudio aqui").
+		// Registra que houve algo, sem baixar o conteúdo automaticamente.
 		tipo, midia = "media", tipoDaMidia(evt)
 		texto = legendaDaMidia(evt)
 		if midia == "audio" && !evt.Info.IsFromMe && s.mgr.audios != nil {
 			// Só a referência, para o Zé baixar se autorizado (privado ADR 0103 ou grupo ativo).
 			s.mgr.audios.guardar(eventID, evt.Message.GetAudioMessage(), time.Now())
+		} else if midia == "document" {
+			if doc := documentoDaMensagem(evt.Message); doc != nil {
+				nomeArquivo = strings.TrimSpace(doc.GetFileName())
+				mimeTipo = strings.TrimSpace(doc.GetMimetype())
+				if !evt.Info.IsFromMe && s.mgr.midias != nil {
+					s.mgr.midias.guardar(eventID, doc, nomeArquivo, mimeTipo, doc.GetFileLength(), time.Now())
+				}
+			}
 		}
 	}
 	if len(texto) > textoMaxChars {
@@ -290,6 +299,8 @@ func (s *Session) handleMessage(evt *events.Message) {
 		ContactName: s.nomeNaAgenda(telefone, lid),
 		Type:        tipo,
 		Media:       midia,
+		FileName:    nomeArquivo,
+		MimeType:    mimeTipo,
 		IsGroup:     evt.Info.Chat.Server == types.GroupServer,
 		Content:     texto,
 		OccurredAt:  evt.Info.Timestamp.UTC().Format(time.RFC3339),
