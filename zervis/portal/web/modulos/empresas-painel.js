@@ -1,4 +1,4 @@
-import { botao, cartao, esc, item, sub, vazio } from "../painel.js";
+import { $, api, botao, cartao, confirmar, esc, item, mostrar, ocupado, sub, toast, vazio } from "../painel.js";
 import { listaGrupos } from "./empresas-grupos.js";
 
 // Submódulo da página Empresas: painel consolidado por empresa (relatórios agendados e envio
@@ -12,14 +12,12 @@ function dataCurta(quando) {
   return d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
-/** @param {any} e @param {any | null} hist @param {boolean} carregando */
-export function painelEmpresa(e, hist, carregando) {
+/** @param {any} e @param {any | null} hist @param {boolean} carregando @param {boolean} [embutido] */
+export function painelEmpresa(e, hist, carregando, embutido = false) {
   const gs = listaGrupos(e);
   if (carregando && !hist) {
-    return cartao(
-      `Painel de ${esc(e.nome)}`,
-      `<div class="linha" style="margin-bottom:10px">${botao("Fechar", "empresa-painel-fechar", "", "discreta")}</div>${sub("Carregando histórico e relatórios…")}`,
-    );
+    const corpo = `${embutido ? "" : `<div class="linha">${botao("Fechar", "empresa-painel-fechar", "", "discreta")}</div>`}${sub("Carregando histórico e relatórios…")}`;
+    return embutido ? `<div class="emp-bloco">${corpo}</div>` : cartao(`Painel de ${esc(e.nome)}`, corpo);
   }
   const dados = hist || { vitrine_arquivos: [], conversas: [], encaminhados: [], relatorios: [], agendados: [] };
   const arquivos = Array.isArray(dados.vitrine_arquivos) ? dados.vitrine_arquivos : [];
@@ -36,10 +34,10 @@ export function painelEmpresa(e, hist, carregando) {
     : `<label>Arquivo da vitrine (.md ou .txt)<input id="relatorio-arquivo" placeholder="relatorio-diario.md" autocomplete="off"></label>`;
 
   const formRelatorio = gs.length
-    ? `<div class="cartao" style="margin:12px 0">
-        <strong>Relatórios no grupo</strong>
+    ? `<div class="emp-bloco">
+        <h3 class="subtitulo">Relatórios no grupo</h3>
         ${sub("Envia um arquivo da vitrine desta empresa ao grupo escolhido, no horário agendado ou agora.")}
-        <div class="campos" style="margin-top:10px">
+        <div class="emp-campos">
           <label>Grupo destino<select id="relatorio-grupo">${opcoesGrupo}</select></label>
           ${campoArquivo}
           <label>Agenda<input id="relatorio-agenda" placeholder="cron 0 8 * * * ou a cada 24h" autocomplete="off"></label>
@@ -51,7 +49,7 @@ export function painelEmpresa(e, hist, carregando) {
         </div>
         <p class="resultado" id="resultado-relatorio"></p>
       </div>`
-    : sub("Cadastre ao menos um grupo na empresa para agendar ou enviar relatórios.");
+    : `<div class="emp-bloco">${sub("Cadastre ao menos um grupo na aba Grupos e acessos para agendar ou enviar relatórios.")}</div>`;
 
   const listaAgendados = agendados.length
     ? agendados.map((a) => {
@@ -90,21 +88,64 @@ export function painelEmpresa(e, hist, carregando) {
     }).join("")
     : vazio("Nenhuma conversa registrada nos grupos desta empresa.");
 
-  const resumoEnc = encaminhados.length ? ` (${encaminhados.length} encaminhados ao gestor)` : "";
-
-  return cartao(
-    `Painel de ${esc(e.nome)}`,
-    `<div class="linha" style="margin-bottom:12px">
-      ${botao("Exportar JSON", "empresa-exportar", `data-id="${esc(e.id)}"`, "discreta")}
-      ${botao("Apagar dados (LGPD)", "empresa-apagar-dados", `data-id="${esc(e.id)}"`, "discreta")}
-      ${botao("Fechar", "empresa-painel-fechar", "", "discreta")}
-    </div>
+  const resumoEnc = encaminhados.length ? ` · ${encaminhados.length} encaminhados` : "";
+  const acoesTopo = `<div class="linha">
+    ${botao("Exportar JSON", "empresa-exportar", `data-id="${esc(e.id)}"`, "discreta")}
+    ${botao("Apagar dados (LGPD)", "empresa-apagar-dados", `data-id="${esc(e.id)}"`, "discreta")}
+    ${embutido ? "" : botao("Fechar", "empresa-painel-fechar", "", "discreta")}
+  </div>`;
+  const conteudo = `${acoesTopo}
     ${formRelatorio}
-    <strong style="display:block;margin:14px 0 6px">Agendamentos (${agendados.length})</strong>
-    <div class="lista">${listaAgendados}</div>
-    <strong style="display:block;margin:14px 0 6px">Relatórios enviados (${relatorios.length})</strong>
-    <div class="lista">${listaEnviados}</div>
-    <strong style="display:block;margin:14px 0 6px">Conversas recentes (${conversas.length})${resumoEnc}</strong>
-    <div class="lista">${listaConversas}</div>`,
-  );
+    <div class="emp-bloco"><h3 class="subtitulo">Agendamentos (${agendados.length})</h3><div class="lista">${listaAgendados}</div></div>
+    <div class="emp-bloco"><h3 class="subtitulo">Relatórios enviados (${relatorios.length})</h3><div class="lista">${listaEnviados}</div></div>
+    <div class="emp-bloco"><h3 class="subtitulo">Conversas recentes (${conversas.length}${resumoEnc})</h3><div class="lista">${listaConversas}</div></div>`;
+  return embutido ? conteudo : cartao(`Painel de ${esc(e.nome)}`, conteudo);
+}
+
+/** Ações da aba Relatórios e histórico (agendamentos, envio imediato e LGPD).
+ * @param {{empresaId: () => string, setHistorico: (h: any) => void, aposApagar: () => Promise<void>}} ctx */
+export function acoesPainelEmpresa(ctx) {
+  /** @param {HTMLButtonElement} b @param {string} rota */
+  const enviarRelatorio = async (b, rota) => {
+    const empresa_id = b.dataset.empresa || ctx.empresaId();
+    const dados = {
+      empresa_id,
+      grupo_id: /** @type {HTMLSelectElement} */ ($("relatorio-grupo"))?.value || "",
+      arquivo: /** @type {HTMLInputElement | HTMLSelectElement} */ ($("relatorio-arquivo"))?.value || "",
+      agenda: /** @type {HTMLInputElement} */ ($("relatorio-agenda"))?.value || "",
+      cabecalho: /** @type {HTMLInputElement} */ ($("relatorio-cabecalho"))?.value || "",
+    };
+    try {
+      const h = await ocupado(b, () => api(rota, dados));
+      toast(h.aviso || "Concluído.");
+      ctx.setHistorico(h);
+    } catch (erro) { mostrar("resultado-relatorio", false, erro.message); }
+  };
+  return {
+    "empresa-relatorio-agendar": (/** @type {HTMLButtonElement} */ b) => enviarRelatorio(b, "empresas/relatorio/agendar"),
+    "empresa-relatorio-enviar": (/** @type {HTMLButtonElement} */ b) => enviarRelatorio(b, "empresas/relatorio/enviar"),
+    "empresa-relatorio-remover": (/** @type {HTMLButtonElement} */ b) => confirmar(b, "Remover agendamento?", async () => {
+      const h = await api("empresas/relatorio/remover", { empresa_id: b.dataset.empresa || ctx.empresaId(), job_id: b.dataset.job || "" });
+      toast(h.aviso || "Agendamento removido.");
+      ctx.setHistorico(h);
+    }),
+    "empresa-exportar": async (/** @type {HTMLButtonElement} */ b) => {
+      try {
+        const res = await ocupado(b, () => api("empresas/exportar", { id: b.dataset.id || "" }));
+        const blob = new Blob([JSON.stringify(res.dados, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = res.arquivo || "empresa-dados.json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        toast("Exportação concluída.");
+      } catch (erro) { toast(erro.message); }
+    },
+    "empresa-apagar-dados": (/** @type {HTMLButtonElement} */ b) => confirmar(b, "Apagar histórico, relatórios, vitrine e consumo desta empresa?", async () => {
+      await api("empresas/dados/apagar", { id: b.dataset.id || "" });
+      toast("Dados apagados.");
+      await ctx.aposApagar();
+    }),
+  };
 }

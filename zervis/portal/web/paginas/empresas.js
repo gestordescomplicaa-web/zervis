@@ -1,29 +1,27 @@
 import { ACOES } from "../modulos/acoes.js";
-import { acoesRecursosEmpresa, blocoAprovacoes, listaAcoesApp, listaGrupos, opcoesGrupoWa, painelGrupos, resumoCota } from "../modulos/empresas-grupos.js";
-import { painelEmpresa } from "../modulos/empresas-painel.js";
+import { acoesRecursosEmpresa, blocoAprovacoes, garantirEstiloEmpresas, listaGrupos, opcoesGrupoWa, resumoCota, workspaceEmpresa } from "../modulos/empresas-grupos.js";
+import { acoesPainelEmpresa, painelEmpresa } from "../modulos/empresas-painel.js";
 import { PAGINAS, $, api, botao, cabeca, cartao, confirmar, esc, item, mostrar, ocupado, sub, toast, vazio } from "../painel.js";
 
-// As empresas geridas (ADR 0105, 0108 e Harness Corporativo): múltiplos grupos de WhatsApp por
-// área (ex.: Financeiro, Design, Estratégia), motor por empresa, conectores MCP / Apps Composio
-// escopados por setor, vitrine e limites de tokens por grupo e por empresa.
+// As empresas geridas (ADR 0105, 0108 e Harness Corporativo): workspace unificado com abas
+// (Grupos e acessos, MCP e Apps, Dados da empresa, Relatórios e histórico).
 
 /** @type {{empresas: any[], pastas: string[], motores?: any[], aprovacoes?: any[]}} */
 let ultimo = { empresas: [], pastas: [], motores: [], aprovacoes: [] };
 /** @type {any[] | null} */
 let gruposWa = null;
-/** A empresa em edição ("" = nova), ou null com o formulário fechado. @type {string | null} */
-let editando = null;
-/** A empresa cuja lista de grupos está aberta, ou null. @type {string | null} */
-let gerindoGrupos = null;
-/** O grupo em edição dentro de `gerindoGrupos` ("" = novo), ou null. @type {string | null} */
+/** Empresa aberta no workspace ("" = criando nova, null = nenhuma aberta). @type {string | null} */
+let empresaAberta = null;
+/** Aba ativa dentro do workspace: "grupos" | "recursos" | "dados" | "painel". */
+let abaEmpresa = "grupos";
+/** O grupo em edição dentro da aba Grupos ("" = novo, null = fechado). @type {string | null} */
 let editandoGrupo = null;
-/** A empresa cujo painel consolidado (relatórios/histórico/LGPD) está aberto. @type {string | null} */
-let vendoPainel = null;
 /** @type {any | null} */
 let historicoAtual = null;
 let carregandoPainel = false;
 /** @type {any[] | null} */
 let catalogoApps = null;
+let ouvinteAutoModo = false;
 
 /** @param {any} e */
 const estado = (e) => !listaGrupos(e).length ? ["Sem grupo", ""] : e.ligada ? ["Ligada", "bom"] : ["Desligada", ""];
@@ -73,209 +71,209 @@ function linhaEmpresa(e) {
   return item(`${esc(e.nome)} <span class="etiqueta ${classe}">${rotulo}</span>`, detalhes, botoes);
 }
 
-function formulario() {
-  const e = ultimo.empresas.find((x) => x.id === editando) || { nome: "", grupo: "", grupo_nome: "", pasta: "", ligada: false, sobre: "", limite_tokens_mes: 0, motor: "", modelo: "", grupos: [] };
-  const multi = listaGrupos(e).length > 1;
-  const pastas = [...new Set([e.pasta, ...ultimo.pastas].filter(Boolean))];
+/** @param {any | null} e */
+function camposDadosEmpresa(e) {
+  const dados = e || { nome: "", grupo: "", grupo_nome: "", pasta: "", ligada: false, sobre: "", limite_tokens_mes: 0, motor: "", modelo: "", grupos: [] };
+  const multi = listaGrupos(dados).length > 1;
+  const pastas = [...new Set([dados.pasta, ...ultimo.pastas].filter(Boolean))];
   const campoGrupo = multi
-    ? `<label>Grupos configurados<input value="${listaGrupos(e).length} grupos (gerencie no botão Grupos)" disabled></label>`
-    : `<label>Grupo do WhatsApp<select id="empresa-grupo">${opcoesGrupoWa(gruposWa, e.grupo || "", e.grupo_nome || "")}</select></label>`;
-  return cartao(editando ? "Editar empresa" : "Nova empresa", `
-  <div class="campos">
-    <label>Nome<input id="empresa-nome" value="${esc(e.nome)}" maxlength="60" autocomplete="off"></label>
+    ? `<label>Grupos configurados<input value="${listaGrupos(dados).length} grupos (gerencie na aba Grupos e acessos)" disabled></label>`
+    : `<label>Grupo do WhatsApp<select id="empresa-grupo">${opcoesGrupoWa(gruposWa, dados.grupo || "", dados.grupo_nome || "")}</select></label>`;
+  return `<div class="emp-campos">
+    <label>Nome<input id="empresa-nome" value="${esc(dados.nome)}" maxlength="60" autocomplete="off"></label>
     ${campoGrupo}
-    <label>Projeto<select id="empresa-pasta"><option value="">Nenhum</option>${pastas.map((p) => `<option value="${esc(p)}" ${p === e.pasta ? "selected" : ""}>${esc(p)}</option>`).join("")}</select></label>
-    <label>Motor / modelo<select id="empresa-motor">${opcoesMotor(e.motor || "", e.modelo || "")}</select></label>
-    <label>Limite mensal de tokens (0 = livre)<input id="empresa-limite-mes" type="number" min="0" step="1000" value="${Number(e.limite_tokens_mes || 0)}"></label>
-    <label class="interruptor"><input type="checkbox" id="empresa-ligada" ${e.ligada ? "checked" : ""}> Ligada</label>
-    <label class="largo">O que os grupos podem saber<textarea id="empresa-sobre" rows="6" maxlength="8000" placeholder="Serviços, horários, políticas e perguntas frequentes da empresa.">${esc(e.sobre || "")}</textarea></label>
+    <label>Projeto (opcional)<select id="empresa-pasta"><option value="">Automático (isolado na empresa)</option>${pastas.map((p) => `<option value="${esc(p)}" ${p === dados.pasta ? "selected" : ""}>${esc(p)}</option>`).join("")}</select></label>
+    <label>Motor / modelo<select id="empresa-motor">${opcoesMotor(dados.motor || "", dados.modelo || "")}</select></label>
+    <label>Limite mensal de tokens (0 = livre)<input id="empresa-limite-mes" type="number" min="0" step="1000" value="${Number(dados.limite_tokens_mes || 0)}"></label>
+    <label class="interruptor"><input type="checkbox" id="empresa-ligada" ${dados.ligada ? "checked" : ""}> Empresa ligada</label>
+    <label class="largo">O que os grupos podem saber (Vitrine)<textarea id="empresa-sobre" rows="6" maxlength="8000" placeholder="Serviços, horários, políticas e perguntas frequentes da empresa.">${esc(dados.sobre || "")}</textarea></label>
   </div>
-  ${sub("Ligada: responde nos grupos ativos quando mencionada (@Zé ou resposta). Sem motor fixo, segue o Switch Auto configurado em <a href=\"#modelos\">Modelos</a>.")}
-  <div class="linha">${botao("Salvar", "empresa-salvar", "", "principal")}${botao("Cancelar", "empresa-cancelar", "", "discreta")}</div>
-  <p class="resultado" id="resultado-empresa"></p>`);
+  ${sub("Sem motor fixo, segue o Switch Auto de <a href=\"#modelos\">Modelos</a>. Para conectar MCP e Apps ou liberar leitura/execução, use as abas <b>MCP e Apps</b> e <b>Grupos e acessos</b> acima.")}
+  <div class="linha">${botao("Salvar", "empresa-salvar", "", "principal")}${e ? "" : botao("Cancelar", "empresa-cancelar", "", "discreta")}</div>
+  <p class="resultado" id="resultado-empresa"></p>`;
 }
 
 function desenhar() {
   const lugar = $("empresas");
   if (!lugar) return;
   const lista = ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.");
-  const empGrupos = gerindoGrupos ? ultimo.empresas.find((x) => x.id === gerindoGrupos) : null;
-  const empPainel = vendoPainel ? ultimo.empresas.find((x) => x.id === vendoPainel) : null;
+  let topo = "";
+  if (empresaAberta === "") {
+    topo = cartao("Nova empresa", camposDadosEmpresa(null));
+  } else if (empresaAberta) {
+    const emp = ultimo.empresas.find((x) => x.id === empresaAberta);
+    if (emp) {
+      topo = workspaceEmpresa(emp, abaEmpresa, {
+        editandoGrupo,
+        gruposWa,
+        catalogoApps,
+        formDados: camposDadosEmpresa(emp),
+        blocoPainel: painelEmpresa(emp, historicoAtual, carregandoPainel, true),
+      });
+    }
+  }
   lugar.innerHTML =
     blocoAprovacoes(ultimo.aprovacoes)
-    + (editando === null ? "" : formulario())
-    + (empPainel ? painelEmpresa(empPainel, historicoAtual, carregandoPainel) : "")
-    + (empGrupos ? painelGrupos(empGrupos, editandoGrupo, gruposWa, catalogoApps) : "")
+    + topo
     + cartao("", `<div class="lista">${lista}</div>`);
 }
 
-/** Os grupos do número do Zé, uma vez por abertura do formulário. */
+/** Atualiza só o `<select>` de grupos do WhatsApp sem redesenhar nem perder o que já foi marcado. */
 async function carregarGrupos(alvoResultado = "resultado-empresa") {
   try {
     gruposWa = (await api("empresas/grupos", {})).grupos;
-    desenhar();
+    const selGrupo = /** @type {HTMLSelectElement | null} */ ($("grupo-chat"));
+    const selEmp = /** @type {HTMLSelectElement | null} */ ($("empresa-grupo"));
+    const alvo = selGrupo || selEmp;
+    if (alvo) {
+      const atual = alvo.value;
+      const nomeAtual = alvo.selectedOptions[0]?.dataset.nome || alvo.selectedOptions[0]?.textContent || "";
+      alvo.innerHTML = opcoesGrupoWa(gruposWa, atual, nomeAtual);
+    }
   } catch (erro) {
     gruposWa = [];
-    desenhar();
     mostrar(alvoResultado, false, erro.message);
   }
 }
 
 /** @param {string} id */
-function abrir(id) {
-  editando = id;
-  gerindoGrupos = null;
-  editandoGrupo = null;
-  vendoPainel = null;
+async function carregarHistorico(id) {
   historicoAtual = null;
-  gruposWa = null;
+  carregandoPainel = true;
   desenhar();
-  $("empresa-nome")?.focus();
-  carregarGrupos("resultado-empresa");
+  try {
+    historicoAtual = await api("empresas/historico", { id });
+  } catch (erro) {
+    toast(erro.message);
+  } finally {
+    carregandoPainel = false;
+    desenhar();
+  }
 }
 
-PAGINAS.empresas = async () => {
-  ultimo = await api("empresas");
-  editando = null;
-  gerindoGrupos = null;
+/** @param {string} id @param {string} aba */
+function abrirEmpresa(id, aba) {
+  empresaAberta = id;
+  abaEmpresa = aba;
   editandoGrupo = null;
-  vendoPainel = null;
   historicoAtual = null;
   carregandoPainel = false;
   catalogoApps = null;
-  return `${cabeca("Empresas", botao("Adicionar empresa", "empresa-nova", "", "principal"))}${sub("Empresas geridas, grupos de WhatsApp por área, conectores e cotas de tokens.")}<div id="empresas">${blocoAprovacoes(ultimo.aprovacoes)}${cartao("", `<div class="lista">${ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.")}</div>`)}</div>`;
+  desenhar();
+  $("workspace-empresa")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function garantirOuvinteAutoModo() {
+  if (ouvinteAutoModo) return;
+  ouvinteAutoModo = true;
+  document.addEventListener("change", (ev) => {
+    const alvo = /** @type {HTMLInputElement | null} */ (ev.target);
+    if (!alvo || alvo.type !== "checkbox" || !alvo.checked) return;
+    if (alvo.name !== "grupo-conector" && alvo.name !== "grupo-app") return;
+    const vitrine = /** @type {HTMLInputElement | null} */ (document.querySelector('input[name="grupo-modo"][value="vitrine"]'));
+    const leitura = /** @type {HTMLInputElement | null} */ (document.querySelector('input[name="grupo-modo"][value="leitura_conectores"]'));
+    if (vitrine?.checked && leitura) {
+      leitura.checked = true;
+      toast("Modo ajustado para Leitura de MCP e Apps.");
+    }
+  });
+}
+
+PAGINAS.empresas = async () => {
+  garantirEstiloEmpresas();
+  garantirOuvinteAutoModo();
+  ultimo = await api("empresas");
+  empresaAberta = null;
+  abaEmpresa = "grupos";
+  editandoGrupo = null;
+  historicoAtual = null;
+  carregandoPainel = false;
+  catalogoApps = null;
+  return `${cabeca("Empresas", botao("Adicionar empresa", "empresa-nova", "", "principal"))}${sub("Gerencie cada empresa num só lugar: grupos de WhatsApp, conectores MCP, Apps Composio, permissões e relatórios.")}<div id="empresas">${blocoAprovacoes(ultimo.aprovacoes)}${cartao("", `<div class="lista">${ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.")}</div>`)}</div>`;
 };
 
 Object.assign(ACOES, acoesRecursosEmpresa({
   atualizar: (dados) => { ultimo = dados; desenhar(); },
   setCatalogo: (lista) => { catalogoApps = lista; desenhar(); },
   recarregar: async () => { ultimo = await api("empresas"); desenhar(); },
+}), acoesPainelEmpresa({
+  empresaId: () => empresaAberta || "",
+  setHistorico: (h) => { historicoAtual = h; desenhar(); },
+  aposApagar: async () => {
+    ultimo = await api("empresas");
+    historicoAtual = null;
+    empresaAberta = null;
+    editandoGrupo = null;
+    desenhar();
+  },
 }), {
-  "empresa-painel": async (/** @type {HTMLButtonElement} */ b) => {
-    const id = b.dataset.id || "";
-    editando = null;
-    gerindoGrupos = null;
-    editandoGrupo = null;
-    vendoPainel = id;
-    historicoAtual = null;
-    carregandoPainel = true;
-    desenhar();
-    try {
-      historicoAtual = await api("empresas/historico", { id });
-    } catch (erro) {
-      toast(erro.message);
-    } finally {
-      carregandoPainel = false;
-      desenhar();
+  "empresa-fechar": () => { empresaAberta = null; editandoGrupo = null; desenhar(); },
+  "empresa-cancelar": () => { empresaAberta = null; desenhar(); },
+  "empresa-aba": (/** @type {HTMLButtonElement} */ b) => {
+    const nova = b.dataset.aba || "grupos";
+    abaEmpresa = nova;
+    if (nova !== "grupos") editandoGrupo = null;
+    if (nova === "painel" && empresaAberta && !historicoAtual) {
+      carregarHistorico(empresaAberta);
+      return;
     }
-  },
-  "empresa-painel-fechar": () => { vendoPainel = null; historicoAtual = null; desenhar(); },
-  "empresa-relatorio-agendar": async (/** @type {HTMLButtonElement} */ b) => {
-    const empresa_id = b.dataset.empresa || vendoPainel || "";
-    const dados = {
-      empresa_id,
-      grupo_id: /** @type {HTMLSelectElement} */ ($("relatorio-grupo"))?.value || "",
-      arquivo: /** @type {HTMLInputElement | HTMLSelectElement} */ ($("relatorio-arquivo"))?.value || "",
-      agenda: /** @type {HTMLInputElement} */ ($("relatorio-agenda"))?.value || "",
-      cabecalho: /** @type {HTMLInputElement} */ ($("relatorio-cabecalho"))?.value || "",
-    };
-    try {
-      historicoAtual = await ocupado(b, () => api("empresas/relatorio/agendar", dados));
-      toast(historicoAtual.aviso || "Relatório agendado.");
-      desenhar();
-    } catch (erro) { mostrar("resultado-relatorio", false, erro.message); }
-  },
-  "empresa-relatorio-enviar": async (/** @type {HTMLButtonElement} */ b) => {
-    const empresa_id = b.dataset.empresa || vendoPainel || "";
-    const dados = {
-      empresa_id,
-      grupo_id: /** @type {HTMLSelectElement} */ ($("relatorio-grupo"))?.value || "",
-      arquivo: /** @type {HTMLInputElement | HTMLSelectElement} */ ($("relatorio-arquivo"))?.value || "",
-      cabecalho: /** @type {HTMLInputElement} */ ($("relatorio-cabecalho"))?.value || "",
-    };
-    try {
-      historicoAtual = await ocupado(b, () => api("empresas/relatorio/enviar", dados));
-      toast(historicoAtual.aviso || "Relatório enviado.");
-      desenhar();
-    } catch (erro) { mostrar("resultado-relatorio", false, erro.message); }
-  },
-  "empresa-relatorio-remover": (/** @type {HTMLButtonElement} */ b) => confirmar(b, "Remover agendamento?", async () => {
-    const empresa_id = b.dataset.empresa || vendoPainel || "";
-    historicoAtual = await api("empresas/relatorio/remover", { empresa_id, job_id: b.dataset.job || "" });
-    toast(historicoAtual.aviso || "Agendamento removido.");
     desenhar();
-  }),
-  "empresa-exportar": async (/** @type {HTMLButtonElement} */ b) => {
-    try {
-      const res = await ocupado(b, () => api("empresas/exportar", { id: b.dataset.id || "" }));
-      const blob = new Blob([JSON.stringify(res.dados, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = res.arquivo || "empresa-dados.json";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast("Exportação gerada.");
-    } catch (erro) { toast(erro.message); }
+    if (nova === "dados" && gruposWa === null) carregarGrupos("resultado-empresa");
   },
-  "empresa-apagar-dados": (/** @type {HTMLButtonElement} */ b) => confirmar(b, "Apagar histórico, vitrine, consumo, agendamentos e cadastro desta empresa?", async () => {
-    ultimo = await api("empresas/apagar_dados", { id: b.dataset.id || "" });
-    vendoPainel = null;
-    historicoAtual = null;
-    gerindoGrupos = null;
-    editandoGrupo = null;
-    toast("Dados apagados.");
-    desenhar();
-  }),
-  "empresa-aprovacao": async (/** @type {HTMLButtonElement} */ b) => {
+  "empresa-painel": (/** @type {HTMLButtonElement} */ b) => {
     const id = b.dataset.id || "";
-    const aprovar = b.dataset.aprovar === "1";
-    try {
-      const res = await ocupado(b, () => api("conversa/aprovacao", { id, aprovar }));
-      toast(res.aviso);
-      ultimo = await api("empresas");
-      desenhar();
-    } catch (erro) { toast(erro.message); }
+    abrirEmpresa(id, "painel");
+    carregarHistorico(id);
   },
-  "empresa-nova": () => abrir(""),
-  "empresa-editar": (/** @type {HTMLButtonElement} */ b) => abrir(b.dataset.id || ""),
-  "empresa-cancelar": () => { editando = null; desenhar(); },
-  "empresa-grupos": (/** @type {HTMLButtonElement} */ b) => {
-    editando = null;
-    vendoPainel = null;
-    historicoAtual = null;
-    gerindoGrupos = b.dataset.id || null;
+  "empresa-painel-fechar": () => { empresaAberta = null; historicoAtual = null; desenhar(); },
+  "empresa-grupos": (/** @type {HTMLButtonElement} */ b) => abrirEmpresa(b.dataset.id || "", "grupos"),
+  "empresa-grupos-fechar": () => { empresaAberta = null; editandoGrupo = null; desenhar(); },
+  "empresa-nova": () => {
+    empresaAberta = "";
+    abaEmpresa = "dados";
     editandoGrupo = null;
+    gruposWa = null;
     desenhar();
+    $("empresa-nome")?.focus();
+    carregarGrupos("resultado-empresa");
   },
-  "empresa-grupos-fechar": () => { gerindoGrupos = null; editandoGrupo = null; desenhar(); },
+  "empresa-editar": (/** @type {HTMLButtonElement} */ b) => {
+    abrirEmpresa(b.dataset.id || "", "dados");
+    gruposWa = null;
+    carregarGrupos("resultado-empresa");
+  },
   "empresa-grupo-novo": (/** @type {HTMLButtonElement} */ b) => {
-    gerindoGrupos = b.dataset.empresa || gerindoGrupos;
+    empresaAberta = b.dataset.empresa || empresaAberta;
+    abaEmpresa = "grupos";
     editandoGrupo = "";
     gruposWa = null;
     desenhar();
+    $("form-grupo-empresa")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     carregarGrupos("resultado-grupo");
   },
   "empresa-grupo-editar": (/** @type {HTMLButtonElement} */ b) => {
-    gerindoGrupos = b.dataset.empresa || gerindoGrupos;
+    empresaAberta = b.dataset.empresa || empresaAberta;
+    abaEmpresa = "grupos";
     editandoGrupo = b.dataset.grupo || "";
     gruposWa = null;
     desenhar();
+    $("form-grupo-empresa")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     carregarGrupos("resultado-grupo");
   },
   "empresa-grupo-cancelar": () => { editandoGrupo = null; desenhar(); },
   "empresa-grupo-salvar": async (/** @type {HTMLButtonElement} */ b) => {
     const sel = /** @type {HTMLSelectElement} */ ($("grupo-chat"));
     const escolhido = sel?.selectedOptions[0];
+    const modoEl = /** @type {HTMLInputElement | null} */ (document.querySelector('input[name="grupo-modo"]:checked'));
     const conectores = [...document.querySelectorAll('input[name="grupo-conector"]:checked')].map((el) => /** @type {HTMLInputElement} */ (el).value);
     const apps = [...document.querySelectorAll('input[name="grupo-app"]:checked')].map((el) => /** @type {HTMLInputElement} */ (el).value);
     const dados = {
-      empresa_id: b.dataset.empresa || gerindoGrupos || "",
+      empresa_id: b.dataset.empresa || empresaAberta || "",
       grupo_id: editandoGrupo || "",
       chat: sel?.value || "",
       nome: escolhido?.dataset.nome || escolhido?.textContent || "",
       area: /** @type {HTMLInputElement} */ ($("grupo-area")).value,
-      modo: /** @type {HTMLSelectElement} */ ($("grupo-modo")).value,
+      modo: modoEl?.value || "vitrine",
       conectores,
       apps,
       limite_tokens_dia: Number(/** @type {HTMLInputElement} */ ($("grupo-limite-dia")).value || 0),
@@ -293,34 +291,25 @@ Object.assign(ACOES, acoesRecursosEmpresa({
     try {
       ultimo = await ocupado(b, () => api("empresas/grupo/salvar", dados));
       editandoGrupo = null;
+      toast("Grupo salvo.");
       desenhar();
     } catch (erro) { mostrar("resultado-grupo", false, erro.message); }
-  },
-  "empresa-app-acoes": async (/** @type {HTMLButtonElement} */ b) => {
-    const app = b.dataset.app || "";
-    const projeto = b.dataset.projeto || "";
-    const alvo = $("acoes-app-lista");
-    if (!app || !alvo) return;
-    try {
-      const res = await ocupado(b, () => api("apps/ferramentas", { app, projeto }));
-      alvo.innerHTML = listaAcoesApp(app, Array.isArray(res.ferramentas) ? res.ferramentas : []);
-    } catch (erro) { alvo.innerHTML = `<p class="resultado erro">${esc(erro.message)}</p>`; }
-  },
-  "empresa-acao-incluir": (/** @type {HTMLButtonElement} */ b) => {
-    const campo = /** @type {HTMLTextAreaElement | null} */ ($(b.dataset.destino || ""));
-    const slug = (b.dataset.acaoSlug || "").trim();
-    if (!campo || !slug) return;
-    const linhas = campo.value.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
-    if (!linhas.includes(slug)) {
-      campo.value = [...linhas, slug].join("\n");
-      toast(`${slug} adicionada.`);
-    }
   },
   "empresa-grupo-remover": (/** @type {HTMLButtonElement} */ b) => confirmar(b, "Remover grupo da empresa?", async () => {
     ultimo = await api("empresas/grupo/remover", { empresa_id: b.dataset.empresa, grupo_id: b.dataset.grupo });
     if (editandoGrupo === b.dataset.grupo) editandoGrupo = null;
     desenhar();
   }),
+  "empresa-aprovacao": async (/** @type {HTMLButtonElement} */ b) => {
+    const id = b.dataset.id || "";
+    const aprovar = b.dataset.aprovar === "1";
+    try {
+      const res = await ocupado(b, () => api("conversa/aprovacao", { id, aprovar }));
+      toast(res.aviso);
+      ultimo = await api("empresas");
+      desenhar();
+    } catch (erro) { toast(erro.message); }
+  },
   "empresa-salvar": async (/** @type {HTMLButtonElement} */ b) => {
     const sel = /** @type {HTMLSelectElement | null} */ ($("empresa-grupo"));
     const escolhido = sel?.selectedOptions[0];
@@ -328,7 +317,7 @@ Object.assign(ACOES, acoesRecursosEmpresa({
     const [motor, modelo] = (motorSel?.value || "").split("|");
     /** @type {Record<string, unknown>} */
     const dados = {
-      id: editando || "",
+      id: empresaAberta || "",
       nome: /** @type {HTMLInputElement} */ ($("empresa-nome")).value,
       pasta: /** @type {HTMLSelectElement} */ ($("empresa-pasta")).value,
       motor: motor || "",
@@ -343,15 +332,14 @@ Object.assign(ACOES, acoesRecursosEmpresa({
     }
     try {
       ultimo = await ocupado(b, () => api("empresas/salvar", dados));
-      editando = null;
+      if (empresaAberta === "") empresaAberta = null;
+      toast("Empresa salva.");
       desenhar();
     } catch (erro) { mostrar("resultado-empresa", false, erro.message); }
   },
   "empresa-remover": (/** @type {HTMLButtonElement} */ b) => confirmar(b, "Remover do cadastro?", async () => {
     ultimo = await api("empresas/remover", { id: b.dataset.id });
-    if (editando === b.dataset.id) editando = null;
-    if (gerindoGrupos === b.dataset.id) { gerindoGrupos = null; editandoGrupo = null; }
-    if (vendoPainel === b.dataset.id) { vendoPainel = null; historicoAtual = null; }
+    if (empresaAberta === b.dataset.id) { empresaAberta = null; editandoGrupo = null; historicoAtual = null; }
     desenhar();
   }),
 });
