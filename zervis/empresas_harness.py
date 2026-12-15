@@ -15,6 +15,7 @@ import json
 import logging
 import threading
 import time
+import weakref
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -26,7 +27,12 @@ from zervis import empresas as empresas_mod
 from zervis.apps import sessao as apps_sessao
 from zervis.atendimento import grupos as grupos_mod
 from zervis.atendimento.fila_mensagens import FilaMensagens, PoolAquecido
-from zervis.atendimento.whatsapp_texto import aviso_em_andamento, formatar_whatsapp
+from zervis.atendimento.whatsapp_texto import (
+    AVISO_TEMPO_ESGOTADO,
+    aviso_em_andamento,
+    eh_erro_provedor_cru,
+    formatar_whatsapp,
+)
 from zervis.cerebro import (
     agy,
     api_brain,
@@ -47,12 +53,16 @@ from zervis.empresas_permissoes import (
     EscopoGrupo as EscopoGrupo,
 )
 from zervis.empresas_permissoes import (
+    FreioTurno,
     RegrasSetor,
     eh_saudacao_simples,
     operador_pode_direto,
 )
 from zervis.empresas_permissoes import (
     pasta_da_empresa as pasta_da_empresa,
+)
+from zervis.empresas_permissoes import (
+    prompt_harness as prompt_harness,
 )
 from zervis.empresas_permissoes import (
     recursos_do_projeto as recursos_do_projeto,
@@ -187,71 +197,6 @@ def montar_escopo(
         regras=regras,
         operador_direto=pode_direto,
         ao_acao_direta=ao_acao_direta,
-    )
-
-
-def prompt_harness(
-    empresa: empresas_mod.Empresa,
-    grupo: empresas_mod.GrupoEmpresa,
-    conhecimento: str,
-    escopo: EscopoGrupo,
-) -> str:
-    """Prompt do agente corporativo com escopo explícito de conectores e trava de ação."""
-    base = grupos_mod.sistema(
-        empresa.nome, conhecimento, area=grupo.area, instrucoes=grupo.instrucoes
-    )
-    recursos: list[str] = []
-    if escopo.conectores_ativos:
-        rotulo_mcp = (
-            "Conectores MCP (leitura)"
-            if escopo.somente_leitura
-            else "Conectores MCP (leitura livre; escrita exige aprovação do gestor)"
-        )
-        recursos.append(f"{rotulo_mcp}: {', '.join(escopo.conectores_ativos)}")
-    if escopo.apps_ativos:
-        rotulo_app = (
-            "Apps da empresa (leitura)"
-            if escopo.somente_leitura
-            else "Apps da empresa (leitura livre; escrita exige aprovação do gestor)"
-        )
-        recursos.append(f"{rotulo_app}: {', '.join(escopo.apps_ativos)}")
-    if not recursos:
-        return base
-    extra = "\n".join(f"- {r}" for r in recursos)
-    if escopo.somente_leitura:
-        return (
-            f"{base}\n\n"
-            "Recursos de leitura desta empresa liberados para este setor:\n"
-            f"{extra}\n"
-            "- Quando a pergunta pedir dados atualizados desses sistemas, consulte a ferramenta de "
-            "leitura ANTES de responder. Nunca invente valores.\n"
-            "- Você só tem permissão de LEITURA nesses sistemas. Qualquer alteração, criação, "
-            "envio, pagamento ou exclusão continua proibida: responda que encaminhou ao gestor e "
-            "termine com [[ENCAMINHAR: resumo do pedido]]."
-        )
-    bloco_diretas = ""
-    if escopo.operador_direto and escopo.regras.rotulos_diretas:
-        lista_dir = ", ".join(escopo.regras.rotulos_diretas)
-        bloco_diretas = (
-            f"- Ações liberadas para execução direta (sem pedir aprovação do gestor): "
-            f"{lista_dir}.\n"
-        )
-    return (
-        f"{base}\n\n"
-        "Recursos desta empresa liberados para este setor (modo execução com aprovação):\n"
-        f"{extra}\n"
-        "- Consultas de leitura rodam direto: consulte a ferramenta ANTES de responder e nunca "
-        "invente valores.\n"
-        f"{bloco_diretas}"
-        "- Para outras ações de escrita nos sistemas listados acima (criar, atualizar, enviar, "
-        "disparar), chame a ferramenta certa com os parâmetros exatos do pedido: o sistema pausa "
-        "e pede a aprovação explícita do gestor no painel antes de executar.\n"
-        "- Se o gestor negar ou a aprovação expirar, informe ao grupo com clareza que a ação não "
-        "foi autorizada e nunca finja que executou.\n"
-        "- Para qualquer pedido fora dos sistemas listados acima ou bloqueado, responda que "
-        "encaminhou ao gestor e termine com [[ENCAMINHAR: resumo do pedido]].\n"
-        "- Formate sempre para WhatsApp: *negrito*, listas com • e parágrafos curtos; nunca "
-        "use tabelas Markdown (|...|) nem cabeçalhos com #."
     )
 
 
@@ -391,6 +336,7 @@ class HarnessEmpresas:
             else FilaMensagens()
         )
         self._pool = PoolAquecido(lambda c: c.close(), idle_s=idle_cerebro_s)
+        self._freios: weakref.WeakKeyDictionary[Any, FreioTurno] = weakref.WeakKeyDictionary()
         self._criar_cerebro = criar_cerebro
         self._provedor_padrao = provedor_padrao
         self._carregar_mcp = carregar_mcp
@@ -565,6 +511,10 @@ class HarnessEmpresas:
                 if self._criar_cerebro is not None
                 else criar_cerebro_grupo(empresa, escopo, pasta_estado, self._provedor_padrao())
             )
+            with contextlib.suppress(TypeError):
+                self._freios[cerebro] = escopo.freio
+        elif (freio := self._freios.get(cerebro)) is not None:
+            freio.reiniciar()
 
         async def _avisar_andamento() -> None:
             await asyncio.sleep(self._aviso_andamento_s)
@@ -590,13 +540,31 @@ class HarnessEmpresas:
                 if isinstance(ev, Texto):
                     partes.append(ev.texto)
                 elif isinstance(ev, Fim) and ev.erro:
+                    if ev.erro == "tempo_esgotado":
+                        raise TimeoutError("tempo_esgotado")
                     log.warning("harness: falha do modelo (%s)", ev.erro)
                     await self._pool.descartar(chave_pool, cerebro)
                     return False, str(ev.erro)
             uso = getattr(cerebro, "uso", None)
             modelo = str(getattr(cerebro, "modelo_usado", "") or empresa.modelo)
+        except TimeoutError:
+            log.warning(
+                "harness: tempo esgotado em %s/%s (%.0fs)", empresa.id, grupo_cfg.id, prazo_turno
+            )
+            await self._pool.descartar(chave_pool, cerebro)
+            with contextlib.suppress(Exception):
+                await asyncio.to_thread(
+                    self._enviar_msg, chat, AVISO_TEMPO_ESGOTADO, f"{chave}:timeout", responder_a
+                )
+            return True, ""
         except Exception as erro:
-            log.warning("harness: erro ao atender %s/%s (%s)", empresa.id, grupo_cfg.id, erro)
+            log.warning(
+                "harness: erro ao atender %s/%s (%s: %s)",
+                empresa.id,
+                grupo_cfg.id,
+                type(erro).__name__,
+                erro,
+            )
             await self._pool.descartar(chave_pool, cerebro)
             return False, f"{type(erro).__name__}: {erro}"
         finally:
@@ -609,10 +577,16 @@ class HarnessEmpresas:
             with contextlib.suppress(Exception):
                 await cerebro.close()
 
-        motor_usado = empresa.motor or str(
-            getattr(cerebro, "provedor_ativo", "")
-            or getattr(cerebro, "provedor_principal", "")
-            or self._provedor_padrao()
+        motor_usado = (
+            empresa.motor
+            if empresa.motor and empresa.motor.lower() != "auto"
+            else str(
+                getattr(cerebro, "provedor_atual", "")
+                or getattr(cerebro, "provedor_ativo", "")
+                or getattr(cerebro, "provedor_principal", "")
+                or empresa.motor
+                or self._provedor_padrao()
+            )
         )
         gasto = self.consumo.registrar(
             empresa.id,
@@ -623,8 +597,13 @@ class HarnessEmpresas:
             modelo=modelo,
         )
         resposta, encaminhar = grupos_mod.separar("".join(partes).strip())
-        if not resposta:
-            return False, "resposta vazia"
+        if not resposta or eh_erro_provedor_cru(resposta):
+            if resposta:
+                log.warning(
+                    "harness: bloqueado erro cru de provedor em %s/%s", empresa.id, grupo_cfg.id
+                )
+                await self._pool.descartar(chave_pool, cerebro)
+            return False, "erro_provedor_em_texto" if resposta else "resposta vazia"
         resposta = formatar_whatsapp(resposta) or resposta
         try:
             await asyncio.to_thread(self._enviar_msg, chat, resposta, chave, responder_a)

@@ -106,6 +106,37 @@ def aviso_em_andamento(quem: str, modo_execucao: bool = False) -> str:
     return f"{saud} — estou consultando os sistemas da empresa e já te retorno aqui."
 
 
+AVISO_TEMPO_ESGOTADO = (
+    "A consulta demorou mais do que o limite e foi interrompida. "
+    "Tente detalhar melhor o pedido ou peça ajuda ao gestor."
+)
+_BANNERS_PROVEDOR = (
+    "individual quota reached",
+    "quota reached",
+    "quota exceeded",
+    "please upgrade your subscription",
+    "usage limit reached",
+    "rate limit exceeded",
+    "exhausted your capacity",
+    "out of extra usage",
+    "not signed in",
+    "please sign in",
+    "authentication required",
+    "not logged in",
+)
+
+
+def eh_erro_provedor_cru(texto: str) -> bool:
+    """True quando a resposta é um banner cru de cota/login do provedor (nunca enviar ao grupo)."""
+    limpo = (texto or "").strip()
+    if not limpo or len(limpo) > 400:
+        return False
+    baixo = limpo.lstrip("⚠\ufe0f! \t\n").lower()
+    if any(b in baixo for b in _BANNERS_PROVEDOR):
+        return True
+    return "quota" in baixo and "resets in" in baixo
+
+
 def jitter_relatorio_s(empresa_id: str, grupo_id: str, maximo_s: float = 12.0) -> float:
     """Atraso determinístico por `(empresa, grupo)` para espalhar relatórios agendados no mesmo
     minuto e evitar rajada de envios simultâneos no WhatsApp."""
