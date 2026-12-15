@@ -77,6 +77,37 @@ def test_antigravity_cota_e_modelos_nao_bloqueiam_com_aguardar_false(
     ]
 
 
+def test_contas_quem_nao_esconde_antigravity_no_cache_frio(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from zervis.cerebro import contas
+
+    antigravity.esquecer()
+    liberar = threading.Event()
+
+    def agy_lento(*_args: str) -> str | None:
+        liberar.wait(timeout=5.0)
+        return None  # sem login depois que concluir
+
+    monkeypatch.setattr(antigravity, "_agy", agy_lento)
+    monkeypatch.setattr("shutil.which", lambda p: "/usr/bin/agy" if p == "agy" else None)
+    conta = contas.Contas(tmp_path / "contas.json", tmp_path / "contas").em_uso("antigravity")
+
+    # Na primeira chamada com cache frio, não esconde o Antigravity no seletor de Sessões.
+    durante = contas.quem(conta, aguardar=False)
+    assert durante["logado"] is True
+    assert "Verificando" in durante["plano"]
+
+    # Quando a leitura em segundo plano conclui sem login, passa a refletir `logado=False`.
+    liberar.set()
+    for _ in range(50):
+        if not antigravity.cota_carregando():
+            break
+        time.sleep(0.02)
+    depois = contas.quem(conta, aguardar=False)
+    assert depois["logado"] is False
+
+
 def test_lista_de_sessoes_nao_consulta_modelos_de_cada_sessao(tmp_path: Path) -> None:
     consultas_modelos: list[str] = []
 
