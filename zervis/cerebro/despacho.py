@@ -96,12 +96,27 @@ def classificar_erro(erro: Exception, provedor: str) -> str:
     if any(
         s in texto
         for s in (
+            "temporary failure in name resolution",
+            "name or service not known",
+            "nodename nor servname",
+            "network is unreachable",
+            "connection refused",
+            "connection reset",
+            "eai_again",
+            "enotfound",
+        )
+    ):
+        return f"falha_{roteamento.canonico(provedor)}"
+    if any(
+        s in texto
+        for s in (
             "acesso_invalido",
             "401",
             "403",
             "api_key_invalid",
             "invalid api key",
             "unauthorized",
+            "unauthenticated",
             "disabled claude subscription",
             "not logged",
             "auth",

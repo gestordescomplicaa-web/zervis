@@ -16,6 +16,7 @@ Invariantes fail-closed:
 from __future__ import annotations
 
 import contextlib
+import json
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -24,6 +25,8 @@ from typing import Any
 
 MAX_REGRAS_ACAO = 60
 MAX_TAMANHO_REGRA = 100
+MAX_CHAMADAS_TURNO = 14
+MAX_REPETICOES_CHAMADA = 3
 _SEPARADOR = re.compile(r"[\n,;]+")
 _MCP_PAR = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}:[A-Za-z0-9_.:/-]{1,80}$")
 _APP_SLUG = re.compile(r"^[A-Z0-9][A-Z0-9_.-]{1,80}$")
@@ -312,6 +315,41 @@ def recursos_do_projeto(pasta: str, *, conectores_empresa: tuple[str, ...] = ())
     }
 
 
+@dataclass
+class FreioTurno:
+    """Freio de chamadas por turno em grupos corporativos: impede loops infinitos de MCP/Apps."""
+
+    max_chamadas: int = MAX_CHAMADAS_TURNO
+    max_repeticoes: int = MAX_REPETICOES_CHAMADA
+    total: int = 0
+    por_assinatura: dict[tuple[str, str], int] = field(default_factory=dict)
+
+    def reiniciar(self) -> None:
+        self.total = 0
+        self.por_assinatura.clear()
+
+    def registrar(self, nome: str, argumentos: dict[str, Any]) -> str | None:
+        if self.max_chamadas > 0 and self.total >= self.max_chamadas:
+            return (
+                "Limite de consultas neste turno atingido. Pare de chamar ferramentas e responda "
+                "agora ao grupo em português do Brasil com o que já encontrou (ou informe o que "
+                "falta para o gestor ajudar)."
+            )
+        assinatura = (
+            nome,
+            json.dumps(argumentos, sort_keys=True, ensure_ascii=False, default=str)[:300],
+        )
+        repeticoes = self.por_assinatura.get(assinatura, 0)
+        if self.max_repeticoes > 0 and repeticoes >= self.max_repeticoes:
+            return (
+                "Esta mesma consulta já foi repetida várias vezes sem resultado novo. Não repita "
+                "a chamada; responda agora ao grupo em português do Brasil explicando a limitação."
+            )
+        self.total += 1
+        self.por_assinatura[assinatura] = repeticoes + 1
+        return None
+
+
 @dataclass(frozen=True)
 class EscopoGrupo:
     """Ferramentas e travas montadas para um turno de um grupo/setor específico."""
@@ -326,6 +364,7 @@ class EscopoGrupo:
     regras: RegrasSetor = field(default_factory=RegrasSetor)
     operador_direto: bool = False
     ao_acao_direta: Callable[[str, dict[str, Any], str], None] | None = None
+    freio: FreioTurno = field(default_factory=FreioTurno)
 
     def _no_escopo(self, nome: str) -> bool:
         if nome in (
@@ -357,17 +396,17 @@ class EscopoGrupo:
                     "Ação bloqueada neste grupo (somente leitura): encaminhe o pedido para o "
                     "gestor."
                 )
-            return None
+            return self.freio.registrar(nome, argumentos)
         if self.somente_leitura:
             if nome not in self.livres:
                 return (
                     "Ação bloqueada neste grupo (somente leitura): encaminhe o pedido para o "
                     "gestor."
                 )
-            return None
+            return self.freio.registrar(nome, argumentos)
         if not self._no_escopo(nome):
             return "Ferramenta fora do escopo deste grupo."
-        return None
+        return self.freio.registrar(nome, argumentos)
 
     def autoaprovar(self, nome: str, argumentos: dict[str, Any]) -> bool:
         """Em `execucao_com_aprovacao`, libera leituras livres em Apps Composio e as ações
@@ -417,3 +456,72 @@ class EscopoGrupo:
                 f": {resumo}" if resumo else ""
             )
         return None
+
+
+def prompt_harness(
+    empresa: Any,
+    grupo: Any,
+    conhecimento: str,
+    escopo: EscopoGrupo,
+) -> str:
+    """Prompt do agente corporativo com escopo explícito de conectores, idioma PT-BR e trava."""
+    from zervis.atendimento import grupos as grupos_mod
+
+    base = grupos_mod.sistema(
+        empresa.nome, conhecimento, area=grupo.area, instrucoes=grupo.instrucoes
+    )
+    recursos: list[str] = []
+    if escopo.conectores_ativos:
+        rotulo_mcp = (
+            "Conectores MCP (leitura)"
+            if escopo.somente_leitura
+            else "Conectores MCP (leitura livre; escrita exige aprovação do gestor)"
+        )
+        recursos.append(f"{rotulo_mcp}: {', '.join(escopo.conectores_ativos)}")
+    if escopo.apps_ativos:
+        rotulo_app = (
+            "Apps da empresa (leitura)"
+            if escopo.somente_leitura
+            else "Apps da empresa (leitura livre; escrita exige aprovação do gestor)"
+        )
+        recursos.append(f"{rotulo_app}: {', '.join(escopo.apps_ativos)}")
+    if not recursos:
+        return base
+    extra = "\n".join(f"- {r}" for r in recursos)
+    if escopo.somente_leitura:
+        return (
+            f"{base}\n\n"
+            "Recursos de leitura desta empresa liberados para este setor:\n"
+            f"{extra}\n"
+            "- Quando a pergunta pedir dados atualizados desses sistemas, consulte a ferramenta de "
+            "leitura ANTES de responder. Nunca invente valores.\n"
+            "- Você só tem permissão de LEITURA nesses sistemas. Qualquer alteração, criação, "
+            "envio, pagamento ou exclusão continua proibida: responda que encaminhou ao gestor e "
+            "termine com [[ENCAMINHAR: resumo do pedido]].\n"
+            "- Responda SEMPRE em português do Brasil (nunca em inglês), traduzindo qualquer "
+            "retorno técnico para texto claro de WhatsApp (*negrito*, listas com •)."
+        )
+    bloco_diretas = ""
+    if escopo.operador_direto and escopo.regras.rotulos_diretas:
+        lista_dir = ", ".join(escopo.regras.rotulos_diretas)
+        bloco_diretas = (
+            f"- Ações liberadas para execução direta (sem pedir aprovação do gestor): "
+            f"{lista_dir}.\n"
+        )
+    return (
+        f"{base}\n\n"
+        "Recursos desta empresa liberados para este setor (modo execução com aprovação):\n"
+        f"{extra}\n"
+        "- Consultas de leitura rodam direto: consulte a ferramenta ANTES de responder e nunca "
+        "invente valores.\n"
+        f"{bloco_diretas}"
+        "- Para outras ações de escrita nos sistemas listados acima (criar, atualizar, enviar, "
+        "disparar), chame a ferramenta certa com os parâmetros exatos do pedido: o sistema pausa "
+        "e pede a aprovação explícita do gestor no painel antes de executar.\n"
+        "- Se o gestor negar ou a aprovação expirar, informe ao grupo com clareza que a ação não "
+        "foi autorizada e nunca finja que executou.\n"
+        "- Para qualquer pedido fora dos sistemas listados acima ou bloqueado, responda que "
+        "encaminhou ao gestor e termine com [[ENCAMINHAR: resumo do pedido]].\n"
+        "- Responda SEMPRE em português do Brasil (nunca em inglês) e formate para WhatsApp: "
+        "*negrito*, listas com • e parágrafos curtos; nunca use tabelas Markdown (|...|) nem #."
+    )
