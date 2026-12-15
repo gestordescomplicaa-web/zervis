@@ -382,16 +382,32 @@ class ClaudeBrain:
         if entrada["hook_event_name"] != "PreToolUse":
             return {}
         nome = entrada["tool_name"]
-        if motivo := await self.segurar(nome, entrada.get("tool_input") or {}):
+        dados = entrada.get("tool_input") or {}
+        if motivo := await self.segurar(nome, dados):
             return _negado(motivo)
-        if nome not in self.livres or not self.precisa_perguntar(nome):
+        if nome not in self.livres:
             return {}
-        decisao = await self._pode_usar(
-            nome, entrada.get("tool_input") or {}, ToolPermissionContext()
-        )
+        if not self.precisa_perguntar(nome):
+            if motivo := self._prechecar(nome, dados):
+                return _negado(motivo)
+            return {}
+        decisao = await self._pode_usar(nome, dados, ToolPermissionContext())
         if isinstance(decisao, PermissionResultDeny):
             return _negado(decisao.message)
         return {}
+
+    def _prechecar(self, nome: str, entrada: dict[str, Any]) -> str | None:
+        """Aplica `prechecar` também em ferramentas livres (freio de loop e travas de setor)."""
+        if self.prechecar is None:
+            return None
+        erro = self.prechecar(nome, entrada)
+        if not erro:
+            return None
+        curto = nome.removeprefix("mcp__jarvis__")
+        titulo = atividade.titulo_da_ferramenta(nome, entrada)
+        log.info("ferramenta %s: recusada antes de perguntar (%s)", nome, erro[:80])
+        atividade.PADRAO.registrar("negada", titulo, ferramenta=curto, entrada=entrada, motivo=erro)
+        return erro
 
     async def segurar(self, nome: str, entrada: dict[str, Any]) -> str | None:
         """A vez do vigia (vale também para as livres): o motivo da recusa, já registrado."""
@@ -459,6 +475,8 @@ class ClaudeBrain:
             decisao = await self._pode_usar(nome, argumentos, ToolPermissionContext())
             if isinstance(decisao, PermissionResultDeny):
                 return False, [{"type": "text", "text": decisao.message}]
+        elif motivo := self._prechecar(nome, argumentos):
+            return False, [{"type": "text", "text": motivo}]
         try:
             resultado = await self.ponte_mcp.chamar(nome, argumentos)
         except Exception as erro:
@@ -494,11 +512,7 @@ class ClaudeBrain:
         # Falhar fechado: sem quem aprove, ou na dúvida, nega.
         curto = nome.removeprefix("mcp__jarvis__")
         titulo = atividade.titulo_da_ferramenta(nome, entrada)
-        if self.prechecar is not None and (erro := self.prechecar(nome, entrada)):
-            log.info("ferramenta %s: recusada antes de perguntar (%s)", nome, erro[:80])
-            atividade.PADRAO.registrar(
-                "negada", titulo, ferramenta=curto, entrada=entrada, motivo=erro
-            )
+        if erro := self._prechecar(nome, entrada):
             return PermissionResultDeny(message=erro)
         liberar = self.autoaprovar_de_fora if self.fonte_de_fora else self.autoaprovar
         if liberar is not None and liberar(nome, entrada):
