@@ -28,6 +28,8 @@ type SessionManager struct {
 	captura *capturaCache
 	// Zérvis (ADR 0103): as referências dos áudios recentes, para baixar sob pedido.
 	audios *audiosRecentes
+	// Zérvis: referências recentes para responder citando (reply) a mensagem exata no grupo.
+	citacoes *citacoesRecentes
 	// Mensagem de texto e' contexto acessorio. Ela nunca pode bloquear o mesmo
 	// callback do whatsmeow que entrega offer/accept/transport das chamadas.
 	msgQueue chan mensagemParaCaptura
@@ -50,6 +52,7 @@ func newSessionManager(ctx context.Context, container *sqlstore.Container, broke
 		db:        store.db,
 		captura:   novaCapturaCache(),
 		audios:    novosAudios(),
+		citacoes:  novasCitacoes(),
 		msgQueue:  make(chan mensagemParaCaptura, capturaFilaMax),
 	}
 }

@@ -31,6 +31,7 @@ from zervis import empresas as empresas_mod
 from zervis import empresas_consumo, fuso
 from zervis.atendimento import grupos as grupos_mod
 from zervis.atendimento import whatsapp
+from zervis.atendimento.whatsapp_texto import formatar_whatsapp, jitter_relatorio_s
 from zervis.automacoes import jobs as jobs_mod
 
 log = logging.getLogger(__name__)
@@ -175,6 +176,7 @@ def enviar_relatorio(
     execucao_id: str = "",
     origem: str = "agendado",
     cadastro: empresas_mod.Empresas | None = None,
+    jitter_max_s: float = 0.0,
 ) -> dict[str, Any]:
     """Lê um relatório da vitrine da empresa e envia ao grupo com chave idempotente."""
     cad = cadastro or empresas_mod.PADRAO
@@ -193,7 +195,8 @@ def enviar_relatorio(
     if not conteudo:
         raise RelatorioErro("O arquivo de relatório está vazio.")
     cab = " ".join(str(cabecalho or "").split())[:CABECALHO_MAXIMO]
-    mensagem = f"{cab}\n\n{conteudo}" if cab else conteudo
+    bruto = f"{cab}\n\n{conteudo}" if cab else conteudo
+    mensagem = formatar_whatsapp(bruto) or bruto
     if len(mensagem) > TEXTO_MAXIMO:
         mensagem = mensagem[: TEXTO_MAXIMO - 1].rstrip() + "…"
 
@@ -205,6 +208,11 @@ def enviar_relatorio(
             f"{empresa.id}:{grupo.id}:{rel}:{int(time.time())}:{mensagem[:200]}".encode()
         ).hexdigest()[:24]
         chave = f"relatorio:manual:{digest}"
+
+    if origem == "agendado" and jitter_max_s > 0:
+        atraso = jitter_relatorio_s(empresa.id, grupo.id, jitter_max_s)
+        if atraso > 0:
+            time.sleep(atraso)
 
     enviar_ao_grupo(grupo.chat, mensagem, chave)
     registro = {

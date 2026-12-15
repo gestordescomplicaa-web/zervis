@@ -257,6 +257,20 @@ func (s *Session) handleMessage(evt *events.Message) {
 	if len(texto) > textoMaxChars {
 		texto = texto[:textoMaxChars]
 	}
+	if !evt.Info.IsFromMe && s.mgr != nil && s.mgr.citacoes != nil {
+		resumo := texto
+		if resumo == "" && midia != "" {
+			resumo = "[" + midia + "]"
+		}
+		s.mgr.citacoes.guardar(
+			eventID,
+			evt.Info.ID,
+			evt.Info.Sender.ToNonAD().String(),
+			evt.Info.Chat.String(),
+			resumo,
+			time.Now(),
+		)
+	}
 
 	telefone, lid := identidades(evt)
 	direcao := "inbound"

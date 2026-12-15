@@ -26,6 +26,7 @@ from zervis import empresas as empresas_mod
 from zervis.apps import sessao as apps_sessao
 from zervis.atendimento import grupos as grupos_mod
 from zervis.atendimento.fila_mensagens import FilaMensagens, PoolAquecido
+from zervis.atendimento.whatsapp_texto import aviso_em_andamento, formatar_whatsapp
 from zervis.cerebro import (
     agy,
     api_brain,
@@ -61,6 +62,7 @@ log = logging.getLogger(__name__)
 
 TEMPO_TURNO_S = 120.0
 TEMPO_TURNO_APROVACAO_S = 720.0
+AVISO_ANDAMENTO_S = 4.5
 MAX_APROVACOES_TURNO = 3
 PREFIXO_ORIGEM = "Empresa · "
 PASTA_ESTADO = lugares.DADOS / "empresas"
@@ -247,7 +249,9 @@ def prompt_harness(
         "- Se o gestor negar ou a aprovação expirar, informe ao grupo com clareza que a ação não "
         "foi autorizada e nunca finja que executou.\n"
         "- Para qualquer pedido fora dos sistemas listados acima ou bloqueado, responda que "
-        "encaminhou ao gestor e termine com [[ENCAMINHAR: resumo do pedido]]."
+        "encaminhou ao gestor e termine com [[ENCAMINHAR: resumo do pedido]].\n"
+        "- Formate sempre para WhatsApp: *negrito*, listas com • e parágrafos curtos; nunca "
+        "use tabelas Markdown (|...|) nem cabeçalhos com #."
     )
 
 
@@ -358,7 +362,7 @@ class HarnessEmpresas:
 
     def __init__(
         self,
-        enviar_ao_grupo: Callable[[str, str, str], Any],
+        enviar_ao_grupo: Callable[..., Any],
         ao_evento: Callable[[dict[str, Any]], None],
         *,
         cadastro: empresas_mod.Empresas | None = None,
@@ -370,9 +374,11 @@ class HarnessEmpresas:
         aprovar_painel: AprovarPainel | None = None,
         fila: FilaMensagens | None = None,
         idle_cerebro_s: float = 0.0,
+        aviso_andamento_s: float = 0.0,
     ) -> None:
         self._enviar = enviar_ao_grupo
         self._ao_evento = ao_evento
+        self._aviso_andamento_s = max(0.0, float(aviso_andamento_s))
         self._cadastro = cadastro
         self._consumo = consumo or (
             empresas_consumo.ConsumoEmpresas(cadastro.pasta / "empresas-consumo.db")
@@ -424,6 +430,15 @@ class HarnessEmpresas:
             return
         self._loop.call_soon_threadsafe(self._agendar, chat)
 
+    def _enviar_msg(self, chat: str, texto: str, chave: str, responder_a: str = "") -> Any:
+        formatado = formatar_whatsapp(texto) or texto
+        if responder_a:
+            try:
+                return self._enviar(chat, formatado, chave, responder_a)
+            except TypeError:
+                pass
+        return self._enviar(chat, formatado, chave)
+
     def _agendar(self, chat: str) -> None:
         self._loop.create_task(self._drenar_chat(chat))
 
@@ -445,9 +460,10 @@ class HarnessEmpresas:
                     return
                 else:
                     chave = str(item.payload.get("chave", item.id))
+                    resp_a = str(item.payload.get("responder_a", ""))
                     with contextlib.suppress(Exception):
                         await asyncio.to_thread(
-                            self._enviar, chat, grupos_mod.SEM_RESPOSTA, f"{chave}:erro"
+                            self._enviar_msg, chat, grupos_mod.SEM_RESPOSTA, f"{chave}:erro", resp_a
                         )
 
     async def _atender(self, chat: str, evento: dict[str, Any]) -> tuple[bool, str]:
@@ -459,6 +475,7 @@ class HarnessEmpresas:
         telefone = str(evento.get("telefone", "")).strip()
         texto = str(evento.get("texto", "")).strip()
         chave = str(evento.get("chave", "")) or f"harness:{int(time.time())}"
+        responder_a = str(evento.get("responder_a", "")).strip()
         anteriores = evento.get("anteriores")
         hist = anteriores if isinstance(anteriores, list) else []
         if not texto:
@@ -476,7 +493,7 @@ class HarnessEmpresas:
             self.consumo.registrar(empresa.id, grupo_cfg.id, None, remetente=quem, bloqueado=True)
             aviso = f"{cota.motivo} Fale com o gestor para liberar mais cota."
             with contextlib.suppress(Exception):
-                await asyncio.to_thread(self._enviar, chat, aviso, chave)
+                await asyncio.to_thread(self._enviar_msg, chat, aviso, chave, responder_a)
             return True, ""
 
         pode_executar = grupo_cfg.modo == "execucao_com_aprovacao" and (
@@ -523,10 +540,13 @@ class HarnessEmpresas:
             empresa, grupo_cfg, self.cadastro.conhecimento(empresa.id), escopo
         )
         conteudo = grupos_mod.pedido(hist, texto, quem)
+        avisou_grupo = [False]
         aprovar_fn = (
             _negar_aprovacao
             if escopo.somente_leitura or self._aprovar_painel is None
-            else self._criador_aprovacao(empresa, grupo_cfg, chat, quem, chave)
+            else self._criador_aprovacao(
+                empresa, grupo_cfg, chat, quem, chave, responder_a, avisou_grupo
+            )
         )
         prazo_turno = TEMPO_TURNO_S if escopo.somente_leitura else TEMPO_TURNO_APROVACAO_S
         chave_pool = (
@@ -545,6 +565,23 @@ class HarnessEmpresas:
                 if self._criar_cerebro is not None
                 else criar_cerebro_grupo(empresa, escopo, pasta_estado, self._provedor_padrao())
             )
+
+        async def _avisar_andamento() -> None:
+            await asyncio.sleep(self._aviso_andamento_s)
+            if avisou_grupo[0]:
+                return
+            avisou_grupo[0] = True
+            msg = aviso_em_andamento(quem, not escopo.somente_leitura)
+            with contextlib.suppress(Exception):
+                await asyncio.to_thread(
+                    self._enviar_msg, chat, msg, f"{chave}:andamento", responder_a
+                )
+
+        tarefa_aviso = (
+            self._loop.create_task(_avisar_andamento())
+            if self._aviso_andamento_s > 0 and bool(escopo.mcp)
+            else None
+        )
         partes: list[str] = []
         try:
             if not reusado:
@@ -562,6 +599,10 @@ class HarnessEmpresas:
             log.warning("harness: erro ao atender %s/%s (%s)", empresa.id, grupo_cfg.id, erro)
             await self._pool.descartar(chave_pool, cerebro)
             return False, f"{type(erro).__name__}: {erro}"
+        finally:
+            avisou_grupo[0] = True
+            if tarefa_aviso is not None:
+                tarefa_aviso.cancel()
         if reusar:
             await self._pool.guardar(chave_pool, assinatura, cerebro)
         else:
@@ -584,8 +625,9 @@ class HarnessEmpresas:
         resposta, encaminhar = grupos_mod.separar("".join(partes).strip())
         if not resposta:
             return False, "resposta vazia"
+        resposta = formatar_whatsapp(resposta) or resposta
         try:
-            await asyncio.to_thread(self._enviar, chat, resposta, chave)
+            await asyncio.to_thread(self._enviar_msg, chat, resposta, chave, responder_a)
         except Exception as erro:
             log.warning("harness: resposta não enviada ao grupo (%s)", erro)
             return False, f"envio: {erro}"
@@ -641,6 +683,8 @@ class HarnessEmpresas:
         chat: str,
         quem: str,
         chave: str,
+        responder_a: str = "",
+        avisou_grupo: list[bool] | None = None,
     ) -> Callable[[str], Awaitable[Resposta]]:
         """Aprovação no painel autenticado para escritas em `execucao_com_aprovacao`
         (fail-closed)."""
@@ -666,8 +710,12 @@ class HarnessEmpresas:
                 f"Enviei para aprovação do gestor: {acao}. Assim que ele aprovar, eu executo e "
                 "aviso aqui."
             )
+            if avisou_grupo is not None:
+                avisou_grupo[0] = True
             with contextlib.suppress(Exception):
-                await asyncio.to_thread(self._enviar, chat, aviso_grupo, f"{chave}:aprov:{pedidos}")
+                await asyncio.to_thread(
+                    self._enviar_msg, chat, aviso_grupo, f"{chave}:aprov:{pedidos}", responder_a
+                )
             ev: dict[str, Any] = {
                 "tipo": "grupo_aprovacao_pendente",
                 "empresa": empresa.nome,
@@ -728,8 +776,8 @@ def do_nucleo(
                 atual._aprovar_painel = aprovar_painel
             return atual
 
-        def enviar(chat: str, texto: str, chave: str) -> Any:
-            return n.central.enviar_ao_grupo(chat, texto, chave)
+        def enviar(chat: str, texto: str, chave: str, responder_a: str = "") -> Any:
+            return n.central.enviar_ao_grupo(chat, texto, chave, responder_a=responder_a)
 
         novo = HarnessEmpresas(
             enviar,
@@ -737,6 +785,7 @@ def do_nucleo(
             provedor_padrao=lambda: str(getattr(n, "provedor", "") or "antigravity"),
             aprovar_painel=aprovar_painel,
             idle_cerebro_s=360.0,
+            aviso_andamento_s=AVISO_ANDAMENTO_S,
         )
         n.harness_empresas = novo
         return novo

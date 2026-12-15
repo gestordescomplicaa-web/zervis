@@ -40,17 +40,19 @@ type Session struct {
 	// corrida entre duas réplicas do painel usando a mesma chave idempotente sem
 	// tocar no callback de chamadas nem no fluxo de áudio.
 	agendaMessageMu sync.Mutex
+	cadencia        *cadenciadorEnvio
 }
 
 func newSession(mgr *SessionManager, id, name string, client *whatsmeow.Client) *Session {
 	s := &Session{
-		id:     id,
-		name:   name,
-		mgr:    mgr,
-		log:    mgr.log.With("session", id),
-		client: client,
-		auth:   AuthSnapshot{State: "connecting"},
-		reg:    newCallRegistry(),
+		id:       id,
+		name:     name,
+		mgr:      mgr,
+		log:      mgr.log.With("session", id),
+		client:   client,
+		auth:     AuthSnapshot{State: "connecting"},
+		reg:      newCallRegistry(),
+		cadencia: novoCadenciadorEnvio(),
 	}
 	client.AddEventHandler(s.handleEvent)
 	return s
