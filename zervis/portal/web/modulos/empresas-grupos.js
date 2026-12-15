@@ -298,7 +298,7 @@ function abaRecursos(e, catalogoApps) {
       <label class="largo">Configuração JSON do MCP ou comando curl<textarea id="empresa-mcp-texto" rows="3" placeholder='{"mcpServers":{"n8n":{"url":"https://..."}}}'></textarea></label>
       <label>Nome (opcional)<input id="empresa-mcp-nome" placeholder="n8n"></label>
     </div>
-    <div class="linha" style="margin-top:10px">${botao("Importar e vincular", "empresa-mcp-importar", `data-empresa="${esc(e.id)}"`, "discreta")}</div>
+    <div class="linha" style="margin-top:10px">${botao("Importar e vincular", "empresa-mcp-importar", `data-empresa="${esc(e.id)}"`, "discreta")}<span class="resultado" id="resultado-mcp-importar"></span></div>
   </details>`;
   const listaContas = contas.length
     ? `<div class="lista">${contas.map((c) => {
@@ -398,17 +398,28 @@ export function acoesRecursosEmpresa(ctx) {
       const id = b.dataset.empresa || "";
       const texto = (/** @type {HTMLTextAreaElement | null} */ ($("empresa-mcp-texto"))?.value || "").trim();
       const nome = (/** @type {HTMLInputElement | null} */ ($("empresa-mcp-nome"))?.value || "").trim();
-      if (!texto) { mostrar("resultado-recursos", false, "Cole o JSON ou comando curl do MCP."); return; }
+      if (!texto) { mostrar("resultado-mcp-importar", false, "Cole o JSON ou comando curl do MCP."); return; }
+      mostrar("resultado-mcp-importar", null, "Importando e testando conexão…");
       try {
-        const imp = await ocupado(b, () => api("conectores/importar", { texto, nome, novo: true }));
+        const imp = await ocupado(b, () => api("conector/importar", { texto, nome, novo: true }));
         const novos = Array.isArray(imp.testes) ? imp.testes.map((t) => String(t.nome || "")).filter(Boolean) : [];
         const atuais = [...document.querySelectorAll('input[name="empresa-conector"]:checked')]
           .map((el) => /** @type {HTMLInputElement} */ (el).value);
         const combinados = [...new Set([...atuais, ...novos])];
         const res = await api("empresas/salvar", { id, acao_recursos: "conectores", conectores: combinados });
-        toast(novos.length ? `MCP ${novos.join(", ")} importado e vinculado.` : "MCP importado.");
+        const falhas = Array.isArray(imp.testes) ? imp.testes.filter((t) => !t.ok).map((t) => `${t.nome}: ${t.erro}`) : [];
+        toast(
+          falhas.length
+            ? `MCP importado, mas falhou no teste (${falhas[0]}).`
+            : novos.length
+              ? `MCP ${novos.join(", ")} importado e vinculado. Libere as ferramentas de leitura em Conectores.`
+              : "MCP importado.",
+        );
         ctx.atualizar(res);
-      } catch (erro) { mostrar("resultado-recursos", false, erro.message); }
+      } catch (erro) {
+        mostrar("resultado-mcp-importar", false, erro.message);
+        mostrar("resultado-recursos", false, erro.message);
+      }
     },
     "empresa-app-catalogo": async (/** @type {HTMLButtonElement} */ b) => {
       try {
