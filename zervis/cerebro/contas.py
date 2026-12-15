@@ -172,6 +172,8 @@ def quem(conta: Conta, *, aguardar: bool = True) -> dict[str, Any]:
         from zervis.oficina import antigravity
 
         linhas = antigravity.cota(aguardar=aguardar)
+        if linhas is None and not aguardar and antigravity.cota_carregando():
+            return {"logado": True, "email": "", "plano": "Verificando cota…"}
         resumo = antigravity.resumo_da_cota(linhas or [])
         return {"logado": linhas is not None, "email": "", "plano": resumo}
     if conta.agente == "opencode":

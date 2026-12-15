@@ -289,6 +289,14 @@ def esquecer_se_vazio() -> None:
             _lidos.clear()
 
 
+def cota_carregando() -> bool:
+    """True quando `agy` está instalado mas a primeira leitura de `cota` ainda não terminou."""
+    if shutil.which("agy") is None:
+        return False
+    with _trava:
+        return "cota" not in _lidos
+
+
 def cota(*, aguardar: bool = True) -> list[dict[str, str]] | None:
     """A cota da conta (`agy usage`): por grupo de modelos e janela, quanto resta. None: sem o agy
     ou sem login."""
