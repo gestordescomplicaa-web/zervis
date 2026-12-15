@@ -18,6 +18,7 @@ from __future__ import annotations
 import contextlib
 import json
 import re
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,8 +26,28 @@ from typing import Any
 
 MAX_REGRAS_ACAO = 60
 MAX_TAMANHO_REGRA = 100
-MAX_CHAMADAS_TURNO = 14
+MAX_CHAMADAS_TURNO = 10
 MAX_REPETICOES_CHAMADA = 3
+ORCAMENTO_FERRAMENTAS_S = 65.0
+MAX_CHARS_SAIDA_MCP = 12_000
+ESQUEMA_APP_FERRAMENTAS: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "app": {"type": "string", "description": "Slug do app, como em apps_listar"},
+        "busca": {"type": "string", "description": "Filtro opcional pelo que deseja fazer"},
+        "detalhes": {"type": "boolean", "description": "Trazer os parâmetros das ações"},
+    },
+    "required": ["app"],
+}
+ESQUEMA_APP_EXECUTAR: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "ferramenta": {"type": "string", "description": "Slug exato da ferramenta"},
+        "argumentos": {"type": "object", "description": "Parâmetros da ferramenta"},
+        "conta": {"type": "string", "description": "Nome da conta (opcional)"},
+    },
+    "required": ["ferramenta"],
+}
 _SEPARADOR = re.compile(r"[\n,;]+")
 _MCP_PAR = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}:[A-Za-z0-9_.:/-]{1,80}$")
 _APP_SLUG = re.compile(r"^[A-Z0-9][A-Z0-9_.-]{1,80}$")
@@ -315,20 +336,70 @@ def recursos_do_projeto(pasta: str, *, conectores_empresa: tuple[str, ...] = ())
     }
 
 
+def compactar_saida_ferramenta(_nome: str, bruto: Any, limite: int = MAX_CHARS_SAIDA_MCP) -> Any:
+    """Limita retornos gigantes de MCP/Apps (ex.: execuções completas do n8n ou listas longas do
+    Composio) para evitar estouro de contexto, lentidão e queima de cota em grupos corporativos."""
+    if limite <= 0:
+        return None
+    if isinstance(bruto, str):
+        if len(bruto) <= limite:
+            return None
+        return (
+            bruto[:limite]
+            + f"\n\n[cortado: retorno tinha {len(bruto)} caracteres — use os dados acima ou "
+            "refine o filtro]"
+        )
+    if not isinstance(bruto, dict):
+        return None
+    conteudo = bruto.get("content")
+    if not isinstance(conteudo, list):
+        return None
+    alterou = False
+    novo_conteudo: list[Any] = []
+    for bloco in conteudo:
+        if isinstance(bloco, dict) and bloco.get("type") == "text":
+            texto = str(bloco.get("text", ""))
+            if len(texto) > limite:
+                alterou = True
+                novo_conteudo.append(
+                    {
+                        **bloco,
+                        "text": texto[:limite]
+                        + f"\n\n[cortado: retorno tinha {len(texto)} caracteres — use os dados "
+                        "acima ou refine o filtro]",
+                    }
+                )
+                continue
+        novo_conteudo.append(bloco)
+    if not alterou:
+        return None
+    return {**bruto, "content": novo_conteudo}
+
+
 @dataclass
 class FreioTurno:
-    """Freio de chamadas por turno em grupos corporativos: impede loops infinitos de MCP/Apps."""
+    """Freio de chamadas e tempo por turno em grupos corporativos: impede loops de MCP/Apps e
+    força o modelo a sintetizar a resposta antes do corte duro de timeout."""
 
     max_chamadas: int = MAX_CHAMADAS_TURNO
     max_repeticoes: int = MAX_REPETICOES_CHAMADA
+    orcamento_s: float = ORCAMENTO_FERRAMENTAS_S
     total: int = 0
+    inicio: float = field(default_factory=time.monotonic)
     por_assinatura: dict[tuple[str, str], int] = field(default_factory=dict)
 
     def reiniciar(self) -> None:
         self.total = 0
+        self.inicio = time.monotonic()
         self.por_assinatura.clear()
 
     def registrar(self, nome: str, argumentos: dict[str, Any]) -> str | None:
+        if self.orcamento_s > 0 and (time.monotonic() - self.inicio) >= self.orcamento_s:
+            return (
+                "Tempo de consulta atingido. Pare imediatamente de chamar ferramentas e responda "
+                "agora ao grupo em português do Brasil resumindo objetivamente o que já encontrou "
+                "(e informe claramente o que não foi possível verificar)."
+            )
         if self.max_chamadas > 0 and self.total >= self.max_chamadas:
             return (
                 "Limite de consultas neste turno atingido. Pare de chamar ferramentas e responda "
@@ -498,6 +569,9 @@ def prompt_harness(
             "- Você só tem permissão de LEITURA nesses sistemas. Qualquer alteração, criação, "
             "envio, pagamento ou exclusão continua proibida: responda que encaminhou ao gestor e "
             "termine com [[ENCAMINHAR: resumo do pedido]].\n"
+            "- Seja direto nas consultas: faça só as chamadas essenciais (no máximo 6 a 8) e, "
+            "assim que tiver os dados principais ou confirmar que não existem, pare de explorar e "
+            "responda logo.\n"
             "- Responda SEMPRE em português do Brasil (nunca em inglês), traduzindo qualquer "
             "retorno técnico para texto claro de WhatsApp (*negrito*, listas com •)."
         )
@@ -522,6 +596,9 @@ def prompt_harness(
         "foi autorizada e nunca finja que executou.\n"
         "- Para qualquer pedido fora dos sistemas listados acima ou bloqueado, responda que "
         "encaminhou ao gestor e termine com [[ENCAMINHAR: resumo do pedido]].\n"
+        "- Seja direto nas consultas: faça só as chamadas essenciais (no máximo 6 a 8) e, assim "
+        "que tiver os dados principais ou confirmar que não existem, pare de explorar e responda "
+        "logo.\n"
         "- Responda SEMPRE em português do Brasil (nunca em inglês) e formate para WhatsApp: "
         "*negrito*, listas com • e parágrafos curtos; nunca use tabelas Markdown (|...|) nem #."
     )

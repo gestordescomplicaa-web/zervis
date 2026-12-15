@@ -50,13 +50,16 @@ from zervis.cerebro.codex import CodexBrain
 from zervis.cerebro.ferramentas.comum import _texto
 from zervis.cerebro.reserva import ComReserva
 from zervis.empresas_permissoes import (
-    EscopoGrupo as EscopoGrupo,
-)
-from zervis.empresas_permissoes import (
+    ESQUEMA_APP_EXECUTAR,
+    ESQUEMA_APP_FERRAMENTAS,
     FreioTurno,
     RegrasSetor,
+    compactar_saida_ferramenta,
     eh_saudacao_simples,
     operador_pode_direto,
+)
+from zervis.empresas_permissoes import (
+    EscopoGrupo as EscopoGrupo,
 )
 from zervis.empresas_permissoes import (
     pasta_da_empresa as pasta_da_empresa,
@@ -124,11 +127,11 @@ def _servidor_apps_grupo(
     async def apps_listar(_: dict[str, Any]) -> dict[str, Any]:
         return await asyncio.to_thread(_chamar, "apps_listar", {})
 
-    @tool("app_ferramentas", desc_ferr, {"app": str, "busca": str, "detalhes": bool})
+    @tool("app_ferramentas", desc_ferr, ESQUEMA_APP_FERRAMENTAS)
     async def app_ferramentas(args: dict[str, Any]) -> dict[str, Any]:
         return await asyncio.to_thread(_chamar, "app_ferramentas", args)
 
-    @tool("app_executar", desc_exec, {"ferramenta": str, "argumentos": dict, "conta": str})
+    @tool("app_executar", desc_exec, ESQUEMA_APP_EXECUTAR)
     async def app_executar(args: dict[str, Any]) -> dict[str, Any]:
         return await asyncio.to_thread(_chamar, "app_executar", args)
 
@@ -220,6 +223,7 @@ def criar_cerebro_grupo(
         "livres": escopo.livres,
         "bloqueadas": escopo.bloqueadas,
         "prechecar": escopo.prechecar,
+        "depois": compactar_saida_ferramenta,
         "tempo_limite_s": 60.0,
     }
     if not escopo.somente_leitura:
@@ -245,7 +249,13 @@ def criar_cerebro_grupo(
                 )
             return None
         if pid == "antigravity" and agy.instalado():
-            return agy.AntigravityBrain(mod, [], pasta_estado, enxuto=True, **comuns)
+            mod_agy = mod
+            if not mod_agy:
+                from zervis.oficina import antigravity as _agy_oficina
+
+                disp = [m["id"] for m in _agy_oficina.modelos(aguardar=False)]
+                mod_agy = agy.modelo_da_familia("gemini", modelos=disp) if disp else ""
+            return agy.AntigravityBrain(mod_agy, [], pasta_estado, enxuto=True, **comuns)
         if pid == "opencode" and opencode_brain.instalado():
             return opencode_brain.OpenCodeBrain(mod, [], pasta_estado, **comuns)
         if pid == "codex":
@@ -513,8 +523,6 @@ class HarnessEmpresas:
             )
             with contextlib.suppress(TypeError):
                 self._freios[cerebro] = escopo.freio
-        elif (freio := self._freios.get(cerebro)) is not None:
-            freio.reiniciar()
 
         async def _avisar_andamento() -> None:
             await asyncio.sleep(self._aviso_andamento_s)
@@ -536,6 +544,8 @@ class HarnessEmpresas:
         try:
             if not reusado:
                 await asyncio.wait_for(cerebro.start(instrucoes, aprovar=aprovar_fn), timeout=30.0)
+            if (freio := self._freios.get(cerebro)) is not None:
+                freio.reiniciar()
             async for ev in _com_prazo(cerebro.ask(conteudo), prazo_turno):
                 if isinstance(ev, Texto):
                     partes.append(ev.texto)
