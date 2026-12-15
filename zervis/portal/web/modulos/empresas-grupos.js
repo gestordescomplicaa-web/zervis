@@ -57,6 +57,14 @@ const ABAS_EMPRESA = [
   ["painel", "Relatórios e histórico"],
 ];
 
+const MODELO_PRE_PROMPT_EXECUTIVO = [
+  "Ao responder neste grupo, fale como um analista executivo para gestores e equipe operacional:",
+  "- Foque em métricas reais, status, volumes, prazos, conversões e próximos passos claros.",
+  "- NUNCA exiba dados técnicos brutos: não mostre IDs internos (códigos de workflow, execuções, UUIDs, chaves), nomes técnicos de fluxos/tabelas/ferramentas nem termos como MCP, n8n, API, JSON, SQL ou limite de consultas.",
+  "- Formate para leitura rápida no WhatsApp: título em *negrito*, tópicos com • e números destacados.",
+  "- Se algum número não estiver disponível no momento, diga de forma natural o que já foi confirmado e o que depende do gestor liberar.",
+].join("\n");
+
 /** @param {number} n */
 function tokens(n) {
   const v = Number(n || 0);
@@ -139,7 +147,7 @@ function blocoRecursosGrupo(e, g) {
 /** @param {any} e @param {string} editandoGrupo @param {any[] | null} gruposWa */
 function formularioGrupo(e, editandoGrupo, gruposWa) {
   const g = listaGrupos(e).find((x) => x.id === editandoGrupo) || {
-    id: "", chat: "", nome: "", area: "", instrucoes: "", modo: "vitrine",
+    id: "", chat: "", nome: "", area: "", instrucoes: "", pre_prompt: "", modo: "vitrine",
     conectores: [], apps: [],
     limite_tokens_dia: 0, limite_tokens_mes: 0, limite_hora: 20, acao_limite: "bloquear",
     autorizados: [], ligado: true, responder_sem_chamar: false,
@@ -182,7 +190,17 @@ function formularioGrupo(e, editandoGrupo, gruposWa) {
     </div>
     ${blocoRecursosGrupo(e, g)}
     <div class="emp-bloco">
-      <label>Instruções da área<textarea id="grupo-instrucoes" rows="3" maxlength="2000" placeholder="Foco e regras específicas para este grupo (ex.: consulta de tabela de preços, formato de resposta).">${esc(g.instrucoes || "")}</textarea></label>
+      <label>Instruções da área (onde consultar os dados e regras deste setor)
+        <textarea id="grupo-instrucoes" rows="3" maxlength="2000" placeholder="Ex.: Quando perguntarem sobre a campanha de dezembro, consultar o fluxo de disparos e a planilha de acompanhamento comercial.">${esc(g.instrucoes || "")}</textarea>
+      </label>
+    </div>
+    <div class="emp-bloco">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <h3 class="subtitulo" style="margin:0">Pré-prompt de resposta deste grupo</h3>
+        ${botao("Usar modelo executivo", "empresa-pre-prompt-modelo", "", "discreta")}
+      </div>
+      <textarea id="grupo-pre-prompt" rows="4" maxlength="2000" placeholder="Individual para este grupo: define como filtrar dados brutos técnicos e em qual formato/tom responder no WhatsApp. Se ficar vazio, usa o filtro executivo padrão (sem IDs internos nem jargão técnico).">${esc(g.pre_prompt || "")}</textarea>
+      <small class="sub">Cada empresa/grupo tem seu próprio pré-prompt. Use para personalizar o filtro de dados técnicos e o estilo de resposta para este público (diretoria, comercial, financeiro, suporte...).</small>
     </div>
     <details class="emp-detalhes" ${temAvancado ? "open" : ""}>
       <summary>Permissões de escrita, operadores e limites (${esc(resumoAv)})</summary>
@@ -439,6 +457,15 @@ export function acoesRecursosEmpresa(ctx) {
         campo.value = [...linhas, slug].join("\n");
         toast(`${slug} adicionada.`);
       }
+    },
+    "empresa-pre-prompt-modelo": () => {
+      const campo = /** @type {HTMLTextAreaElement | null} */ ($("grupo-pre-prompt"));
+      if (!campo) return;
+      campo.value = campo.value.trim()
+        ? `${campo.value.trim()}\n\n${MODELO_PRE_PROMPT_EXECUTIVO}`
+        : MODELO_PRE_PROMPT_EXECUTIVO;
+      campo.focus();
+      toast("Modelo de pré-prompt executivo inserido para este grupo.");
     },
   };
 }

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import logging
 import threading
@@ -510,7 +511,8 @@ class HarnessEmpresas:
         )
         assinatura = (
             f"{empresa.motor}|{empresa.modelo}|{escopo.conectores_ativos}|{escopo.apps_ativos}|"
-            f"{escopo.somente_leitura}|{grupo_cfg.acoes_bloqueadas}"
+            f"{escopo.somente_leitura}|{grupo_cfg.acoes_bloqueadas}|"
+            f"{hashlib.sha256(instrucoes.encode()).hexdigest()[:12]}"
         )
         reusar = escopo.somente_leitura and self._pool.idle_s > 0
         cerebro = self._pool.pegar(chave_pool, assinatura) if reusar else None
@@ -587,16 +589,12 @@ class HarnessEmpresas:
             with contextlib.suppress(Exception):
                 await cerebro.close()
 
-        motor_usado = (
-            empresa.motor
-            if empresa.motor and empresa.motor.lower() != "auto"
-            else str(
-                getattr(cerebro, "provedor_atual", "")
-                or getattr(cerebro, "provedor_ativo", "")
-                or getattr(cerebro, "provedor_principal", "")
-                or empresa.motor
-                or self._provedor_padrao()
-            )
+        motor_usado = str(
+            getattr(cerebro, "provedor_atual", "")
+            or getattr(cerebro, "provedor_ativo", "")
+            or (empresa.motor if empresa.motor and empresa.motor.lower() != "auto" else "")
+            or getattr(cerebro, "provedor_principal", "")
+            or self._provedor_padrao()
         )
         gasto = self.consumo.registrar(
             empresa.id,
@@ -776,5 +774,10 @@ def do_nucleo(
             idle_cerebro_s=360.0,
             aviso_andamento_s=AVISO_ANDAMENTO_S,
         )
+        if agy.instalado():
+            with contextlib.suppress(Exception):
+                from zervis.oficina import antigravity as _agy_oficina
+
+                _agy_oficina.modelos(aguardar=False)
         n.harness_empresas = novo
         return novo

@@ -26,10 +26,24 @@ from typing import Any
 
 MAX_REGRAS_ACAO = 60
 MAX_TAMANHO_REGRA = 100
-MAX_CHAMADAS_TURNO = 10
+MAX_CHAMADAS_TURNO = 16
 MAX_REPETICOES_CHAMADA = 3
-ORCAMENTO_FERRAMENTAS_S = 65.0
+ORCAMENTO_FERRAMENTAS_S = 75.0
 MAX_CHARS_SAIDA_MCP = 12_000
+CAMADA_EXECUTIVA_GRUPO = (
+    "Postura executiva e linguagem de negócio (obrigatório antes de responder ao grupo):\n"
+    "- Quem lê no WhatsApp são gestores, diretoria e equipe operacional: fale em linguagem de "
+    "negócio (status, métricas, volumes, prazos, resultados e próximos passos claros).\n"
+    "- NUNCA exponha dados técnicos brutos ou infraestrutura interna: não cite IDs internos "
+    "(códigos de workflow, números de execução, UUIDs, chaves), nomes técnicos de "
+    "fluxos/tabelas/ferramentas nem jargões como MCP, n8n, API, webhook, JSON, SQL, token ou "
+    "'limite de consultas'.\n"
+    "- Converta qualquer retorno técnico das ferramentas em resumo executivo humano e direto. "
+    "Se algum dado ainda não estiver acessível por aqui, diga de forma natural o que já foi "
+    "confirmado e o que depende do gestor liberar ou complementar — sem mostrar bastidores.\n"
+    "- Formate sempre para WhatsApp: título curto em *negrito*, tópicos com •, números e datas "
+    "em destaque e parágrafos curtos; nunca use tabelas Markdown (|...|), crases técnicas nem #."
+)
 ESQUEMA_APP_FERRAMENTAS: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -397,14 +411,14 @@ class FreioTurno:
         if self.orcamento_s > 0 and (time.monotonic() - self.inicio) >= self.orcamento_s:
             return (
                 "Tempo de consulta atingido. Pare imediatamente de chamar ferramentas e responda "
-                "agora ao grupo em português do Brasil resumindo objetivamente o que já encontrou "
-                "(e informe claramente o que não foi possível verificar)."
+                "agora ao grupo em português do Brasil com um resumo executivo claro do que já "
+                "encontrou (sem citar IDs internos, nomes técnicos nem mencionar limite de tempo)."
             )
         if self.max_chamadas > 0 and self.total >= self.max_chamadas:
             return (
                 "Limite de consultas neste turno atingido. Pare de chamar ferramentas e responda "
-                "agora ao grupo em português do Brasil com o que já encontrou (ou informe o que "
-                "falta para o gestor ajudar)."
+                "agora ao grupo em português do Brasil com um resumo executivo do que já encontrou "
+                "(sem citar IDs internos, nomes técnicos nem mencionar limite de consultas)."
             )
         assinatura = (
             nome,
@@ -538,8 +552,21 @@ def prompt_harness(
     """Prompt do agente corporativo com escopo explícito de conectores, idioma PT-BR e trava."""
     from zervis.atendimento import grupos as grupos_mod
 
+    tem_recursos = bool(escopo.conectores_ativos or escopo.apps_ativos)
+    pre_prompt_grupo = str(getattr(grupo, "pre_prompt", "") or "").strip()
+    camada_resposta = (
+        f"Pré-prompt de resposta definido para este grupo (obrigatório antes de responder):\n"
+        f"{pre_prompt_grupo}"
+        if pre_prompt_grupo
+        else CAMADA_EXECUTIVA_GRUPO
+    )
     base = grupos_mod.sistema(
-        empresa.nome, conhecimento, area=grupo.area, instrucoes=grupo.instrucoes
+        empresa.nome,
+        conhecimento,
+        area=grupo.area,
+        instrucoes=grupo.instrucoes,
+        pre_prompt=pre_prompt_grupo if not tem_recursos else "",
+        com_conectores=tem_recursos,
     )
     recursos: list[str] = []
     if escopo.conectores_ativos:
@@ -564,16 +591,16 @@ def prompt_harness(
             f"{base}\n\n"
             "Recursos de leitura desta empresa liberados para este setor:\n"
             f"{extra}\n"
-            "- Quando a pergunta pedir dados atualizados desses sistemas, consulte a ferramenta de "
-            "leitura ANTES de responder. Nunca invente valores.\n"
+            "- Quando a pergunta pedir dados atualizados desses sistemas, consulte as ferramentas "
+            "de leitura ANTES de responder. Nunca invente valores.\n"
             "- Você só tem permissão de LEITURA nesses sistemas. Qualquer alteração, criação, "
             "envio, pagamento ou exclusão continua proibida: responda que encaminhou ao gestor e "
             "termine com [[ENCAMINHAR: resumo do pedido]].\n"
-            "- Seja direto nas consultas: faça só as chamadas essenciais (no máximo 6 a 8) e, "
-            "assim que tiver os dados principais ou confirmar que não existem, pare de explorar e "
-            "responda logo.\n"
-            "- Responda SEMPRE em português do Brasil (nunca em inglês), traduzindo qualquer "
-            "retorno técnico para texto claro de WhatsApp (*negrito*, listas com •)."
+            "- Seja direto nas consultas: priorize os dados que respondem à pergunta (foco em "
+            "métricas e resultados reais) e, assim que tiver o essencial ou confirmar que a fonte "
+            "não traz aquele dado, pare de explorar e responda logo.\n"
+            "- Responda SEMPRE em português do Brasil (nunca em inglês).\n\n"
+            f"{camada_resposta}"
         )
     bloco_diretas = ""
     if escopo.operador_direto and escopo.regras.rotulos_diretas:
@@ -596,9 +623,7 @@ def prompt_harness(
         "foi autorizada e nunca finja que executou.\n"
         "- Para qualquer pedido fora dos sistemas listados acima ou bloqueado, responda que "
         "encaminhou ao gestor e termine com [[ENCAMINHAR: resumo do pedido]].\n"
-        "- Seja direto nas consultas: faça só as chamadas essenciais (no máximo 6 a 8) e, assim "
-        "que tiver os dados principais ou confirmar que não existem, pare de explorar e responda "
-        "logo.\n"
-        "- Responda SEMPRE em português do Brasil (nunca em inglês) e formate para WhatsApp: "
-        "*negrito*, listas com • e parágrafos curtos; nunca use tabelas Markdown (|...|) nem #."
+        "- Seja direto nas consultas: priorize os dados que respondem à pergunta e, assim que "
+        "tiver o essencial, responda logo em português do Brasil (nunca em inglês).\n\n"
+        f"{camada_resposta}"
     )

@@ -102,6 +102,7 @@ class GrupoEmpresa:
     area: str = ""
     canal: str = "whatsapp"
     instrucoes: str = ""
+    pre_prompt: str = ""
     modo: str = "vitrine"
     conectores: tuple[str, ...] = ()
     apps: tuple[str, ...] = ()
@@ -226,6 +227,7 @@ def _grupo_do_dict(d: Mapping[str, Any]) -> GrupoEmpresa | None:
         area=area,
         canal=str(d.get("canal", "whatsapp")).strip() or "whatsapp",
         instrucoes=str(d.get("instrucoes", "")).strip()[:INSTRUCOES_MAXIMO],
+        pre_prompt=str(d.get("pre_prompt", "")).strip()[:INSTRUCOES_MAXIMO],
         modo=modo,
         conectores=_limpar_lista_texto(d.get("conectores")),
         apps=_limpar_lista_texto(d.get("apps")),
@@ -514,6 +516,7 @@ class Empresas:
         nome: str = "",
         area: str = "",
         instrucoes: str = "",
+        pre_prompt: str | None = None,
         modo: str = "vitrine",
         conectores: Iterable[str] | str = (),
         apps: Iterable[str] | str = (),
@@ -595,12 +598,18 @@ class Empresas:
                 if operadores_diretos is not None
                 else (existentes[indice].operadores_diretos if indice >= 0 else ())
             )
+            pre_prompt_final = (
+                (existentes[indice].pre_prompt if indice >= 0 else "")
+                if pre_prompt is None
+                else str(pre_prompt).strip()[:INSTRUCOES_MAXIMO]
+            )
             novo = GrupoEmpresa(
                 id=gid,
                 chat=chat,
                 nome=nome_limpo,
                 area=area_limpa or nome_limpo or "Geral",
                 instrucoes=instrucoes_limpas,
+                pre_prompt=pre_prompt_final,
                 modo=modo_limpo,
                 conectores=_limpar_lista_texto(conectores),
                 apps=_limpar_lista_texto(apps),

@@ -287,6 +287,7 @@ Object.assign(ACOES, acoesRecursosEmpresa({
       acoes_bloqueadas: /** @type {HTMLTextAreaElement} */ ($("grupo-acoes-bloqueadas")).value,
       operadores_diretos: /** @type {HTMLInputElement} */ ($("grupo-operadores-diretos")).value,
       instrucoes: /** @type {HTMLTextAreaElement} */ ($("grupo-instrucoes")).value,
+      pre_prompt: /** @type {HTMLTextAreaElement | null} */ ($("grupo-pre-prompt"))?.value || "",
     };
     try {
       ultimo = await ocupado(b, () => api("empresas/grupo/salvar", dados));

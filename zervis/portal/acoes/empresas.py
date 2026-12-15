@@ -134,6 +134,7 @@ class AcoesEmpresas(Pagina):
                 nome=str(dados.get("nome", "")),
                 area=str(dados.get("area", "")),
                 instrucoes=str(dados.get("instrucoes", "")),
+                pre_prompt=(str(dados.get("pre_prompt", "")) if "pre_prompt" in dados else None),
                 modo=str(dados.get("modo", "vitrine")),
                 conectores=dados.get("conectores") or (),
                 apps=dados.get("apps") or (),
