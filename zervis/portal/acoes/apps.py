@@ -36,6 +36,10 @@ class AcoesApps(Pagina):
         for e in empresas.PADRAO.listar():
             if e.pasta:
                 pastas[str(Path(e.pasta).expanduser().resolve())] = e.nome
+            else:
+                proprio = (empresas.PADRAO.pasta / e.id / "recursos").resolve()
+                if proprio.is_dir():
+                    pastas[str(proprio)] = e.nome
         contagens = apps.PADRAO.contagens()
         casa = str(Path.home())
         lista = [

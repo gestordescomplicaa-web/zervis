@@ -408,6 +408,7 @@ class MotorPlano:
             tempo_limite_s=15.0,
             foto=foto,
             env={"CLAUDE_CONFIG_DIR": str(conta.onde), **pela_assinatura(conta)},
+            enxuto=True,
         )
 
     @property
@@ -473,7 +474,9 @@ class MotorAntigravity(MotorPlano):
         from zervis.cerebro.agy import AntigravityBrain
 
         self._modelo = modelo
-        self.cerebro = AntigravityBrain(modelo, [], pasta, tempo_limite_s=20.0, foto=foto)
+        self.cerebro = AntigravityBrain(
+            modelo, [], pasta, tempo_limite_s=20.0, foto=foto, enxuto=True
+        )
 
     async def iniciar(self, sistema: str) -> None:
         if not self.cerebro.modelo:

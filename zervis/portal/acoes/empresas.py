@@ -34,7 +34,9 @@ class AcoesEmpresas(Pagina):
                 {
                     **e.para_tela(cadastro.vitrine(e.id), resumo_emp, resumos_grupos),
                     "sobre": cadastro.sobre(e.id),
-                    "recursos": empresas_harness.recursos_do_projeto(e.pasta),
+                    "recursos": empresas_harness.recursos_do_projeto(
+                        e.pasta, conectores_empresa=e.conectores
+                    ),
                 }
             )
         pendentes = getattr(self.n, "aprovacoes_pendentes", None)
@@ -69,6 +71,26 @@ class AcoesEmpresas(Pagina):
         return {"grupos": grupos}
 
     def salvar_empresa(self, dados: dict[str, Any]) -> dict[str, Any]:
+        acao_recursos = str(dados.get("acao_recursos", "")).strip()
+        if acao_recursos == "conectores":
+            try:
+                empresa = empresas.PADRAO.atualizar_conectores(
+                    str(dados.get("id", "")).strip(), dados.get("conectores") or ()
+                )
+            except empresas.EmpresaErro as erro:
+                raise PedidoInvalido(str(erro)) from None
+            atividade.PADRAO.registrar(
+                "execucao",
+                f"Conectores MCP atualizados em {empresa.nome}",
+                origem="painel",
+            )
+            return {**self.empresas(), "aviso": "Conectores da empresa salvos."}
+        if acao_recursos == "garantir_escopo":
+            try:
+                empresa, caminho = empresas.PADRAO.garantir_escopo(str(dados.get("id", "")).strip())
+            except empresas.EmpresaErro as erro:
+                raise PedidoInvalido(str(erro)) from None
+            return {**self.empresas(), "projeto": str(caminho), "aviso": "Escopo pronto."}
         grupo_bruto = dados.get("grupo") if "grupo" in dados else None
         limite_bruto = dados.get("limite_tokens_mes") if "limite_tokens_mes" in dados else None
         motor_bruto = str(dados["motor"]) if "motor" in dados else None

@@ -151,7 +151,7 @@ class Central:
         self.eventos = Eventos(registros=self.atendente.registros)
         self.grupos = grupos.Grupos(
             criar_motor, lambda c, t, k: self.whatsapp.enviar_ao_grupo(c, t, k),
-            self.eventos.publicar, idle_motor_s=240.0, usar_switch_auto=True,
+            self.eventos.publicar, idle_motor_s=360.0, usar_switch_auto=True,
         )  # fmt: skip
         self._servidor: ThreadingHTTPServer | None = None
 

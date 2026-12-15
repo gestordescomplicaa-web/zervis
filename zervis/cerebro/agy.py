@@ -152,14 +152,19 @@ class ClienteAgy(ClienteCodex):
 
     classificar = staticmethod(codigo_erro)
 
-    def __init__(self, cerebro: "AntigravityBrain", ambiente: dict[str, str]) -> None:
+    def __init__(
+        self, cerebro: "AntigravityBrain", ambiente: dict[str, str], *, enxuto: bool = False
+    ) -> None:
         super().__init__(cerebro.conta, cerebro.pasta, cerebro._evento_agy, cerebro._atender_agy)
         self.ambiente = ambiente
+        self.enxuto = enxuto
 
     async def iniciar(self) -> None:
+        args = ["agy", "acp"]
+        if self.enxuto:
+            args.append("--include-default-customizations=false")
         self.processo = await asyncio.create_subprocess_exec(
-            "agy",
-            "acp",
+            *args,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
@@ -222,19 +227,18 @@ class AntigravityBrain(CodexBrain):
                 porta = self.servidor.sockets[0].getsockname()[1]
                 ambiente[agy_ferramentas.VARIAVEL] = f"{porta}:{self.chave}"
                 await asyncio.to_thread(instalar_plugin, self.plugin)
-            rpc = ClienteAgy(self, ambiente)
+            rpc = ClienteAgy(self, ambiente, enxuto=self.enxuto)
             self.rpc = rpc
             await rpc.iniciar()
             foto = "\n\n" + self.foto() if self.foto else ""
+            sufixo = "" if (self.enxuto and not self.mcp) else f"\n\n{self.instrucoes}"
             sessao = await rpc.pedir(
                 "session/new",
                 {
                     "cwd": str(self.pasta),
                     "mcpServers": [],
                     "_meta": {
-                        "antigravity": {
-                            "systemPrompt": {"append": f"{self.persona}{foto}\n\n{self.instrucoes}"}
-                        }
+                        "antigravity": {"systemPrompt": {"append": f"{self.persona}{foto}{sufixo}"}}
                     },
                 },
                 60,

@@ -1,4 +1,4 @@
-import { botao, cartao, esc, item, sub, vazio } from "../painel.js";
+import { $, api, botao, cartao, confirmar, esc, item, mostrar, ocupado, sub, toast, vazio } from "../painel.js";
 
 // Submódulo da página Empresas: gestão de grupos por setor, conectores MCP / Apps Composio
 // e cartão de aprovações corporativas pendentes (mantém paginas/empresas.js abaixo de 20 KB).
@@ -53,18 +53,69 @@ function blocoRecursos(e, g) {
   const appsSel = new Set(Array.isArray(g.apps) ? g.apps : []);
   const mcps = Array.isArray(rec.conectores) ? rec.conectores : [];
   const apps = Array.isArray(rec.apps) ? rec.apps : [];
-  if (!e.pasta) {
-    return `<div class="largo">${sub("Vincule um projeto à empresa para liberar Conectores MCP e Apps Composio por grupo.")}</div>`;
-  }
   const listaMcp = mcps.length
     ? mcps.map((c) => `<label class="interruptor"><input type="checkbox" name="grupo-conector" value="${esc(c.id)}" ${mcpsSel.has(c.id) ? "checked" : ""}> ${esc(c.id)} (${Number(c.livres || 0)} leituras)</label>`).join("")
-    : `<span class="sub">Nenhum conector MCP vinculado ao projeto.</span>`;
+    : `<span class="sub">Nenhum conector MCP liberado nesta empresa (vincule no bloco Recursos da empresa acima).</span>`;
   const projeto = String(rec.projeto || "");
   const listaApps = apps.length
     ? apps.map((a) => `<span class="linha" style="gap:6px;align-items:center"><label class="interruptor"><input type="checkbox" name="grupo-app" value="${esc(a.id)}" ${appsSel.has(a.id) ? "checked" : ""}> ${esc(a.nome || a.id)}</label>${botao("Ver ações", "empresa-app-acoes", `data-app="${esc(a.id)}" data-projeto="${esc(projeto)}"`, "discreta")}</span>`).join("")
-    : `<span class="sub">Nenhum app Composio conectado ao projeto.</span>`;
+    : `<span class="sub">Nenhum app Composio conectado nesta empresa (conecte no bloco Recursos da empresa acima).</span>`;
   return `<div class="largo"><strong style="display:block;margin-bottom:6px">Conectores MCP liberados neste setor</strong><div class="linha" style="flex-wrap:wrap;gap:12px">${listaMcp}</div></div>
   <div class="largo"><strong style="display:block;margin-bottom:6px">Apps Composio liberados neste setor</strong><div class="linha" style="flex-wrap:wrap;gap:12px">${listaApps}</div><div id="acoes-app-lista" style="margin-top:8px"></div></div>`;
+}
+
+/** @param {any} e @param {any[] | null} catalogoApps */
+function blocoRecursosEmpresa(e, catalogoApps) {
+  const rec = e.recursos || { conectores_todos: [], contas_apps: [], apps_configurado: false, projeto: "" };
+  const todos = Array.isArray(rec.conectores_todos) ? rec.conectores_todos : [];
+  const contas = Array.isArray(rec.contas_apps) ? rec.contas_apps : [];
+  const mcpsHtml = todos.length
+    ? `<div class="linha" style="flex-wrap:wrap;gap:12px;margin:6px 0">${todos.map((c) => {
+      const nota = c.no_projeto ? " (projeto)" : c.ligado === false ? " (desligado)" : "";
+      return `<label class="interruptor"><input type="checkbox" name="empresa-conector" value="${esc(c.id)}" ${c.vinculado ? "checked" : ""}> ${esc(c.id)}${nota}</label>`;
+    }).join("")}</div>
+    <div class="linha" style="margin-bottom:8px">${botao("Salvar conectores MCP", "empresa-conectores-salvar", `data-empresa="${esc(e.id)}"`, "discreta")}</div>`
+    : `<span class="sub">Nenhum conector MCP cadastrado ainda. Importe um abaixo.</span>`;
+  const importarMcp = `<details style="margin:6px 0 10px"><summary style="cursor:pointer">Importar novo conector MCP (JSON ou curl)</summary>
+    <div class="campos" style="margin-top:8px">
+      <label class="largo">Configuração JSON do MCP ou comando curl<textarea id="empresa-mcp-texto" rows="3" placeholder='{"mcpServers":{"n8n":{"url":"https://..."}}}'></textarea></label>
+      <label>Nome (opcional)<input id="empresa-mcp-nome" placeholder="n8n"></label>
+    </div>
+    <div class="linha">${botao("Importar e vincular", "empresa-mcp-importar", `data-empresa="${esc(e.id)}"`, "discreta")}</div>
+  </details>`;
+  const listaContas = contas.length
+    ? `<div class="lista" style="margin:6px 0">${contas.map((c) => {
+      const est = c.estado === "aguardando" ? `<span class="etiqueta">Aguardando login</span>` : `<span class="etiqueta bom">Conectado</span>`;
+      const btn = botao("Desconectar", "empresa-app-desconectar", `data-empresa="${esc(e.id)}" data-projeto="${esc(rec.projeto || "")}" data-conta="${esc(c.id)}"`, "discreta");
+      return item(`${esc(c.nome || c.app)} ${est}`, esc(c.app), btn);
+    }).join("")}</div>`
+    : `<span class="sub">Nenhum app Composio conectado nesta empresa ainda.</span>`;
+  let blocoConectarApp = "";
+  if (rec.apps_configurado) {
+    if (Array.isArray(catalogoApps) && catalogoApps.length) {
+      const opts = catalogoApps.slice(0, 120).map((a) => {
+        const slug = String(Array.isArray(a) ? a[0] : (a.slug || ""));
+        const nome = String(Array.isArray(a) ? a[1] : (a.nome || slug));
+        return `<option value="${esc(slug)}">${esc(nome)} (${esc(slug)})</option>`;
+      }).join("");
+      blocoConectarApp = `<div class="campos" style="margin-top:8px">
+        <label>App Composio<select id="empresa-app-novo">${opts}</select></label>
+        <label>Nome da conta (opcional)<input id="empresa-app-conta" placeholder="Ex.: Financeiro"></label>
+      </div>
+      <div class="linha">${botao("Autorizar App", "empresa-app-conectar", `data-empresa="${esc(e.id)}"`, "principal")}${botao("Atualizar apps", "empresa-recarregar", "", "discreta")}</div>`;
+    } else {
+      blocoConectarApp = `<div class="linha" style="margin-top:8px">${botao("Conectar App Composio", "empresa-app-catalogo", `data-empresa="${esc(e.id)}"`, "discreta")}${botao("Atualizar apps", "empresa-recarregar", "", "discreta")}</div>`;
+    }
+  } else {
+    blocoConectarApp = `<span class="sub">Configure a chave do Composio na aba Apps para conectar apps externos aqui.</span>`;
+  }
+  return `<div class="cartao" style="margin:12px 0">
+    <strong>Recursos da empresa (MCP e Apps)</strong>
+    ${sub("Libere conectores MCP e Apps Composio diretamente nesta empresa (mesmo sem vincular pasta de código) e depois escolha quais grupos podem usar cada um.")}
+    <div style="margin-top:8px"><strong>Conectores MCP</strong>${mcpsHtml}${importarMcp}</div>
+    <div style="margin-top:8px"><strong>Apps Composio</strong>${listaContas}${blocoConectarApp}</div>
+    <p class="resultado" id="resultado-recursos"></p>
+  </div>`;
 }
 
 /** @param {string} app @param {any[]} lista */
@@ -127,8 +178,8 @@ function formularioGrupo(e, editandoGrupo, gruposWa) {
   </div>`;
 }
 
-/** @param {any} e @param {string | null} editandoGrupo @param {any[] | null} gruposWa */
-export function painelGrupos(e, editandoGrupo, gruposWa) {
+/** @param {any} e @param {string | null} editandoGrupo @param {any[] | null} gruposWa @param {any[] | null} [catalogoApps] */
+export function painelGrupos(e, editandoGrupo, gruposWa, catalogoApps = null) {
   const gs = listaGrupos(e);
   const linhas = gs.length
     ? gs.map((g) => {
@@ -167,12 +218,74 @@ export function painelGrupos(e, editandoGrupo, gruposWa) {
 
   const formGrupo = editandoGrupo === null ? "" : formularioGrupo(e, editandoGrupo, gruposWa);
   return cartao(
-    `Grupos de ${esc(e.nome)}`,
-    `${sub("Separe a empresa por áreas (ex.: Financeiro, Design, Estratégia), com conectores e cota de tokens independentes por grupo.")}
+    `Grupos e recursos de ${esc(e.nome)}`,
+    `${sub("Gerencie os conectores MCP, Apps Composio e os grupos de WhatsApp por setor — quem responde, o quê pode operar e com qual limite de tokens.")}
+    ${blocoRecursosEmpresa(e, catalogoApps)}
     <div class="linha" style="margin-bottom:12px">${botao("Adicionar grupo", "empresa-grupo-novo", `data-empresa="${esc(e.id)}"`, "principal")}${botao("Fechar", "empresa-grupos-fechar", "", "discreta")}</div>
     ${formGrupo}
     <div class="lista">${linhas}</div>`,
   );
+}
+
+/** Ações de gerenciamento de MCP e Apps Composio diretamente na aba Empresas.
+ * @param {{atualizar: (dados: any) => void, setCatalogo: (lista: any[]) => void, recarregar: () => Promise<void>}} ctx */
+export function acoesRecursosEmpresa(ctx) {
+  return {
+    "empresa-conectores-salvar": async (/** @type {HTMLButtonElement} */ b) => {
+      const id = b.dataset.empresa || "";
+      const conectores = [...document.querySelectorAll('input[name="empresa-conector"]:checked')]
+        .map((el) => /** @type {HTMLInputElement} */ (el).value);
+      try {
+        const res = await ocupado(b, () => api("empresas/salvar", { id, acao_recursos: "conectores", conectores }));
+        toast(res.aviso || "Conectores salvos.");
+        ctx.atualizar(res);
+      } catch (erro) { mostrar("resultado-recursos", false, erro.message); }
+    },
+    "empresa-mcp-importar": async (/** @type {HTMLButtonElement} */ b) => {
+      const id = b.dataset.empresa || "";
+      const texto = (/** @type {HTMLTextAreaElement | null} */ ($("empresa-mcp-texto"))?.value || "").trim();
+      const nome = (/** @type {HTMLInputElement | null} */ ($("empresa-mcp-nome"))?.value || "").trim();
+      if (!texto) { mostrar("resultado-recursos", false, "Cole o JSON ou comando curl do MCP."); return; }
+      try {
+        const imp = await ocupado(b, () => api("conectores/importar", { texto, nome, novo: true }));
+        const novos = Array.isArray(imp.testes) ? imp.testes.map((t) => String(t.nome || "")).filter(Boolean) : [];
+        const atuais = [...document.querySelectorAll('input[name="empresa-conector"]:checked')]
+          .map((el) => /** @type {HTMLInputElement} */ (el).value);
+        const combinados = [...new Set([...atuais, ...novos])];
+        const res = await api("empresas/salvar", { id, acao_recursos: "conectores", conectores: combinados });
+        toast(novos.length ? `MCP ${novos.join(", ")} importado e vinculado.` : "MCP importado.");
+        ctx.atualizar(res);
+      } catch (erro) { mostrar("resultado-recursos", false, erro.message); }
+    },
+    "empresa-app-catalogo": async (/** @type {HTMLButtonElement} */ b) => {
+      try {
+        const res = await ocupado(b, () => api("apps/catalogo"));
+        ctx.setCatalogo(Array.isArray(res.apps) ? res.apps : []);
+      } catch (erro) { mostrar("resultado-recursos", false, erro.message); }
+    },
+    "empresa-app-conectar": async (/** @type {HTMLButtonElement} */ b) => {
+      const id = b.dataset.empresa || "";
+      const app = /** @type {HTMLSelectElement | null} */ ($("empresa-app-novo"))?.value || "";
+      const nome = (/** @type {HTMLInputElement | null} */ ($("empresa-app-conta"))?.value || "").trim();
+      if (!app) return;
+      try {
+        const escopoRes = await ocupado(b, () => api("empresas/salvar", { id, acao_recursos: "garantir_escopo" }));
+        ctx.atualizar(escopoRes);
+        const con = await api("apps/conectar", { app, nome, projeto: escopoRes.projeto || "", ler: "livre", agir: "pergunta" });
+        if (con.url) window.open(con.url, "_blank", "noopener");
+        toast("Autorize o app na aba aberta e clique em Atualizar apps.");
+        await ctx.recarregar();
+      } catch (erro) { mostrar("resultado-recursos", false, erro.message); }
+    },
+    "empresa-app-desconectar": (/** @type {HTMLButtonElement} */ b) => confirmar(b, "Desconectar este app da empresa?", async () => {
+      await api("apps/desconectar", { conta: b.dataset.conta || "", projeto: b.dataset.projeto || "" });
+      toast("App desconectado.");
+      await ctx.recarregar();
+    }),
+    "empresa-recarregar": async (/** @type {HTMLButtonElement} */ b) => {
+      await ocupado(b, () => ctx.recarregar());
+    },
+  };
 }
 
 /** @param {any[] | undefined} lista */

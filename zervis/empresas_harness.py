@@ -45,7 +45,17 @@ from zervis.cerebro.reserva import ComReserva
 from zervis.empresas_permissoes import (
     EscopoGrupo as EscopoGrupo,
 )
-from zervis.empresas_permissoes import RegrasSetor, operador_pode_direto
+from zervis.empresas_permissoes import (
+    RegrasSetor,
+    eh_saudacao_simples,
+    operador_pode_direto,
+)
+from zervis.empresas_permissoes import (
+    pasta_da_empresa as pasta_da_empresa,
+)
+from zervis.empresas_permissoes import (
+    recursos_do_projeto as recursos_do_projeto,
+)
 
 log = logging.getLogger(__name__)
 
@@ -56,43 +66,6 @@ PREFIXO_ORIGEM = "Empresa · "
 PASTA_ESTADO = lugares.DADOS / "empresas"
 
 AprovarPainel = Callable[[str, str], Awaitable[bool | None]]
-
-
-def pasta_da_empresa(pasta: str) -> Path | None:
-    """Resolve `empresa.pasta` quando existe em disco; vazio ou inexistente devolve None."""
-    bruto = (pasta or "").strip()
-    if not bruto:
-        return None
-    caminho = Path(bruto).expanduser()
-    try:
-        resolvido = caminho.resolve()
-    except OSError:
-        return None
-    return resolvido if resolvido.is_dir() else None
-
-
-def recursos_do_projeto(pasta: str) -> dict[str, Any]:
-    """Conectores MCP e Apps Composio disponíveis no projeto de uma empresa (para o painel)."""
-    caminho = pasta_da_empresa(pasta)
-    if caminho is None:
-        return {"conectores": [], "apps": [], "projeto": ""}
-    externos = mcp_externo.para_projeto(caminho)
-    conectores = [
-        {
-            "id": nome,
-            "livres": sum(1 for f in externos.livres if f.startswith(f"mcp__{nome}__")),
-        }
-        for nome in sorted(externos.servidores)
-    ]
-    apps_lista: list[dict[str, Any]] = []
-    if apps.PADRAO.configurado():
-        estado = apps.PADRAO.estado(str(caminho))
-        conectados = {c["app"] for c in estado.get("contas", []) if c.get("estado") != "aguardando"}
-        nomes = estado.get("nomes", {})
-        apps_lista = [
-            {"id": slug, "nome": str(nomes.get(slug, slug))} for slug in sorted(conectados)
-        ]
-    return {"conectores": conectores, "apps": apps_lista, "projeto": str(caminho)}
 
 
 def _servidor_apps_grupo(
@@ -170,7 +143,10 @@ def montar_escopo(
     if caminho is None:
         return EscopoGrupo(pasta=None, somente_leitura=True, regras=regras)
 
-    externos_proj = carregar_mcp(caminho)
+    if carregar_mcp is mcp_externo.para_projeto and empresa.conectores:
+        externos_proj = mcp_externo.para_empresa(caminho, empresa.conectores)
+    else:
+        externos_proj = carregar_mcp(caminho)
     externos = mcp_externo.filtrar_grupo(externos_proj, grupo.conectores)
     mcp: dict[str, Any] = dict(externos.servidores)
     bloqueadas_set = set(externos.bloqueadas) | {
@@ -320,7 +296,7 @@ def criar_cerebro_grupo(
                 )
             return None
         if pid == "antigravity" and agy.instalado():
-            return agy.AntigravityBrain(mod, [], pasta_estado, **comuns)
+            return agy.AntigravityBrain(mod, [], pasta_estado, enxuto=True, **comuns)
         if pid == "opencode" and opencode_brain.instalado():
             return opencode_brain.OpenCodeBrain(mod, [], pasta_estado, **comuns)
         if pid == "codex":
@@ -334,6 +310,7 @@ def criar_cerebro_grupo(
                 [],
                 pasta_estado,
                 env={"CLAUDE_CONFIG_DIR": str(conta.onde)},
+                enxuto=True,
                 **comuns,
             )
         return None
@@ -371,6 +348,7 @@ def criar_cerebro_grupo(
         [],
         pasta_estado,
         env={"CLAUDE_CONFIG_DIR": str(conta.onde)},
+        enxuto=True,
         **comuns,
     )
 
@@ -526,14 +504,19 @@ class HarnessEmpresas:
                 ev_dir["area"] = area
             self._ao_evento(ev_dir)
 
-        escopo = montar_escopo(
-            empresa,
-            grupo_cfg,
-            somente_leitura=not pode_executar,
-            carregar_mcp=self._carregar_mcp,
-            apps_configurado=self._apps_configurado,
-            telefone=telefone,
-            ao_acao_direta=_registrar_direta,
+        trivial = eh_saudacao_simples(texto)
+        escopo = (
+            EscopoGrupo(pasta=None, somente_leitura=True)
+            if trivial
+            else montar_escopo(
+                empresa,
+                grupo_cfg,
+                somente_leitura=not pode_executar,
+                carregar_mcp=self._carregar_mcp,
+                apps_configurado=self._apps_configurado,
+                telefone=telefone,
+                ao_acao_direta=_registrar_direta,
+            )
         )
         pasta_estado = self.cadastro.pasta / empresa.id / "harness" / grupo_cfg.id
         instrucoes = prompt_harness(
@@ -546,7 +529,9 @@ class HarnessEmpresas:
             else self._criador_aprovacao(empresa, grupo_cfg, chat, quem, chave)
         )
         prazo_turno = TEMPO_TURNO_S if escopo.somente_leitura else TEMPO_TURNO_APROVACAO_S
-        chave_pool = f"{empresa.id}:{grupo_cfg.id}"
+        chave_pool = (
+            f"{empresa.id}:{grupo_cfg.id}:leves" if trivial else f"{empresa.id}:{grupo_cfg.id}"
+        )
         assinatura = (
             f"{empresa.motor}|{empresa.modelo}|{escopo.conectores_ativos}|{escopo.apps_ativos}|"
             f"{escopo.somente_leitura}|{grupo_cfg.acoes_bloqueadas}"
@@ -583,12 +568,17 @@ class HarnessEmpresas:
             with contextlib.suppress(Exception):
                 await cerebro.close()
 
+        motor_usado = empresa.motor or str(
+            getattr(cerebro, "provedor_ativo", "")
+            or getattr(cerebro, "provedor_principal", "")
+            or self._provedor_padrao()
+        )
         gasto = self.consumo.registrar(
             empresa.id,
             grupo_cfg.id,
             uso if isinstance(uso, dict) else None,
             remetente=quem,
-            motor=empresa.motor or self._provedor_padrao(),
+            motor=motor_usado,
             modelo=modelo,
         )
         resposta, encaminhar = grupos_mod.separar("".join(partes).strip())
@@ -746,7 +736,7 @@ def do_nucleo(
             ao_evento,
             provedor_padrao=lambda: str(getattr(n, "provedor", "") or "antigravity"),
             aprovar_painel=aprovar_painel,
-            idle_cerebro_s=180.0,
+            idle_cerebro_s=360.0,
         )
         n.harness_empresas = novo
         return novo
