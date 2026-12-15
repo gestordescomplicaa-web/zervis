@@ -167,3 +167,17 @@ def test_acao_painel_salva_pre_prompt_do_grupo(tmp_path: Path, monkeypatch: Any)
     )
     emp = next(e for e in cad.listar() if e.id == "acme")
     assert emp.grupos[0].pre_prompt == "Responder só com métricas comerciais limpas."
+
+
+def test_rotas_api_da_aba_empresas_existem_no_backend() -> None:
+    import re
+
+    from zervis.portal import acoes as acoes_mod
+
+    raiz = Path(acoes_mod.__file__).resolve().parent.parent
+    acoes_src = (raiz / "acoes" / "__init__.py").read_text()
+    rotas_backend = set(re.findall(r'"([a-z0-9_/-]+)"\s*:', acoes_src))
+    for rel in ("web/paginas/empresas.js", "web/modulos/empresas-grupos.js"):
+        js = (raiz / rel).read_text()
+        for rota in re.findall(r'api\("([a-z0-9_/-]+)"', js):
+            assert rota in rotas_backend, f"Rota {rota!r} em {rel} não existe no backend"
