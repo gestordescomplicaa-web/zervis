@@ -23,9 +23,7 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
-	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -36,7 +34,7 @@ const (
 	agendaMessageMaxBytes    = 16 << 10
 	agendaMessageMaxText     = 1200
 	agendaMessageMaxPhones   = 4
-	agendaMessageSendTimeout = 20 * time.Second
+	agendaMessageSendTimeout = 45 * time.Second
 )
 
 var agendaIdempotencyPattern = regexp.MustCompile(`^[A-Za-z0-9:_-]{8,180}$`)
@@ -49,6 +47,8 @@ type agendaMessageRequest struct {
 	ChatJID        string `json:"chat_jid,omitempty"`
 	Text           string `json:"text"`
 	IdempotencyKey string `json:"idempotency_key"`
+	// Zérvis: event_id da mensagem recebida a citar (reply) no grupo ou privado.
+	ReplyTo string `json:"reply_to,omitempty"`
 }
 
 type agendaMessageReceipt struct {
@@ -74,6 +74,10 @@ func validarAgendaMessageRequest(body agendaMessageRequest) (agendaMessageReques
 	body.Kind = strings.TrimSpace(body.Kind)
 	body.Text = strings.TrimSpace(body.Text)
 	body.IdempotencyKey = strings.TrimSpace(body.IdempotencyKey)
+	body.ReplyTo = strings.TrimSpace(body.ReplyTo)
+	if len(body.ReplyTo) > 160 {
+		return body, errors.New("invalid reply_to")
+	}
 	if body.Kind != agendaMessageKind && body.Kind != demoMessageKind &&
 		body.Kind != atendimentoMessageKind {
 		return body, fmt.Errorf("unsupported message kind")
@@ -255,14 +259,29 @@ func (s *server) handleAgendaMessage(w http.ResponseWriter, r *http.Request) {
 		phone = registered[0]
 		target = types.NewJID(phone, types.DefaultUserServer)
 	}
-	messageID := agendaDeterministicMessageID(sess.id, body.IdempotencyKey)
+	if err := sess.cadencia.aguardar(r.Context(), time.Now); err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "send pacing cancelled"})
+		return
+	}
 	sendCtx, sendCancel := context.WithTimeout(r.Context(), agendaMessageSendTimeout)
+	if dig := sess.cadencia.duracaoDigitando(); dig > 0 {
+		_ = sess.client.SendChatPresence(sendCtx, target, types.ChatPresenceComposing, types.ChatPresenceMediaText)
+		_ = esperarComContexto(sendCtx, dig)
+	}
+	var cit *citacaoMsg
+	if body.ReplyTo != "" && sess.mgr != nil && sess.mgr.citacoes != nil {
+		cit, _ = sess.mgr.citacoes.pegar(body.ReplyTo, target.String(), time.Now())
+	}
+	messageID := agendaDeterministicMessageID(sess.id, body.IdempotencyKey)
 	response, err := sess.client.SendMessage(
 		sendCtx,
 		target,
-		&waE2E.Message{Conversation: proto.String(body.Text)},
+		montarMensagemWhatsApp(body.Text, cit),
 		whatsmeow.SendRequestExtra{ID: messageID, Timeout: 15 * time.Second},
 	)
+	if sess.cadencia != nil && sess.cadencia.digitando > 0 {
+		_ = sess.client.SendChatPresence(sendCtx, target, types.ChatPresencePaused, types.ChatPresenceMediaText)
+	}
 	sendCancel()
 	if err != nil {
 		s.log.Warn("agenda message not acknowledged", "session", sess.id,

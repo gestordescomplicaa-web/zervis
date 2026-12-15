@@ -674,32 +674,40 @@ class WhatsApp:
         destino: dict[str, Any] = {"chat_jid": chat} if chat else {"phones": variantes(telefone)}
         return self._mandar(destino, texto, chave)
 
-    def enviar_ao_grupo(self, chat: str, texto: str, chave: str) -> str:
+    def enviar_ao_grupo(self, chat: str, texto: str, chave: str, responder_a: str = "") -> str:
         """A resposta do Zé no grupo de uma empresa ligada (ADR 0108); o WaCalls confere de
         novo pela lista dele. Qualquer outro grupo é recusado aqui."""
         if not grupo(chat) or empresas.PADRAO.do_grupo(chat) is None:
             raise WhatsAppErro("Grupo não ligado a uma empresa.")
-        return self._mandar({"chat_jid": chat}, texto, chave)
+        destino: dict[str, Any] = {"chat_jid": chat}
+        if responder_a:
+            destino["reply_to"] = responder_a
+        return self._mandar(destino, texto, chave)
 
     def _mandar(self, destino: dict[str, Any], texto: str, chave: str) -> str:
         sessoes = [s for s in self.sessoes() if s.get("paired") and s.get("state") == "open"]
         if not sessoes:
             raise WhatsAppErro("WhatsApp não conectado.")
         sid = str(sessoes[0]["id"])
+        alvo = dict(destino)
+        responder_a = str(alvo.pop("reply_to", "") or "")
         pedacos = partes(texto) or [texto]  # vazio: o WaCalls recusa, com o motivo
         r: Any = {}
         for i, pedaco in enumerate(pedacos):
+            corpo: dict[str, Any] = {
+                "kind": "atendimento_reply",
+                **alvo,
+                "text": pedaco,
+                # Cada parte com a sua chave: a mesma faria o WaCalls achar que é repetição.
+                "idempotency_key": chave if len(pedacos) == 1 else f"{chave}-{i + 1}",
+            }
+            if responder_a and i == 0:
+                corpo["reply_to"] = responder_a
             r = self._api(
                 "POST",
                 f"/api/sessions/{sid}/messages",
-                {
-                    "kind": "atendimento_reply",
-                    **destino,
-                    "text": pedaco,
-                    # Cada parte com a sua chave: a mesma faria o WaCalls achar que é repetição.
-                    "idempotency_key": chave if len(pedacos) == 1 else f"{chave}-{i + 1}",
-                },
-                espera=30.0,
+                corpo,
+                espera=50.0,
             )
             if not r.get("acknowledged"):
                 raise WhatsAppErro("Mensagem não enviada.")

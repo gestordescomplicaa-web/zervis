@@ -150,7 +150,7 @@ class Central:
         )
         self.eventos = Eventos(registros=self.atendente.registros)
         self.grupos = grupos.Grupos(
-            criar_motor, lambda c, t, k: self.whatsapp.enviar_ao_grupo(c, t, k),
+            criar_motor, lambda c, t, k, r="": self.whatsapp.enviar_ao_grupo(c, t, k, r),
             self.eventos.publicar, idle_motor_s=360.0, usar_switch_auto=True,
         )  # fmt: skip
         self._servidor: ThreadingHTTPServer | None = None
@@ -602,7 +602,8 @@ class Central:
                 return 400, {"erro": "Texto vazio ou longo demais."}
             chave = str(corpo.get("chave", ""))[:80]
             if rota[1] == "/whatsapp/enviar-grupo":
-                ident = self.whatsapp.enviar_ao_grupo(str(corpo.get("chat", "")), texto, chave)
+                chat_g, resp_a = str(corpo.get("chat", "")), str(corpo.get("responder_a", ""))
+                ident = self.whatsapp.enviar_ao_grupo(chat_g, texto, chave, resp_a)
             else:
                 ident = self.whatsapp.enviar(
                     str(corpo.get("telefone", "")), texto, chave, chat=str(corpo.get("chat", ""))

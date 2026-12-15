@@ -262,6 +262,7 @@ class ServicoAutomacoes:
                 cabecalho=pedido["cabecalho"],
                 execucao_id=x.id,
                 origem="agendado",
+                jitter_max_s=3.0,
             )
             atividade.PADRAO.registrar(
                 "execucao",
