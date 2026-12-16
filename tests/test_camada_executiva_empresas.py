@@ -97,7 +97,7 @@ def test_prompt_harness_aplica_pre_prompt_individual_ou_padrao_executivo(tmp_pat
 
 def test_freio_turno_folga_e_mensagem_sem_jargao() -> None:
     assert MAX_CHAMADAS_TURNO == 16
-    assert ORCAMENTO_FERRAMENTAS_S == 75.0
+    assert ORCAMENTO_FERRAMENTAS_S == 55.0
     freio = FreioTurno(max_chamadas=1, max_repeticoes=5, orcamento_s=0)
     assert freio.registrar("mcp__n8n__a", {}) is None
     bloqueio = freio.registrar("mcp__n8n__b", {}) or ""

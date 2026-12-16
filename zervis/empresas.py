@@ -107,6 +107,7 @@ class GrupoEmpresa:
     conectores: tuple[str, ...] = ()
     apps: tuple[str, ...] = ()
     limite_tokens_dia: int = 0
+    limite_tokens_semana: int = 0
     limite_tokens_mes: int = 0
     limite_hora: int = LIMITE_HORA_PADRAO
     acao_limite: str = "bloquear"
@@ -144,6 +145,7 @@ class Empresa:
     ligada: bool = False
     criada: str = field(default_factory=lambda: _agora())
     grupos: tuple[GrupoEmpresa, ...] = ()
+    limite_tokens_semana: int = 0
     limite_tokens_mes: int = 0
     motor: str = ""  # ex.: "anthropic", "openai", "plano", "codex" (vazio = padrão)
     modelo: str = ""
@@ -159,6 +161,7 @@ class Empresa:
             "ligada": self.ligada,
             "criada": self.criada,
             "grupos": [g.para_json() for g in self.grupos],
+            "limite_tokens_semana": self.limite_tokens_semana,
             "limite_tokens_mes": self.limite_tokens_mes,
             "motor": self.motor,
             "modelo": self.modelo,
@@ -212,6 +215,10 @@ def _grupo_do_dict(d: Mapping[str, Any]) -> GrupoEmpresa | None:
     except (TypeError, ValueError):
         limite_dia = 0
     try:
+        limite_semana = max(0, int(d.get("limite_tokens_semana") or 0))
+    except (TypeError, ValueError):
+        limite_semana = 0
+    try:
         limite_mes = max(0, int(d.get("limite_tokens_mes") or 0))
     except (TypeError, ValueError):
         limite_mes = 0
@@ -232,6 +239,7 @@ def _grupo_do_dict(d: Mapping[str, Any]) -> GrupoEmpresa | None:
         conectores=_limpar_lista_texto(d.get("conectores")),
         apps=_limpar_lista_texto(d.get("apps")),
         limite_tokens_dia=limite_dia,
+        limite_tokens_semana=limite_semana,
         limite_tokens_mes=limite_mes,
         limite_hora=limite_hora,
         acao_limite=acao,
@@ -276,6 +284,10 @@ def _empresa_do_dict(d: Mapping[str, Any]) -> Empresa | None:
         )
     primeiro = grupos_lidos[0] if grupos_lidos else None
     try:
+        limite_semana = max(0, int(d.get("limite_tokens_semana") or 0))
+    except (TypeError, ValueError):
+        limite_semana = 0
+    try:
         limite_mes = max(0, int(d.get("limite_tokens_mes") or 0))
     except (TypeError, ValueError):
         limite_mes = 0
@@ -288,6 +300,7 @@ def _empresa_do_dict(d: Mapping[str, Any]) -> Empresa | None:
         ligada=d.get("ligada") is True,
         criada=str(d.get("criada") or _agora()),
         grupos=tuple(grupos_lidos),
+        limite_tokens_semana=limite_semana,
         limite_tokens_mes=limite_mes,
         motor=str(d.get("motor", "")).strip()[:40],
         modelo=str(d.get("modelo", "")).strip()[:100],
@@ -409,6 +422,7 @@ class Empresas:
         ligada: bool = False,
         ident: str = "",
         *,
+        limite_tokens_semana: int | None = None,
         limite_tokens_mes: int | None = None,
         motor: str | None = None,
         modelo: str | None = None,
@@ -424,6 +438,11 @@ class Empresas:
         grupo_limpo = None if grupo is None else grupo.strip()
         if grupo_limpo and not GRUPO.fullmatch(grupo_limpo):
             raise EmpresaErro("Grupo inválido.")
+        limite_sem_valido = (
+            None
+            if limite_tokens_semana is None
+            else _inteiro_limite(limite_tokens_semana, "Limite semanal de tokens")
+        )
         limite_valido = (
             None
             if limite_tokens_mes is None
@@ -457,6 +476,11 @@ class Empresas:
                 ligada=ligada,
                 criada=antes.criada if antes else _agora(),
                 grupos=grupos_finais,
+                limite_tokens_semana=(
+                    antes.limite_tokens_semana
+                    if limite_sem_valido is None and antes is not None
+                    else (limite_sem_valido or 0)
+                ),
                 limite_tokens_mes=(
                     antes.limite_tokens_mes
                     if limite_valido is None and antes is not None
@@ -521,6 +545,7 @@ class Empresas:
         conectores: Iterable[str] | str = (),
         apps: Iterable[str] | str = (),
         limite_tokens_dia: Any = 0,
+        limite_tokens_semana: Any = None,
         limite_tokens_mes: Any = 0,
         limite_hora: Any = LIMITE_HORA_PADRAO,
         acao_limite: str = "bloquear",
@@ -546,6 +571,11 @@ class Empresas:
         if acao_limpa not in ACOES_LIMITE:
             raise EmpresaErro("Ação de limite inválida.")
         dia = _inteiro_limite(limite_tokens_dia, "Limite diário de tokens")
+        semana_informado = (
+            None
+            if limite_tokens_semana is None
+            else _inteiro_limite(limite_tokens_semana, "Limite semanal de tokens")
+        )
         mes = _inteiro_limite(limite_tokens_mes, "Limite mensal de tokens")
         hora = _inteiro_limite(limite_hora or LIMITE_HORA_PADRAO, "Limite por hora", maximo=200)
         if hora < 1:
@@ -614,6 +644,11 @@ class Empresas:
                 conectores=_limpar_lista_texto(conectores),
                 apps=_limpar_lista_texto(apps),
                 limite_tokens_dia=dia,
+                limite_tokens_semana=(
+                    semana_informado
+                    if semana_informado is not None
+                    else (existentes[indice].limite_tokens_semana if indice >= 0 else 0)
+                ),
                 limite_tokens_mes=mes,
                 limite_hora=hora,
                 acao_limite=acao_limpa,

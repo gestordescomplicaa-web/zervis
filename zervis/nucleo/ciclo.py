@@ -47,6 +47,7 @@ from zervis.nucleo.apoio import nivel_de_pico as nivel_de_pico
 from zervis.nucleo.apoio import primeiro_de as primeiro_de
 from zervis.nucleo.apoio import versoes_das_skills as versoes_das_skills
 from zervis.nucleo.efeitos import JANELA_PERMISSAO_S as JANELA_PERMISSAO_S
+from zervis.oficina import antigravity
 from zervis.portal import tunel
 from zervis.rosto import hud
 from zervis.sistema import maquina as maquina_atual
@@ -178,6 +179,8 @@ def rodar(n: "Nucleo") -> None:
     if modulos.ler(n.cfg["modulos"]).get("imersao", False):
         n.imersivo.iniciar()
     n.buscador.preparar_em_segundo_plano()  # só baixa na primeira vez (ou numa versão nova)
+    with contextlib.suppress(Exception):
+        antigravity.aquecer()  # aquece cota e modelos (-low) antes da primeira msg ou tela Sessões
     if n.presenca is not None:
         n.presenca.start()
     n.rostos.marcar("sempre", n.modo_escuta == "sempre")

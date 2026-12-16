@@ -297,6 +297,15 @@ def cota_carregando() -> bool:
         return "cota" not in _lidos
 
 
+def aquecer() -> bool:
+    """Pré-carrega cota e modelos em segundo plano no boot, se `agy` estiver instalado."""
+    if shutil.which("agy") is None:
+        return False
+    cota(aguardar=False)
+    modelos(aguardar=False)
+    return True
+
+
 def cota(*, aguardar: bool = True) -> list[dict[str, str]] | None:
     """A cota da conta (`agy usage`): por grupo de modelos e janela, quanto resta. None: sem o agy
     ou sem login."""

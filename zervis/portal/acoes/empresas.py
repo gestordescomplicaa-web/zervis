@@ -92,6 +92,9 @@ class AcoesEmpresas(Pagina):
                 raise PedidoInvalido(str(erro)) from None
             return {**self.empresas(), "projeto": str(caminho), "aviso": "Escopo pronto."}
         grupo_bruto = dados.get("grupo") if "grupo" in dados else None
+        limite_sem_bruto = (
+            dados.get("limite_tokens_semana") if "limite_tokens_semana" in dados else None
+        )
         limite_bruto = dados.get("limite_tokens_mes") if "limite_tokens_mes" in dados else None
         motor_bruto = str(dados["motor"]) if "motor" in dados else None
         modelo_bruto = str(dados["modelo"]) if "modelo" in dados else None
@@ -103,6 +106,7 @@ class AcoesEmpresas(Pagina):
                 pasta=str(dados.get("pasta", ""))[:300],
                 ligada=dados.get("ligada") is True,
                 ident=str(dados.get("id", "")),
+                limite_tokens_semana=limite_sem_bruto,
                 limite_tokens_mes=limite_bruto,
                 motor=motor_bruto,
                 modelo=modelo_bruto,
@@ -139,6 +143,9 @@ class AcoesEmpresas(Pagina):
                 conectores=dados.get("conectores") or (),
                 apps=dados.get("apps") or (),
                 limite_tokens_dia=dados.get("limite_tokens_dia", 0),
+                limite_tokens_semana=(
+                    dados.get("limite_tokens_semana") if "limite_tokens_semana" in dados else None
+                ),
                 limite_tokens_mes=dados.get("limite_tokens_mes", 0),
                 limite_hora=dados.get("limite_hora", empresas.LIMITE_HORA_PADRAO),
                 acao_limite=str(dados.get("acao_limite", "bloquear")),
