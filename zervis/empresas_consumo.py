@@ -4,9 +4,9 @@ Cada resposta enviada num grupo corporativo grava os tokens reais (entrada, cach
 criado, saída) e o custo estimado em USD num banco SQLite em modo WAL compartilhado entre a
 Central de Atendimento (`zervis-atendimento`) e o núcleo/painel (`zervis.service`).
 
-Antes de chamar o modelo ou a sessão, `checar_limite` verifica o teto diário do grupo, o teto
-mensal do grupo e o teto mensal da empresa. Quando o limite é atingido em modo `bloquear`,
-o turno é barrado sem gastar tokens de LLM.
+Antes de chamar o modelo ou a sessão, `checar_limite` verifica os tetos diário, semanal e
+mensal do grupo e os tetos semanal e mensal da empresa. Quando o limite é atingido em modo
+`bloquear`, o turno é barrado sem gastar tokens de LLM.
 
 Fórmula dos tokens efetivos usados no teto:
     `entrada + cache_criado + saida + round(cache_lido * 0.10)`
@@ -22,7 +22,7 @@ import threading
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -105,11 +105,19 @@ def _hoje(referencia: date | None = None) -> tuple[str, str]:
     return dia, dia[:7]
 
 
+def _semana(referencia: date | None = None) -> tuple[str, str, str]:
+    """Devolve `(inicio_iso_segunda, hoje_iso, chave_semana_iso)` para a semana (seg-dom)."""
+    ref = referencia or datetime.now(fuso.local()).date()
+    inicio = (ref - timedelta(days=ref.weekday())).isoformat()
+    iso = ref.isocalendar()
+    return inicio, ref.isoformat(), f"{iso.year}-W{iso.week:02d}"
+
+
 @dataclass(frozen=True)
 class DecisaoCota:
     permitido: bool
     motivo: str = ""
-    escopo: str = ""  # "", "grupo_dia", "grupo_mes", "empresa_mes"
+    escopo: str = ""  # grupo_dia | grupo_semana | grupo_mes | empresa_semana | empresa_mes
     usado: int = 0
     limite: int = 0
     alerta: str = ""
@@ -201,8 +209,9 @@ class ConsumoEmpresas:
     def resumo_grupo(
         self, empresa_id: str, grupo_id: str, referencia: date | None = None
     ) -> dict[str, Any]:
-        """Totais do dia e do mês corrente para um grupo específico."""
+        """Totais do dia, da semana corrente (seg-dom) e do mês para um grupo específico."""
         dia, mes = _hoje(referencia)
+        ini_sem, fim_sem, chave_sem = _semana(referencia)
         with self.banco.conexao() as db:
             do_dia = db.execute(
                 """
@@ -216,6 +225,19 @@ class ConsumoEmpresas:
                 WHERE empresa_id = ? AND grupo_id = ? AND dia = ?
                 """,
                 (empresa_id, grupo_id, dia),
+            ).fetchone()
+            da_semana = db.execute(
+                """
+                SELECT
+                    COUNT(*) AS turnos,
+                    COALESCE(SUM(tokens_efetivos), 0) AS efetivos,
+                    COALESCE(SUM(tokens_totais), 0) AS totais,
+                    COALESCE(SUM(custo_usd), 0.0) AS custo_usd,
+                    COALESCE(SUM(bloqueado), 0) AS bloqueios
+                FROM turnos
+                WHERE empresa_id = ? AND grupo_id = ? AND dia >= ? AND dia <= ?
+                """,
+                (empresa_id, grupo_id, ini_sem, fim_sem),
             ).fetchone()
             do_mes = db.execute(
                 """
@@ -232,21 +254,27 @@ class ConsumoEmpresas:
             ).fetchone()
         return {
             "dia": dia,
+            "semana": chave_sem,
             "mes": mes,
             "turnos_dia": int(do_dia["turnos"]) - int(do_dia["bloqueios"]),
+            "turnos_semana": int(da_semana["turnos"]) - int(da_semana["bloqueios"]),
             "turnos_mes": int(do_mes["turnos"]) - int(do_mes["bloqueios"]),
             "tokens_efetivos_dia": int(do_dia["efetivos"]),
+            "tokens_efetivos_semana": int(da_semana["efetivos"]),
             "tokens_efetivos_mes": int(do_mes["efetivos"]),
             "tokens_totais_dia": int(do_dia["totais"]),
+            "tokens_totais_semana": int(da_semana["totais"]),
             "tokens_totais_mes": int(do_mes["totais"]),
             "custo_usd_dia": round(float(do_dia["custo_usd"]), 4),
+            "custo_usd_semana": round(float(da_semana["custo_usd"]), 4),
             "custo_usd_mes": round(float(do_mes["custo_usd"]), 4),
             "bloqueios_mes": int(do_mes["bloqueios"]),
         }
 
     def resumo_empresa(self, empresa_id: str, referencia: date | None = None) -> dict[str, Any]:
-        """Totais consolidados do dia e do mês corrente para a empresa inteira."""
+        """Totais consolidados do dia, da semana corrente e do mês para a empresa inteira."""
         dia, mes = _hoje(referencia)
+        ini_sem, fim_sem, chave_sem = _semana(referencia)
         with self.banco.conexao() as db:
             do_dia = db.execute(
                 """
@@ -260,6 +288,19 @@ class ConsumoEmpresas:
                 WHERE empresa_id = ? AND dia = ?
                 """,
                 (empresa_id, dia),
+            ).fetchone()
+            da_semana = db.execute(
+                """
+                SELECT
+                    COUNT(*) AS turnos,
+                    COALESCE(SUM(tokens_efetivos), 0) AS efetivos,
+                    COALESCE(SUM(tokens_totais), 0) AS totais,
+                    COALESCE(SUM(custo_usd), 0.0) AS custo_usd,
+                    COALESCE(SUM(bloqueado), 0) AS bloqueios
+                FROM turnos
+                WHERE empresa_id = ? AND dia >= ? AND dia <= ?
+                """,
+                (empresa_id, ini_sem, fim_sem),
             ).fetchone()
             do_mes = db.execute(
                 """
@@ -276,14 +317,19 @@ class ConsumoEmpresas:
             ).fetchone()
         return {
             "dia": dia,
+            "semana": chave_sem,
             "mes": mes,
             "turnos_dia": int(do_dia["turnos"]) - int(do_dia["bloqueios"]),
+            "turnos_semana": int(da_semana["turnos"]) - int(da_semana["bloqueios"]),
             "turnos_mes": int(do_mes["turnos"]) - int(do_mes["bloqueios"]),
             "tokens_efetivos_dia": int(do_dia["efetivos"]),
+            "tokens_efetivos_semana": int(da_semana["efetivos"]),
             "tokens_efetivos_mes": int(do_mes["efetivos"]),
             "tokens_totais_dia": int(do_dia["totais"]),
+            "tokens_totais_semana": int(da_semana["totais"]),
             "tokens_totais_mes": int(do_mes["totais"]),
             "custo_usd_dia": round(float(do_dia["custo_usd"]), 4),
+            "custo_usd_semana": round(float(da_semana["custo_usd"]), 4),
             "custo_usd_mes": round(float(do_mes["custo_usd"]), 4),
             "bloqueios_mes": int(do_mes["bloqueios"]),
         }
@@ -300,8 +346,9 @@ class ConsumoEmpresas:
     def checar_limite(
         self, empresa: Empresa, grupo: GrupoEmpresa, referencia: date | None = None
     ) -> DecisaoCota:
-        """Confere teto diário do grupo, mensal do grupo e mensal da empresa antes do LLM."""
+        """Confere tetos diário/semanal/mensal do grupo e semanal/mensal da empresa antes do LLM."""
         dia, mes = _hoje(referencia)
+        _, _, semana = _semana(referencia)
         rg = self.resumo_grupo(empresa.id, grupo.id, referencia)
         re_emp = self.resumo_empresa(empresa.id, referencia)
         area = grupo.area or grupo.nome or grupo.id
@@ -316,12 +363,28 @@ class ConsumoEmpresas:
                 f"{empresa.nome} · {area}: atingiu {{pct}}% do limite diário de tokens.",
             ),
             (
+                "grupo_semana",
+                semana,
+                int(rg["tokens_efetivos_semana"]),
+                grupo.limite_tokens_semana,
+                f"Limite semanal de tokens do grupo {area} atingido.",
+                f"{empresa.nome} · {area}: atingiu {{pct}}% do limite semanal de tokens.",
+            ),
+            (
                 "grupo_mes",
                 mes,
                 int(rg["tokens_efetivos_mes"]),
                 grupo.limite_tokens_mes,
                 f"Limite mensal de tokens do grupo {area} atingido.",
                 f"{empresa.nome} · {area}: atingiu {{pct}}% do limite mensal de tokens.",
+            ),
+            (
+                "empresa_semana",
+                semana,
+                int(re_emp["tokens_efetivos_semana"]),
+                empresa.limite_tokens_semana,
+                f"Limite semanal de tokens de {empresa.nome} atingido.",
+                f"{empresa.nome}: atingiu {{pct}}% do limite semanal de tokens.",
             ),
             (
                 "empresa_mes",

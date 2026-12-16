@@ -149,7 +149,7 @@ function formularioGrupo(e, editandoGrupo, gruposWa) {
   const g = listaGrupos(e).find((x) => x.id === editandoGrupo) || {
     id: "", chat: "", nome: "", area: "", instrucoes: "", pre_prompt: "", modo: "vitrine",
     conectores: [], apps: [],
-    limite_tokens_dia: 0, limite_tokens_mes: 0, limite_hora: 20, acao_limite: "bloquear",
+    limite_tokens_dia: 0, limite_tokens_semana: 0, limite_tokens_mes: 0, limite_hora: 20, acao_limite: "bloquear",
     autorizados: [], ligado: true, responder_sem_chamar: false,
     acoes_diretas: [], acoes_bloqueadas: [], operadores_diretos: [],
   };
@@ -158,7 +158,7 @@ function formularioGrupo(e, editandoGrupo, gruposWa) {
   const bloqueadas = Array.isArray(g.acoes_bloqueadas) ? g.acoes_bloqueadas.join("\n") : "";
   const opDiretos = Array.isArray(g.operadores_diretos) ? g.operadores_diretos.join(", ") : "";
   const modoAtual = g.modo || "vitrine";
-  const temAvancado = modoAtual === "execucao_com_aprovacao" || Boolean(diretas || bloqueadas || opDiretos || aut || g.limite_tokens_dia || g.limite_tokens_mes);
+  const temAvancado = modoAtual === "execucao_com_aprovacao" || Boolean(diretas || bloqueadas || opDiretos || aut || g.limite_tokens_dia || g.limite_tokens_semana || g.limite_tokens_mes);
   const resumoAv = [
     Array.isArray(g.acoes_diretas) && g.acoes_diretas.length ? `${g.acoes_diretas.length} direta(s)` : "",
     Array.isArray(g.acoes_bloqueadas) && g.acoes_bloqueadas.length ? `${g.acoes_bloqueadas.length} bloqueada(s)` : "",
@@ -211,6 +211,7 @@ function formularioGrupo(e, editandoGrupo, gruposWa) {
         <label>Números autorizados no grupo (opcional)<input id="grupo-autorizados" value="${esc(aut)}" placeholder="5511999990000, 5511988887777"></label>
         <label>Respostas por hora<input id="grupo-limite-hora" type="number" min="1" max="200" value="${Number(g.limite_hora || 20)}"></label>
         <label>Limite diário de tokens (0 = livre)<input id="grupo-limite-dia" type="number" min="0" step="1000" value="${Number(g.limite_tokens_dia || 0)}"></label>
+        <label>Limite semanal de tokens (0 = livre)<input id="grupo-limite-semana" type="number" min="0" step="1000" value="${Number(g.limite_tokens_semana || 0)}"></label>
         <label>Limite mensal de tokens (0 = livre)<input id="grupo-limite-mes" type="number" min="0" step="1000" value="${Number(g.limite_tokens_mes || 0)}"></label>
         <label>Ao atingir o limite<select id="grupo-acao-limite">
           <option value="bloquear" ${g.acao_limite !== "avisar" ? "selected" : ""}>Bloquear novas respostas</option>
@@ -242,6 +243,7 @@ function abaGrupos(e, editandoGrupo, gruposWa) {
     ? gs.map((g) => {
       const c = g.consumo || {};
       const cDia = resumoCota(c.tokens_efetivos_dia || 0, g.limite_tokens_dia || 0, "hoje");
+      const cSem = g.limite_tokens_semana ? resumoCota(c.tokens_efetivos_semana || 0, g.limite_tokens_semana, "sem.") : "";
       const cMes = resumoCota(c.tokens_efetivos_mes || 0, g.limite_tokens_mes || 0, "mês");
       const custo = c.custo_usd_mes ? `US$ ${Number(c.custo_usd_mes).toFixed(2)}` : "";
       const restrito = Array.isArray(g.autorizados) && g.autorizados.length ? `${g.autorizados.length} autorizados` : "Todos os membros";
@@ -262,6 +264,7 @@ function abaGrupos(e, editandoGrupo, gruposWa) {
         perm,
         restrito,
         cDia,
+        cSem,
         cMes,
         custo,
       ].filter(Boolean).join(" · ");

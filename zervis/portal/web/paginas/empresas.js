@@ -52,6 +52,7 @@ function linhaEmpresa(e) {
       ? `Grupo: ${esc(gs[0].area || gs[0].nome || gs[0].chat)}`
       : `${gs.length} grupos: ${gs.map((g) => esc(g.area || g.nome || g.id)).join(", ")}`;
   const c = e.consumo || {};
+  const cotaSem = e.limite_tokens_semana ? resumoCota(c.tokens_efetivos_semana || 0, e.limite_tokens_semana, "sem.") : "";
   const cota = resumoCota(c.tokens_efetivos_mes || 0, e.limite_tokens_mes || 0, "mês");
   const custo = c.custo_usd_mes ? `US$ ${Number(c.custo_usd_mes).toFixed(2)}` : "";
   const motor = e.motor ? `Motor: ${esc(e.motor)}${e.modelo ? ` (${esc(e.modelo)})` : ""}` : "";
@@ -60,6 +61,7 @@ function linhaEmpresa(e) {
     e.pasta ? `Projeto: ${esc(e.pasta)}` : "",
     motor,
     `Vitrine: ${e.publicados} ${e.publicados === 1 ? "arquivo" : "arquivos"}`,
+    cotaSem,
     cota,
     custo,
   ].filter(Boolean).join(" · ");
@@ -73,7 +75,7 @@ function linhaEmpresa(e) {
 
 /** @param {any | null} e */
 function camposDadosEmpresa(e) {
-  const dados = e || { nome: "", grupo: "", grupo_nome: "", pasta: "", ligada: false, sobre: "", limite_tokens_mes: 0, motor: "", modelo: "", grupos: [] };
+  const dados = e || { nome: "", grupo: "", grupo_nome: "", pasta: "", ligada: false, sobre: "", limite_tokens_semana: 0, limite_tokens_mes: 0, motor: "", modelo: "", grupos: [] };
   const multi = listaGrupos(dados).length > 1;
   const pastas = [...new Set([dados.pasta, ...ultimo.pastas].filter(Boolean))];
   const campoGrupo = multi
@@ -84,6 +86,7 @@ function camposDadosEmpresa(e) {
     ${campoGrupo}
     <label>Projeto (opcional)<select id="empresa-pasta"><option value="">Automático (isolado na empresa)</option>${pastas.map((p) => `<option value="${esc(p)}" ${p === dados.pasta ? "selected" : ""}>${esc(p)}</option>`).join("")}</select></label>
     <label>Motor / modelo<select id="empresa-motor">${opcoesMotor(dados.motor || "", dados.modelo || "")}</select></label>
+    <label>Limite semanal de tokens (0 = livre)<input id="empresa-limite-semana" type="number" min="0" step="1000" value="${Number(dados.limite_tokens_semana || 0)}"></label>
     <label>Limite mensal de tokens (0 = livre)<input id="empresa-limite-mes" type="number" min="0" step="1000" value="${Number(dados.limite_tokens_mes || 0)}"></label>
     <label class="interruptor"><input type="checkbox" id="empresa-ligada" ${dados.ligada ? "checked" : ""}> Empresa ligada</label>
     <label class="largo">O que os grupos podem saber (Vitrine)<textarea id="empresa-sobre" rows="6" maxlength="8000" placeholder="Serviços, horários, políticas e perguntas frequentes da empresa.">${esc(dados.sobre || "")}</textarea></label>
@@ -277,6 +280,7 @@ Object.assign(ACOES, acoesRecursosEmpresa({
       conectores,
       apps,
       limite_tokens_dia: Number(/** @type {HTMLInputElement} */ ($("grupo-limite-dia")).value || 0),
+      limite_tokens_semana: Number(/** @type {HTMLInputElement} */ ($("grupo-limite-semana")).value || 0),
       limite_tokens_mes: Number(/** @type {HTMLInputElement} */ ($("grupo-limite-mes")).value || 0),
       acao_limite: /** @type {HTMLSelectElement} */ ($("grupo-acao-limite")).value,
       limite_hora: Number(/** @type {HTMLInputElement} */ ($("grupo-limite-hora")).value || 20),
@@ -323,6 +327,7 @@ Object.assign(ACOES, acoesRecursosEmpresa({
       pasta: /** @type {HTMLSelectElement} */ ($("empresa-pasta")).value,
       motor: motor || "",
       modelo: modelo || "",
+      limite_tokens_semana: Number(/** @type {HTMLInputElement} */ ($("empresa-limite-semana")).value || 0),
       limite_tokens_mes: Number(/** @type {HTMLInputElement} */ ($("empresa-limite-mes")).value || 0),
       ligada: /** @type {HTMLInputElement} */ ($("empresa-ligada")).checked,
       sobre: /** @type {HTMLTextAreaElement} */ ($("empresa-sobre")).value,
