@@ -1,5 +1,32 @@
 # Mudanças
 
+## 0.9.1 (17/12/2026)
+
+- **Harness Corporativo completo — execução com aprovação, relatórios e LGPD (#358, #359):**
+  adiciona modo `execucao_com_aprovacao` fail-closed com aprovação no painel, permissões granulares
+  por setor e operador (`acoes_diretas`, `acoes_bloqueadas`, `operadores_diretos`), painel
+  consolidado da empresa com envio imediato/agendado de relatórios da vitrine, histórico de
+  conversas e exportação/remoção LGPD (ADR 0160).
+- **WhatsApp corporativo resiliente — fila durável, cadência anti-ban e documentos (#360, #364,
+  #369):** introduz fila SQLite WAL (`FilaMensagens`) com FIFO por chat e debounce por operador,
+  `PoolAquecido`, transcrição de áudio em grupos via Deepgram, cadência anti-ban no `wacalls`
+  (`cadencia.go`), resposta citada (`reply_to`), aviso automático "em andamento", formatação nativa
+  para WhatsApp (`whatsapp_texto.py`) e leitura sob demanda de documentos `.xlsx`, `.csv` e `.pdf`
+  nos grupos ativos (via menção na legenda ou envio em dois passos).
+- **Aba Empresas unificada, consumo enxuto, camada executiva e cota semanal (#361, #362, #363,
+  #367, #370, #371):** redesenha a aba **Empresas** em workspace com 4 abas (Grupos e acessos, MCP
+  e Apps, Dados da empresa, Relatórios e histórico), gestão direta de conectores MCP e Apps
+  Composio por empresa (corrigindo a rota `conector/importar`), modo enxuto nos CLIs (`enxuto=True`)
+  com atalho de saudações simples, pré-prompt executivo individual por grupo ocultando IDs e
+  jargão técnico, e cota semanal de tokens por grupo e por empresa (`limite_tokens_semana`) com
+  alerta em 80% e bloqueio configurável em 100%.
+- **Confiabilidade de MCP, cota do Antigravity e cache frio das Sessões (#365, #366, #368, #371):**
+  intercepta banners de cota/login do `agy acp` para failover limpo do Switch Auto, reforça PT-BR,
+  corrige `prechecar` em ferramentas livres e schemas de `app_ferramentas`/`app_executar`, compacta
+  saídas longas de MCP (`12 KB`), adiciona `FreioTurno` (`16` chamadas / `55 s`), evita ocultar o
+  Antigravity no seletor das Sessões durante cache frio e pré-aquece cota e modelos (`-low`) no
+  boot do serviço.
+
 ## 0.9.0 (14/12/2026)
 
 - **Paridade universal de modelos, Switch Auto com fila ordenável e Central Unificada (#351, #352,
