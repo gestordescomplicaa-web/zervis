@@ -106,6 +106,25 @@ def aviso_em_andamento(quem: str, modo_execucao: bool = False) -> str:
     return f"{saud} — estou consultando os sistemas da empresa e já te retorno aqui."
 
 
+def aviso_na_fila(quem: str, posicao: int = 1) -> str:
+    """Aviso imediato quando outro pedido do mesmo grupo já está em andamento (FIFO)."""
+    nome = " ".join((quem or "").split())[:40]
+    saud = f"Recebi seu pedido, {nome}" if nome else "Recebi seu pedido"
+    if posicao <= 1:
+        return (
+            f"{saud} — estou finalizando a solicitação anterior deste grupo e você já é o "
+            "próximo da fila."
+        )
+    return (
+        f"{saud} — estou finalizando as solicitações anteriores deste grupo "
+        f"(posição {posicao} na fila) e já te respondo."
+    )
+
+
+AVISO_LIMITE_HORA = (
+    "Este grupo atingiu o limite de respostas desta hora. "
+    "Aguarde alguns minutos ou fale com o gestor."
+)
 AVISO_TEMPO_ESGOTADO = (
     "A consulta demorou mais do que o limite e foi interrompida. "
     "Tente detalhar melhor o pedido ou peça ajuda ao gestor."

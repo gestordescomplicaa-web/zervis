@@ -15,6 +15,7 @@ Invariantes fail-closed:
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import re
@@ -627,3 +628,18 @@ def prompt_harness(
         "tiver o essencial, responda logo em português do Brasil (nunca em inglês).\n\n"
         f"{camada_resposta}"
     )
+
+
+async def com_prazo(fluxo: Any, prazo_s: float) -> Any:
+    """Itera um AsyncIterator com prazo total (lança TimeoutError ao vencer)."""
+    fim = time.monotonic() + prazo_s
+    it = fluxo.__aiter__()
+    while True:
+        restante = fim - time.monotonic()
+        if restante <= 0:
+            raise TimeoutError("harness: tempo esgotado")
+        try:
+            item = await asyncio.wait_for(it.__anext__(), timeout=restante)
+        except StopAsyncIteration:
+            return
+        yield item

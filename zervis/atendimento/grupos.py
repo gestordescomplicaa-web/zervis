@@ -37,11 +37,16 @@ from zervis import empresas_consumo
 from zervis.atendimento.agente import Motor
 from zervis.atendimento.fila_mensagens import FilaMensagens, PoolAquecido
 from zervis.atendimento.whatsapp import Recebida, grupo, variantes
-from zervis.atendimento.whatsapp_texto import eh_erro_provedor_cru, formatar_whatsapp
+from zervis.atendimento.whatsapp_texto import (
+    AVISO_LIMITE_HORA,
+    eh_erro_provedor_cru,
+    formatar_whatsapp,
+)
 
 log = logging.getLogger(__name__)
 
 LIMITE_HORA = 20
+AVISO_LIMITE_HORA_COOLDOWN_S = 600.0
 INTERVALO_S = 1.5
 AGRUPAR_S = 1.2
 TEMPO_RESPOSTA_S = 60.0
@@ -200,6 +205,7 @@ class Grupos:
         self._tarefas: dict[tuple[str, str], asyncio.Task[None]] = {}
         self._vezes: dict[str, asyncio.Lock] = {}
         self._respostas: dict[str, collections.deque[float]] = {}
+        self._aviso_hora: dict[str, float] = {}
         self._enviadas: dict[str, None] = {}
         self._loop = asyncio.new_event_loop()
         threading.Thread(target=self._loop.run_forever, name="grupos", daemon=True).start()
@@ -354,6 +360,17 @@ class Grupos:
             log.warning(
                 "grupos: %s/%s passou de %d respostas na hora", empresa.id, grupo_cfg.id, teto_hora
             )
+            agora_m = time.monotonic()
+            if agora_m - self._aviso_hora.get(chat, 0.0) >= AVISO_LIMITE_HORA_COOLDOWN_S:
+                self._aviso_hora[chat] = agora_m
+                chave_av = f"{payload.get('chave', '')}:limite_hora"
+                resp_av = str(payload.get("responder_a", ""))
+                with contextlib.suppress(Exception):
+                    enviado = await asyncio.to_thread(
+                        self._chamar_enviar, chat, AVISO_LIMITE_HORA, chave_av, resp_av
+                    )
+                    if enviado:
+                        self._enviadas[enviado] = None
             return True, ""
         await asyncio.sleep(espera)
         quem = str(payload.get("quem", ""))
