@@ -142,15 +142,19 @@ def test_pedido_de_acao_vira_encaminhamento(tmp_path: Path) -> None:
 
 
 def test_limite_por_hora(tmp_path: Path) -> None:
-    grupos, _, enviadas, _ = _grupos(tmp_path, limite_hora=1)
+    grupos, motor, enviadas, _ = _grupos(tmp_path, limite_hora=1)
     try:
         grupos.receber(_msg("Zé, um?"))
         _esperar(lambda: enviadas)
         grupos.receber(_msg("Zé, dois?"))
+        _esperar(lambda: len(enviadas) >= 2)
+        grupos.receber(_msg("Zé, três?"))
         time.sleep(0.3)
     finally:
         grupos.parar()
-    assert len(enviadas) == 1
+    assert len(motor.pedidos) == 1
+    assert len(enviadas) == 2
+    assert "limite de respostas desta hora" in enviadas[1][1]
 
 
 # --- o cadastro e o WhatsApp ------------------------------------------------------------------

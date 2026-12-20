@@ -27,13 +27,8 @@ from zervis import apps, atividade, empresas_consumo, lugares
 from zervis import empresas as empresas_mod
 from zervis.apps import sessao as apps_sessao
 from zervis.atendimento import grupos as grupos_mod
+from zervis.atendimento import whatsapp_texto
 from zervis.atendimento.fila_mensagens import FilaMensagens, PoolAquecido
-from zervis.atendimento.whatsapp_texto import (
-    AVISO_TEMPO_ESGOTADO,
-    aviso_em_andamento,
-    eh_erro_provedor_cru,
-    formatar_whatsapp,
-)
 from zervis.cerebro import (
     agy,
     api_brain,
@@ -45,7 +40,7 @@ from zervis.cerebro import (
     rapido,
     roteamento,
 )
-from zervis.cerebro.base import Brain, EventoCerebro, Fim, Resposta, Texto
+from zervis.cerebro.base import Brain, Fim, Resposta, Texto
 from zervis.cerebro.claude import ClaudeBrain
 from zervis.cerebro.codex import CodexBrain
 from zervis.cerebro.ferramentas.comum import _texto
@@ -55,6 +50,7 @@ from zervis.empresas_permissoes import (
     ESQUEMA_APP_FERRAMENTAS,
     FreioTurno,
     RegrasSetor,
+    com_prazo,
     compactar_saida_ferramenta,
     eh_saudacao_simples,
     operador_pode_direto,
@@ -354,6 +350,7 @@ class HarnessEmpresas:
         self._apps_configurado = apps_configurado
         self._aprovar_painel = aprovar_painel
         self._vezes: dict[str, asyncio.Lock] = {}
+        self._avisados_fila: set[str] = set()
         self._loop = asyncio.new_event_loop()
         threading.Thread(
             target=self._loop.run_forever, name="harness-empresas", daemon=True
@@ -385,10 +382,31 @@ class HarnessEmpresas:
         item_id = f"harness:{copia.get('chave') or int(time.time() * 1000)}"
         if not self._fila.enfileirar(item_id, "harness", chat, copia):
             return
-        self._loop.call_soon_threadsafe(self._agendar, chat)
+        self._loop.call_soon_threadsafe(self._enfileirado, chat, copia)
+
+    def _enfileirado(self, chat: str, evento: dict[str, Any]) -> None:
+        vez = self._vezes.get(chat)
+        achado = self.cadastro.grupo_ativo(chat) if self._aviso_andamento_s > 0 else None
+        tel, txt = str(evento.get("telefone", "")).strip(), str(evento.get("texto", "")).strip()
+        if (
+            vez
+            and vez.locked()
+            and achado
+            and txt
+            and grupos_mod.autorizado(tel, achado[1].autorizados)
+        ):
+            chave = str(evento.get("chave", "")) or f"harness:{int(time.time())}"
+            pos = max(1, len(self._fila.pendentes("harness", chat)))
+            self._avisados_fila.add(chave)
+            msg = whatsapp_texto.aviso_na_fila(str(evento.get("quem", "")), pos)
+            resp_a = str(evento.get("responder_a", "")).strip()
+            self._loop.create_task(
+                asyncio.to_thread(self._enviar_msg, chat, msg, f"{chave}:fila", resp_a)
+            )
+        self._agendar(chat)
 
     def _enviar_msg(self, chat: str, texto: str, chave: str, responder_a: str = "") -> Any:
-        formatado = formatar_whatsapp(texto) or texto
+        formatado = whatsapp_texto.formatar_whatsapp(texto) or texto
         if responder_a:
             try:
                 return self._enviar(chat, formatado, chave, responder_a)
@@ -531,15 +549,17 @@ class HarnessEmpresas:
             if avisou_grupo[0]:
                 return
             avisou_grupo[0] = True
-            msg = aviso_em_andamento(quem, not escopo.somente_leitura)
+            msg = whatsapp_texto.aviso_em_andamento(quem, not escopo.somente_leitura)
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(
                     self._enviar_msg, chat, msg, f"{chave}:andamento", responder_a
                 )
 
+        ja_avisou_fila = chave in self._avisados_fila
+        self._avisados_fila.discard(chave)
         tarefa_aviso = (
             self._loop.create_task(_avisar_andamento())
-            if self._aviso_andamento_s > 0 and bool(escopo.mcp)
+            if self._aviso_andamento_s > 0 and bool(escopo.mcp) and not ja_avisou_fila
             else None
         )
         partes: list[str] = []
@@ -548,7 +568,7 @@ class HarnessEmpresas:
                 await asyncio.wait_for(cerebro.start(instrucoes, aprovar=aprovar_fn), timeout=30.0)
             if (freio := self._freios.get(cerebro)) is not None:
                 freio.reiniciar()
-            async for ev in _com_prazo(cerebro.ask(conteudo), prazo_turno):
+            async for ev in com_prazo(cerebro.ask(conteudo), prazo_turno):
                 if isinstance(ev, Texto):
                     partes.append(ev.texto)
                 elif isinstance(ev, Fim) and ev.erro:
@@ -566,7 +586,11 @@ class HarnessEmpresas:
             await self._pool.descartar(chave_pool, cerebro)
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(
-                    self._enviar_msg, chat, AVISO_TEMPO_ESGOTADO, f"{chave}:timeout", responder_a
+                    self._enviar_msg,
+                    chat,
+                    whatsapp_texto.AVISO_TEMPO_ESGOTADO,
+                    f"{chave}:timeout",
+                    responder_a,
                 )
             return True, ""
         except Exception as erro:
@@ -605,14 +629,14 @@ class HarnessEmpresas:
             modelo=modelo,
         )
         resposta, encaminhar = grupos_mod.separar("".join(partes).strip())
-        if not resposta or eh_erro_provedor_cru(resposta):
+        if not resposta or whatsapp_texto.eh_erro_provedor_cru(resposta):
             if resposta:
                 log.warning(
                     "harness: bloqueado erro cru de provedor em %s/%s", empresa.id, grupo_cfg.id
                 )
                 await self._pool.descartar(chave_pool, cerebro)
             return False, "erro_provedor_em_texto" if resposta else "resposta vazia"
-        resposta = formatar_whatsapp(resposta) or resposta
+        resposta = whatsapp_texto.formatar_whatsapp(resposta) or resposta
         try:
             await asyncio.to_thread(self._enviar_msg, chat, resposta, chave, responder_a)
         except Exception as erro:
@@ -730,21 +754,6 @@ class HarnessEmpresas:
         with contextlib.suppress(Exception):
             asyncio.run_coroutine_threadsafe(self._pool.fechar_todos(), self._loop).result(3.0)
         self._loop.call_soon_threadsafe(self._loop.stop)
-
-
-async def _com_prazo(fluxo: Any, prazo_s: float) -> Any:
-    """Itera um AsyncIterator de EventoCerebro com prazo total."""
-    fim = time.monotonic() + prazo_s
-    it = fluxo.__aiter__()
-    while True:
-        restante = fim - time.monotonic()
-        if restante <= 0:
-            raise TimeoutError("harness: tempo esgotado")
-        try:
-            item: EventoCerebro = await asyncio.wait_for(it.__anext__(), timeout=restante)
-        except StopAsyncIteration:
-            return
-        yield item
 
 
 _TRAVA_NUCLEO = threading.Lock()
