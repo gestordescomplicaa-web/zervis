@@ -9,6 +9,8 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from zervis import empresas as emp_mod
 from zervis import empresas_consumo as consumo_mod
 from zervis import empresas_harness as harness_mod
@@ -151,7 +153,14 @@ def test_harness_avisa_posicao_na_fila_e_responde_todos_em_fifo(tmp_path: Path) 
     ]
 
 
-def test_grupos_avisa_limite_hora_uma_vez_sem_spam(tmp_path: Path) -> None:
+def test_grupos_avisa_limite_hora_uma_vez_sem_spam(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Simula uptime baixo (< AVISO_LIMITE_HORA_COOLDOWN_S), como em VMs recém-iniciadas de CI.
+    monotonic_real = time.monotonic
+    deslocamento = monotonic_real() - 100.0
+    monkeypatch.setattr(time, "monotonic", lambda: monotonic_real() - deslocamento)
+
     cad = _cadastro(tmp_path)
     cons = consumo_mod.ConsumoEmpresas(tmp_path / "consumo.db")
     cad.salvar("Acme", CHAT, ligada=True)

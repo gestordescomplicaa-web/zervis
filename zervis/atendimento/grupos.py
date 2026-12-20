@@ -361,7 +361,8 @@ class Grupos:
                 "grupos: %s/%s passou de %d respostas na hora", empresa.id, grupo_cfg.id, teto_hora
             )
             agora_m = time.monotonic()
-            if agora_m - self._aviso_hora.get(chat, 0.0) >= AVISO_LIMITE_HORA_COOLDOWN_S:
+            ultimo_aviso = self._aviso_hora.get(chat)
+            if ultimo_aviso is None or agora_m - ultimo_aviso >= AVISO_LIMITE_HORA_COOLDOWN_S:
                 self._aviso_hora[chat] = agora_m
                 chave_av = f"{payload.get('chave', '')}:limite_hora"
                 resp_av = str(payload.get("responder_a", ""))
