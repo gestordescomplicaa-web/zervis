@@ -18,13 +18,14 @@ import tempfile
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from claude_agent_sdk import PermissionResultDeny, SdkMcpTool
 
 from zervis import atividade
 from zervis.automacoes.jobs import Jobs
 from zervis.avaliacao import AREAS, MARKDOWN, MAX_PALAVRAS, AvaliacaoErro, Conferencia
+from zervis.cerebro import catalogo, contas
 from zervis.cerebro import ferramentas as ferr_mod
 from zervis.cerebro import navegador as nav_mod
 from zervis.cerebro.base import Resposta
@@ -32,6 +33,7 @@ from zervis.cerebro.claude import ClaudeBrain
 from zervis.cerebro.ferramentas import aprendizado as g_aprendizado
 from zervis.cerebro.ferramentas import automacoes as g_automacoes
 from zervis.config import PADRAO as PADRAO_CONFIG
+from zervis.config import carregar as carregar_config
 from zervis.foco import ferramentas as foco_ferr
 from zervis.foco.frentes import Foco
 from zervis.habilidades import revisao
@@ -384,11 +386,8 @@ async def executar_roteiro_async(roteiro: RoteiroConversa) -> ResultadoRoteiro:
             reais = _ferramentas_reais(memoria, skills, pendencias, foco, jobs)
             pre_mem = ferr_mod.prechecagem(memoria, skills)
             saida_nav = raiz / "navegador"
-            brain = ClaudeBrain(
-                "roteirizado",
-                [],
-                raiz / "cwd",
-                livres=[*ferr_mod.LIVRES, *foco_ferr.LIVRES, *NAVEGADOR_LIVRES],
+            extras = catalogo.Extras(
+                livres=(*ferr_mod.LIVRES, *foco_ferr.LIVRES, *NAVEGADOR_LIVRES),
                 prechecar=lambda n, e: nav_mod.prechecar(n, e) or pre_mem(n, e),
                 descrever_extra=ferr_mod.descritor(pendencias),
                 autoaprovar=nav_mod.autoaprovar,
@@ -396,6 +395,19 @@ async def executar_roteiro_async(roteiro: RoteiroConversa) -> ResultadoRoteiro:
                 depois=lambda n, r: nav_mod.ajustar(n, r, saida=saida_nav),
                 de_fora=ferr_mod.de_fora,
                 com_efeito=ferr_mod.COM_EFEITO,
+            )
+            conta_falsa = contas.Conta(
+                "roteirizado", "claude", "Roteirizado", pasta=str(raiz / "conta")
+            )
+            brain = cast(
+                ClaudeBrain,
+                catalogo.criar(
+                    "claude",
+                    carregar_config(raiz / "vazio.toml"),
+                    raiz / "cwd",
+                    extras,
+                    conta=conta_falsa,
+                ),
             )
             resultado = ResultadoRoteiro(roteiro)
             for turno in roteiro.turnos:
