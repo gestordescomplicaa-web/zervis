@@ -108,6 +108,24 @@ def test_sem_noturna_so_uma_rodada_com_metade_dos_cenarios(tmp_path: Path) -> No
     assert "Ainda sem rodada completa" in placar.markdown(None, [], "0.4.0", 7)
 
 
+def test_noturna_cortada_por_limite_nao_substitui_rodada_completa(tmp_path: Path) -> None:
+    (tmp_path / "20261101-030000.json").write_text(
+        json.dumps(_relatorio({"voz": [True] * 60}, noturna=True, rotulo="claude:ok"))
+    )
+    (tmp_path / "20261221-204448.json").write_text(
+        json.dumps(
+            _relatorio(
+                {"voz": [True] * 10},
+                noturna=True,
+                parou="limite_de_uso",
+                rotulo="antigravity:cortada",
+            )
+        )
+    )
+    escolhida = placar.completa(tmp_path, total=100)
+    assert escolhida is not None and escolhida["rotulo"] == "claude:ok"
+
+
 def test_a_queda_chega_ao_ze_pela_fila_duravel(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

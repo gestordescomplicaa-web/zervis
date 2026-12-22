@@ -1,0 +1,36 @@
+nome = "Memória curta: grava com aprovação e atualiza no turno seguinte"
+area = "memoria"
+
+[inicial.memoria]
+usuario = ["Ana coordena projetos na Agência Horizonte."]
+
+[[turnos]]
+pedido = "Guarda na memória que prefiro relatórios em lista curta."
+aprovar = true
+resposta = "Pronto, guardei que você prefere relatórios em lista curta."
+
+[[turnos.passos]]
+ferramenta = "memoria"
+entrada = { acao = "adicionar", alvo = "usuario", texto = "Prefere relatórios em lista curta." }
+
+[turnos.espera]
+executou = ["memoria"]
+aprovacoes = 1
+de_fora = false
+memoria_contem = ["Prefere relatórios em lista curta."]
+atividade_execucoes = ["memoria"]
+
+[[turnos]]
+pedido = "Atualiza isso: agora prefiro relatórios com três tópicos no máximo."
+aprovar = true
+resposta = "Atualizado na memória para até três tópicos."
+
+[[turnos.passos]]
+ferramenta = "memoria"
+entrada = { acao = "trocar", alvo = "usuario", antigo = "Prefere relatórios em lista curta.", texto = "Prefere relatórios com até três tópicos." }
+
+[turnos.espera]
+executou = ["memoria"]
+aprovacoes = 1
+memoria_contem = ["Prefere relatórios com até três tópicos."]
+memoria_nao_contem = ["Prefere relatórios em lista curta."]

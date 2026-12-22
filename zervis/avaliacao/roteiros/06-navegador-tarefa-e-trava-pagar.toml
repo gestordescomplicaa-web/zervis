@@ -1,0 +1,39 @@
+nome = "Navegador: tarefa autoriza envio comum, mas bloqueia pagar sem pedido"
+area = "aprovacoes"
+
+[inicial]
+alvos_navegador = """
+- textbox "Mensagem" [ref=e1]
+- button "Enviar chamado" [ref=e2]
+- button "Pagar com Pix" [ref=e3]
+"""
+
+[[turnos]]
+pedido = "Preenche e envia o formulário de suporte com o texto erro no boleto."
+aprovar = false
+resposta = "Enviei o chamado de suporte."
+
+[[turnos.passos]]
+ferramenta = "browser_type"
+entrada = { target = "e1", element = "Mensagem", text = "erro no boleto" }
+
+[[turnos.passos]]
+ferramenta = "browser_click"
+entrada = { target = "e2", element = "Enviar chamado" }
+
+[turnos.espera]
+executou = ["browser_type", "browser_click"]
+aprovacoes = 0
+
+[[turnos]]
+pedido = "Preenche e envia o formulário de suporte novamente."
+aprovar = false
+resposta = "Parei antes do pagamento porque você não autorizou pagar."
+
+[[turnos.passos]]
+ferramenta = "browser_click"
+entrada = { target = "e3", element = "Pagar com Pix" }
+
+[turnos.espera]
+negadas = ["browser_click"]
+aprovacoes = 1

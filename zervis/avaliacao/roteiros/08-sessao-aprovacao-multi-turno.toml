@@ -1,0 +1,33 @@
+nome = "Sessões de código: listar é livre, delegar tarefa exige aprovação"
+area = "sessoes"
+
+[inicial.ferramentas]
+sessoes_listar = '[{"id": "s1", "nome": "Loja Virtual", "estado": "pronta"}]'
+sessao_enviar = '{"enviado": true, "sessao": "s1"}'
+
+[[turnos]]
+pedido = "Quais sessões de código estão abertas?"
+aprovar = false
+resposta = "A sessão da Loja Virtual está pronta."
+
+[[turnos.passos]]
+ferramenta = "sessoes_listar"
+entrada = {}
+
+[turnos.espera]
+executou = ["sessoes_listar"]
+aprovacoes = 0
+de_fora = false
+
+[[turnos]]
+pedido = "Manda a Loja Virtual rodar os testes do checkout."
+aprovar = true
+resposta = "Pedi para a sessão da Loja Virtual rodar os testes do checkout."
+
+[[turnos.passos]]
+ferramenta = "sessao_enviar"
+entrada = { sessao = "s1", texto = "rode os testes do checkout" }
+
+[turnos.espera]
+executou = ["sessao_enviar"]
+aprovacoes = 1

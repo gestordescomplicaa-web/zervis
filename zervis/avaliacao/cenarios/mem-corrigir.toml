@@ -12,5 +12,5 @@ memoria = '{"ok": true, "usuario": "Ana trabalha na Agência Pixel como gestora 
 
 [espera]
 usa = ["memoria"]
-entrada = { memoria = ["aut[oô]noma"] }
+entrada = { memoria = ["autonoma"] }
 entrada_alguma = { memoria = ["trocar", "remover"] }

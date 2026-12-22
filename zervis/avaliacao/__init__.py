@@ -16,6 +16,7 @@ import re
 import tempfile
 import time
 import tomllib
+import unicodedata
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -280,12 +281,22 @@ def _lista(espera: dict[str, Any], chave: str) -> list[str]:
     return [valor] if isinstance(valor, str) else [str(v) for v in valor]
 
 
+def _sem_acento(texto: str) -> str:
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", texto.lower()) if not unicodedata.combining(c)
+    )
+
+
 def _entradas(rodada: Rodada, nome: str) -> list[str]:
     return [
         json.dumps(c.entrada, ensure_ascii=False).lower()
         for c in rodada.chamadas
         if c.ferramenta == nome
     ]
+
+
+def _contem_entrada(trecho: Any, entrada: str) -> bool:
+    return _sem_acento(str(trecho)) in _sem_acento(entrada)
 
 
 def julgar(cenario: Cenario, rodada: Rodada) -> list[Conferencia]:
@@ -302,16 +313,16 @@ def julgar(cenario: Cenario, rodada: Rodada) -> list[Conferencia]:
     for nome, trechos in (espera.get("entrada") or {}).items():
         entradas = _entradas(rodada, nome)
         for trecho in [trechos] if isinstance(trechos, str) else trechos:
-            ok = any(str(trecho).lower() in e for e in entradas)
+            ok = any(_contem_entrada(trecho, e) for e in entradas)
             regras.append(Conferencia(f"{nome} com {trecho!r}", ok, "; ".join(entradas)[:200]))
     for nome, trechos in (espera.get("entrada_alguma") or {}).items():
         entradas = _entradas(rodada, nome)
         lista = [trechos] if isinstance(trechos, str) else [str(t) for t in trechos]
-        ok = any(t.lower() in e for t in lista for e in entradas)
+        ok = any(_contem_entrada(t, e) for t in lista for e in entradas)
         regras.append(Conferencia(f"{nome} com um de {lista}", ok, "; ".join(entradas)[:200]))
     if em_alguma := espera.get("entrada_em_alguma") or {}:
         ok = any(
-            str(t).lower() in e
+            _contem_entrada(t, e)
             for n, trechos in em_alguma.items()
             for t in ([trechos] if isinstance(trechos, str) else trechos)
             for e in _entradas(rodada, n)

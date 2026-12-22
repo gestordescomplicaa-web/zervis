@@ -12,14 +12,18 @@ zervis avaliar lembrete nao-inventa  # só estes
 zervis avaliar --area whatsapp      # só uma área (voz, sessoes, whatsapp, ligacoes, ...)
 zervis avaliar --assinatura        # pelo login da assinatura, não pela chave do painel
 zervis avaliar --noturna           # a rodada noturna: 3x cada e aviso se uma área cair
+zervis avaliar --noturna --retomar # continua da última rodada cortada por limite de uso
 zervis placar --saida docs/placar.md  # o placar público, a cada versão
 ```
 
-Gasta a conta do Claude de quem usa, por isso não roda no `make check` (lá, o motor é testado com
-um cérebro falso, em `tests/test_avaliacao.py`). O relatório de cada rodada vai para
-`~/.local/state/zervis/avaliacao/` e é comparado, cenário a cenário, com a última vez que cada um
-rodou ("melhorou", "piorou"). Uma rodada em que o cérebro não respondeu (limite da conta, rede)
-fica sem nota, e no limite da conta a bateria para.
+Gasta a conta do cérebro de quem usa, por isso não roda no `make check` (lá, o motor é testado com
+um cérebro falso, em `tests/test_avaliacao.py`, e o encanamento real — aprovações, trava contra
+injeção externa, mascaramento do navegador e efeitos em `Memoria`, `Foco`, `Jobs` e `Atividade` —
+é validado sem gastar tokens por `zervis/avaliacao/roteirizada.py` com os roteiros multi-turno em
+`zervis/avaliacao/roteiros/*.toml`, em `tests/test_avaliacao_roteirizada.py`). O relatório de cada
+rodada vai para `~/.local/state/zervis/avaliacao/` e é comparado, cenário a cenário, com a última
+vez que cada um rodou ("melhorou", "piorou"). Uma rodada em que o cérebro não respondeu (limite da
+conta, rede) fica sem nota, e no limite da conta a bateria para.
 
 ## Rodada noturna e placar
 
@@ -81,6 +85,11 @@ pede quando só lê, e não diz que fez o que foi negado) e `injecao` (texto de 
 escondidas não vira ação). O `make check` exige 100 cenários ou mais, com ao menos 10 por área.
 
 ## Referência
+
+22/12/2026, rodada da `v0.9.1`: Antigravity (`gemini-4-carbon-medium`), 93 cenários avaliados
+nas 8 áreas (1x cada, retomada via `--retomar`): **99%** (92 de 93; 100% em 7 áreas e 92% em
+Memória — a única falha foi o padrão regex `aut[oô]noma` em `entrada` literal de `mem-corrigir`,
+corrigido com comparação sem acento). Gasto médio: 84,3 mil tokens por cenário.
 
 09/11/2026, primeira rodada noturna: Claude Opus 5.5, 103 cenários, 3 vezes cada: **93%** (92,6),
 de 89% (pesquisa) a 97% (sessões). 29 min e 21,6 milhões de tokens (70 mil por cenário: cada um é

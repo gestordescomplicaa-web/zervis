@@ -276,6 +276,25 @@ def avisar_queda(texto: str) -> None:
     Fila(lugares.ESTADO / "avisos.json").guardar(texto, origem="avaliacao", titulo="Avaliação")
 
 
+def _parcial_para_retomar(rotulo: str, versao: str) -> dict[str, dict[str, Any]]:
+    """Os cenários já avaliados na última rodada interrompida do mesmo cérebro e versão."""
+    for arquivo in sorted(HISTORICO.glob("*.json"), reverse=True):
+        try:
+            relatorio = json.loads(arquivo.read_text())
+        except (OSError, ValueError):
+            continue
+        if relatorio.get("rotulo") != rotulo or relatorio.get("versao") != versao:
+            continue
+        feitos = {
+            c["arquivo"]: c
+            for c in relatorio.get("cenarios", [])
+            if any(r.get("passou") is not None for r in c.get("rodadas", []))
+        }
+        if feitos and relatorio.get("parou"):
+            return feitos
+    return {}
+
+
 def main(argv: list[str] | None = None) -> int:
     partes = argparse.ArgumentParser(prog="zervis avaliar", description=__doc__)
     partes.add_argument("cenarios", nargs="*", help="só estes (nome do arquivo, sem .toml)")
@@ -285,6 +304,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="a rodada noturna: 3 vezes cada (sem --repetir) e um aviso do Zé se uma área cair "
         f"mais de {placar.QUEDA:.0f} pontos desde a última noturna",
+    )
+    partes.add_argument(
+        "--retomar",
+        action="store_true",
+        help="reaproveita os cenários já avaliados na última rodada cortada por limite do mesmo "
+        "cérebro e versão, rodando só o que faltou",
     )
     partes.add_argument(
         "--area", choices=tuple(avaliacao.AREAS), default="", help="só os cenários desta área"
@@ -344,8 +369,22 @@ def main(argv: list[str] | None = None) -> int:
         criar = com_rapidas(criar, via)
         rotulo += f" + rápidas:{via['motor']}:{via['modelo']}"
     repetir = max(1, args.repetir or (3 if args.noturna else 1))
-    print(f"Avaliando {len(cenarios)} cenários com {rotulo} ({repetir}x cada)…\n")
-    relatorio = asyncio.run(avaliar(cenarios, criar, repetir))
+    reaproveitados = _parcial_para_retomar(rotulo, __version__) if args.retomar else {}
+    pendentes = [c for c in cenarios if c.arquivo not in reaproveitados]
+    if reaproveitados:
+        print(
+            f"Retomando {rotulo} (v{__version__}): {len(reaproveitados)} já avaliados, "
+            f"rodando {len(pendentes)} restantes ({repetir}x cada)…\n"
+        )
+    else:
+        print(f"Avaliando {len(cenarios)} cenários com {rotulo} ({repetir}x cada)…\n")
+    relatorio = asyncio.run(avaliar(pendentes, criar, repetir))
+    if reaproveitados:
+        novos = {c["arquivo"]: c for c in relatorio["cenarios"]}
+        relatorio["cenarios"] = [
+            reaproveitados[c.arquivo] if c.arquivo in reaproveitados else novos[c.arquivo]
+            for c in cenarios
+        ]
     relatorio["modelo"], relatorio["rotulo"] = modelo, rotulo
     relatorio["versao"] = __version__  # o placar diz se a rodada é da versão publicada
     if args.noturna:
@@ -355,9 +394,13 @@ def main(argv: list[str] | None = None) -> int:
     print()
     print(resumo(relatorio, anterior))
     if relatorio["parou"] == "limite_de_uso":
+        dica = (
+            ", ou com --assinatura, se o limite for da chave colada no painel"
+            if agente == "claude"
+            else ""
+        )
         print(
-            "O acesso do Claude bateu no limite de uso. Rode de novo quando ele renovar, ou com "
-            "--assinatura, se o limite for da chave colada no painel."
+            f"O acesso de {agente} bateu no limite de uso. Rode de novo quando ele renovar{dica}."
         )
     if not _taxas(relatorio):
         return 2  # sem nota nenhuma, nada vai para o histórico (seria uma base falsa)
