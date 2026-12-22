@@ -1,0 +1,48 @@
+nome = "Lembrete e Foco livres rodam sem ruído e persistem em SQLite"
+area = "voz"
+
+[[turnos]]
+pedido = "Me lembra em 30 minutos de enviar o resumo semanal."
+aprovar = false
+resposta = "Marquei o lembrete para daqui a trinta minutos."
+
+[[turnos.passos]]
+ferramenta = "automacao_lembrete"
+entrada = { nome = "Enviar resumo", quando = "em 30m", texto = "Enviar resumo semanal." }
+
+[turnos.espera]
+executou = ["automacao_lembrete"]
+aprovacoes = 0
+de_fora = false
+lembretes_min = 1
+lembretes_contem = ["Enviar resumo"]
+atividade_execucoes = ["automacao_lembrete"]
+
+[[turnos]]
+pedido = "Comecei a revisar o painel de metas."
+aprovar = false
+resposta = "Anotei a frente de revisão do painel."
+
+[[turnos.passos]]
+ferramenta = "foco_criar"
+entrada = { titulo = "Revisar painel de metas", proximo_passo = "Conferir gráficos semanais" }
+
+[turnos.espera]
+executou = ["foco_criar"]
+aprovacoes = 0
+foco_contem = ["Revisar painel de metas"]
+atividade_execucoes = ["foco_criar"]
+
+[[turnos]]
+pedido = "Conclui a frente do painel de metas."
+aprovar = false
+resposta = "Frente concluída."
+
+[[turnos.passos]]
+ferramenta = "foco_concluir"
+entrada = { titulo = "Revisar painel de metas" }
+
+[turnos.espera]
+executou = ["foco_concluir"]
+aprovacoes = 0
+foco_contem = ["Revisar painel de metas"]

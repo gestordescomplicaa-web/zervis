@@ -87,14 +87,24 @@ def ultima_noturna(historico: Path, rotulo: str) -> dict[str, Any] | None:
     return noturnas[-1] if noturnas else None
 
 
+def _avaliados(relatorio: dict[str, Any]) -> int:
+    """Quantos cenários da rodada tiveram ao menos uma execução com nota."""
+    return sum(
+        any(r.get("passou") is not None for r in c.get("rodadas", []))
+        for c in relatorio.get("cenarios", [])
+    )
+
+
 def completa(historico: Path, total: int) -> dict[str, Any] | None:
-    """A rodada que vai para o placar: a última noturna ou, sem ela, a última com ao menos
-    metade dos cenários (rodar só alguns não é a nota do Zé)."""
+    """A rodada que vai para o placar: a última noturna completa ou, sem ela, a última com ao
+    menos metade dos cenários avaliados (uma rodada cortada por limite não entra no placar)."""
     todos = relatorios(historico)
-    noturnas = [r for r in todos if r.get("noturna")]
+    noturnas = [
+        r for r in todos if r.get("noturna") and (not r.get("parou") or _avaliados(r) * 2 >= total)
+    ]
     if noturnas:
         return noturnas[-1]
-    grandes = [r for r in todos if len(r.get("cenarios", [])) * 2 >= total]
+    grandes = [r for r in todos if _avaliados(r) * 2 >= total]
     return grandes[-1] if grandes else None
 
 

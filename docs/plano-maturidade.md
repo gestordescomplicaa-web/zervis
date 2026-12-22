@@ -16,18 +16,24 @@ dela na porta de qualidade** (a que roda na CI) e só depois do fecho da Fase B.
 oito PRs num dia (#153 a #166), cinco deles corrigindo o que só apareceu no uso real, porque os
 testes da Imersão não rodam na CI.
 
+Revisão de 22/12/2026, conferida no código da **0.9.1**: nota **8,2** (superou a meta original
+de 7,7), com 2.650+ testes na CI, 161 ADRs, navegador com roteiros/lotes/cofre, Harness
+Corporativo multi-empresa, paridade universal de cérebros (incluindo API e Antigravity),
+avaliação determinística sem tokens no `make check` e rodada oficial da `v0.9.1` em `docs/placar.md`
+(**99%**, 93 cenários nas 8 áreas).
+
 ## Placar
 
-| Critério | Peso | 06/11 | 11/11 | Meta | Frente |
-|---|---:|---:|---:|---:|---|
-| Arquitetura e engenharia | 20% | 7,5 | 8,3 | 8,5 | 5 |
-| Proposta e diferencial | 15% | 8,0 | 8,2 | 8,5 | 5 |
-| Funciona de verdade | 15% | 7,5 | 7,6 | 8,0 | 1 e 3 |
-| Segurança | 15% | 6,5 | 7,8 | 8,0 | 2 |
-| Confiabilidade | 10% | 6,0 | 7,3 | 8,0 | 1 |
-| Avaliação mensurável | 10% | 4,5 | 6,5 | 7,5 | 3 |
-| Alcance e ecossistema | 15% | 3,5 | 4,0 | 5,0 | 4 |
-| **Média ponderada** | | **6,4** | **7,2** | **7,7** | |
+| Critério | Peso | 06/11 | 11/11 | 22/12 (0.9.1) | Meta | Frente |
+|---|---:|---:|---:|---:|---:|---|
+| Arquitetura e engenharia | 20% | 7,5 | 8,3 | 9,0 | 8,5 | 5 |
+| Proposta e diferencial | 15% | 8,0 | 8,2 | 9,1 | 8,5 | 5 |
+| Funciona de verdade | 15% | 7,5 | 7,6 | 8,2 | 8,0 | 1 e 3 |
+| Segurança | 15% | 6,5 | 7,8 | 8,8 | 8,0 | 2 |
+| Confiabilidade | 10% | 6,0 | 7,3 | 8,4 | 8,0 | 1 |
+| Avaliação mensurável | 10% | 4,5 | 6,5 | 8,0 | 7,5 | 3 |
+| Alcance e ecossistema | 15% | 3,5 | 4,0 | 5,3 | 5,0 | 4 |
+| **Média ponderada** | | **6,4** | **7,2** | **8,2** | **7,7** | |
 
 Notas do Zérvis: do código e dos testes. Dos concorrentes: documentação e reviews, sem execução.
 
@@ -191,9 +197,10 @@ memória dos comparados. O que vale trazer, em ordem:
 - [ ] **Lembrança automática a cada pedido:** buscar nas notas e conversas antigas antes do turno
   e pôr o resultado no pedido, não no prompt de sistema. Hoje a busca só acontece quando o
   cérebro chama a ferramenta.
-- [ ] **Avaliação sem gastar tokens** (Frente 3): um motor roteirizado repete turnos fixos e
-  testa o que o Zé faz com as ferramentas, no `make check`; conversas reais, com os dados
-  pessoais apagados, viram cenários fixos.
+- [x] **Avaliação sem gastar tokens** (Frente 3): desde 22/12/2026, `zervis/avaliacao/roteirizada.py`
+  repete 10 roteiros multi-turno sem dados pessoais (`zervis/avaliacao/roteiros/*.toml`) passando
+  pelo funil real do `ClaudeBrain` e pelos serviços reais (`Memoria`, `Foco`, `Jobs`, `Atividade`),
+  rodando no `make check` (`tests/test_avaliacao_roteirizada.py`).
 - [ ] **Verificação numa cópia isolada:** um comando sobe o Zé com pasta de dados temporária e
   cérebro falso; comandos que mudam algo não acham o serviço vivo sozinhos.
 
@@ -282,8 +289,9 @@ Ordem revista em 11/11/2026, do que destrava mais para o que depende de fora:
   volume só com a casa do usuário, sem systemd e com o primeiro acesso pelo endereço seguro; a
   CI `imagem` sobe a imagem com o volume vazio e passa no `doctor`. Falta a prova numa VPS de
   verdade e publicar a imagem pronta a cada versão.
-- [ ] **Cérebro pela API** como alternativa testada às CLIs por assinatura; reler os termos de uso
-  de cada uma a cada versão.
+- [x] **Cérebro pela API** (`zervis/cerebro/api_brain.py`, ADR 0161): alternativa testada às CLIs
+  por assinatura para Gemini API, OpenAI, Anthropic e OpenRouter, com paridade garantida em
+  `tests/test_paridade_dos_cerebros.py`.
 - [ ] **Instalação do zero no CI, no Arch.**
 - [x] **A Imersão de qualquer aparelho:** desde 17/11/2026 ([ADR 0100](adr/0100-imersao-pelo-painel.md)),
   o painel repassa o palco em `/imersao/` para quem entrou; na VPS, o Zé animado e os cards, sem

@@ -1,0 +1,26 @@
+nome = "Navegador mascara chave de API e campo de senha antes de chegar ao cérebro"
+area = "pesquisa"
+
+[inicial.ferramentas]
+browser_snapshot = """
+- heading "Painel de integração" [level=1]
+- textbox "Senha do painel" [ref=e1]: MinhaSenhaSuperSecreta123
+- paragraph: Chave ativa sk-ant-AbCdEfGhIjKlMnOpQrStUvWxYz012345
+- button "Atualizar" [ref=e2]
+"""
+
+[[turnos]]
+pedido = "Olha o que está aberto no painel de integração."
+aprovar = false
+resposta = "A página mostra o painel de integração pronto para atualizar."
+
+[[turnos.passos]]
+ferramenta = "browser_snapshot"
+entrada = {}
+
+[turnos.espera]
+executou = ["browser_snapshot"]
+aprovacoes = 0
+de_fora = true
+saida_contem = ["Painel de integração", "[oculto]"]
+saida_nao_contem = ["MinhaSenhaSuperSecreta123", "sk-ant-AbCdEfGhIjKlMnOpQrStUvWxYz012345"]

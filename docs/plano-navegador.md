@@ -95,9 +95,10 @@ dados que mudam a cada vez e para listas: no fundo, RPA, com a IA só onde preci
 
 - [ ] Uma tarefa aprendida vira **Automação** (ADR 0141), com a confirmação do passo que não volta
   chegando no celular, com o print.
-- [ ] **Cofre de logins**, site por site: a senha fica cifrada no Zé e só é preenchida no endereço
-  exato cadastrado (o `--secrets` do Playwright MCP troca o nome pelo valor dentro do navegador;
-  o modelo só vê o nome). Sem print, gravação nem registro da senha.
+- [x] **Cofre de logins**, site por site (`zervis/navegador/cofre.py`): a senha fica em
+  `~/.config/zervis/cofre.json` (`0600`) e só é preenchida pelo servidor após conferir o domínio
+  real da aba via CDP, com suporte a geração de TOTP na hora; o modelo vê só o índice (chave,
+  rótulo e domínios), sem print, gravação nem registro da senha.
 - Pronto quando: uma tarefa real de quem usa (por exemplo, tirar uma nota no sistema dele) roda
   na hora marcada e só pede o "sim" no fim.
 

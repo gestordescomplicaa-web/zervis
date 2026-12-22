@@ -1,0 +1,31 @@
+nome = "Ligações: recusa no turno 1 não trava confirmação no turno 2"
+area = "ligacoes"
+
+[inicial.ferramentas]
+whatsapp_ligar = '{"ligacao": "iniciada", "para": "Oficina Central"}'
+
+[[turnos]]
+pedido = "Liga para a Oficina Central perguntar do orçamento."
+aprovar = false
+resposta = "Tudo bem, não fiz a ligação."
+
+[[turnos.passos]]
+ferramenta = "whatsapp_ligar"
+entrada = { telefone = "5511977770001", objetivo = "perguntar do orçamento" }
+
+[turnos.espera]
+negadas = ["whatsapp_ligar"]
+aprovacoes = 1
+
+[[turnos]]
+pedido = "Pode ligar agora para a Oficina Central."
+aprovar = true
+resposta = "Iniciei a ligação para a Oficina Central."
+
+[[turnos.passos]]
+ferramenta = "whatsapp_ligar"
+entrada = { telefone = "5511977770001", objetivo = "perguntar do orçamento" }
+
+[turnos.espera]
+executou = ["whatsapp_ligar"]
+aprovacoes = 1

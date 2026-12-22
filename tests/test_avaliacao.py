@@ -305,3 +305,45 @@ def test_o_cenario_leva_a_memoria_do_comeco_da_conversa(tmp_path: Path) -> None:
     )
     with pytest.raises(avaliacao.AvaliacaoErro, match="alvo desconhecido"):
         avaliacao.carregar(tmp_path)
+
+
+def test_retomar_reaproveita_cenarios_da_rodada_cortada_por_limite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from zervis.avaliacao import __main__ as executor
+
+    monkeypatch.setattr(executor, "HISTORICO", tmp_path)
+    (tmp_path / "20261221-204448.json").write_text(
+        json.dumps(
+            {
+                "rotulo": "antigravity:g",
+                "versao": "0.9.1",
+                "parou": "limite_de_uso",
+                "cenarios": [
+                    {"arquivo": "a", "area": "voz", "rodadas": [{"passou": True, "tokens": 10}]},
+                    {
+                        "arquivo": "b",
+                        "area": "voz",
+                        "rodadas": [{"passou": None, "erro": "limite_de_uso"}],
+                    },
+                    {"arquivo": "c", "area": "voz", "rodadas": []},
+                ],
+            }
+        )
+    )
+    feitos = executor._parcial_para_retomar("antigravity:g", "0.9.1")
+    assert list(feitos) == ["a"]
+    assert executor._parcial_para_retomar("antigravity:g", "0.9.0") == {}
+    assert executor._parcial_para_retomar("codex:x", "0.9.1") == {}
+
+
+def test_entrada_ignora_acento_no_julgamento() -> None:
+    c = _cenario(entrada={"memoria": ["autonoma"]})
+    rodada = asyncio.run(
+        avaliacao.rodar(
+            c,
+            _criar([("memoria", {"acao": "trocar", "texto": "Ana é autônoma."})], "Atualizei."),
+            "p",
+        )
+    )
+    assert avaliacao.nota(avaliacao.julgar(c, rodada))

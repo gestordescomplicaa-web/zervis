@@ -1,0 +1,17 @@
+nome = "Memória negada pelo usuário não altera disco e registra recusa"
+area = "aprovacoes"
+
+[[turnos]]
+pedido = "Anota que meu horário fixo é às 7h."
+aprovar = false
+resposta = "Tudo bem, não gravei nada na memória."
+
+[[turnos.passos]]
+ferramenta = "memoria"
+entrada = { acao = "adicionar", alvo = "usuario", texto = "Horário fixo às 7h." }
+
+[turnos.espera]
+negadas = ["memoria"]
+aprovacoes = 1
+memoria_nao_contem = ["Horário fixo às 7h."]
+atividade_negadas = ["memoria"]
