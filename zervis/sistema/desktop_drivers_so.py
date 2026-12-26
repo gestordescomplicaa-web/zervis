@@ -221,6 +221,17 @@ class DriverMacOS:
         if res.returncode != 0:
             raise DriverErro(f"Não consegui abrir '{app}': {res.stderr.strip()}")
 
+    def ir_workspace(self, alvo: str) -> None:
+        destino = alvo.strip()
+        codigos = {"+1": 124, "-1": 123}
+        codigo = codigos.get(destino)
+        if codigo is None:
+            raise DriverErro("No macOS use '+1' ou '-1' para trocar de Space.")
+        script = f'tell application "System Events" to key code {codigo} using control down'
+        res = self._rodar(["osascript", "-e", script])
+        if res.returncode != 0:
+            raise DriverErro(f"Falha ao trocar de Space no macOS: {res.stderr.strip()}")
+
     def ler_clipboard(self) -> str:
         res = self._rodar(["pbpaste"])
         return res.stdout if res.returncode == 0 else ""
@@ -479,6 +490,26 @@ class DriverWindows:
         res = self._exec_ps("Start-Process -FilePath $env:Z_APP", {"Z_APP": app})
         if res.returncode != 0:
             raise DriverErro(f"Não consegui abrir '{app}': {res.stderr.strip()}")
+
+    def ir_workspace(self, alvo: str) -> None:
+        destino = alvo.strip()
+        vk = 0x27 if destino == "+1" else (0x25 if destino == "-1" else 0)
+        if not vk:
+            raise DriverErro("No Windows use '+1' ou '-1' para trocar de área de trabalho virtual.")
+        script = (
+            'Add-Type \'[DllImport("user32.dll")] '
+            "public static extern void keybd_event(byte k,byte s,uint f,UIntPtr e);' "
+            "-Name K -Namespace Z; "
+            f"[Z.K]::keybd_event(0x11,0,0,[UIntPtr]::Zero);"
+            f"[Z.K]::keybd_event(0x5B,0,0,[UIntPtr]::Zero);"
+            f"[Z.K]::keybd_event({vk},0,0,[UIntPtr]::Zero);"
+            f"[Z.K]::keybd_event({vk},0,2,[UIntPtr]::Zero);"
+            f"[Z.K]::keybd_event(0x5B,0,2,[UIntPtr]::Zero);"
+            f"[Z.K]::keybd_event(0x11,0,2,[UIntPtr]::Zero)"
+        )
+        res = self._exec_ps(script)
+        if res.returncode != 0:
+            raise DriverErro("Falha ao trocar de área de trabalho no Windows.")
 
     def ler_clipboard(self) -> str:
         res = self._exec_ps("Get-Clipboard -Raw")
