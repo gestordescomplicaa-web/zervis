@@ -81,20 +81,28 @@ dados que mudam a cada vez e para listas: no fundo, RPA, com a IA só onde preci
   Em parte guarda o que faltou, e o placar em Skills mostra "Funcionou 6 de 7" e os tokens da
   primeira vez contra a média por uso. É o jeito principal: gravar fica para o que ele não acha
   sozinho.
+- [x] **Modo Turbo (`navegador_passos` e `rapido=True`)**: até 10 ações encadeadas executadas
+  localmente via CDP em ritmo rápido (`0,08–0,22 s`, `zervis/navegador/turbo.py` e
+  `zervis/navegador/executor.py`) num único turno do cérebro, preservando as mesmas travas
+  *fail-closed* (sem senhas/segredos, sem cliques graves silenciosos).
 - Pronto quando: a segunda vez da mesma tarefa gasta bem menos tokens que a primeira, medido no
   consumo (cada roteiro mostra o gasto ao gravar e o de cada uso), e uma lista de dez linhas roda
   com um "sim" só.
 
 ### 3. Sessões de código veem o front
 
-- [ ] Cada sessão (Claude ou Codex) ganha uma aba só dela no navegador do Zé: abre o
-  `localhost` do projeto, tira print e lê os erros do console. Quem usa acompanha no Início.
+- [x] **Inspeção local de front (`navegador_ver_front` / `zervis/navegador/front.py`)**: abre
+  exclusivamente `localhost`, `127.0.0.1` ou `[::1]` numa aba do Chromium do Zé via CDP, captura
+  o print PNG (`0600`), coleta erros do console, exceções JS não tratadas, falhas HTTP (`>= 400`)
+  e resumo mascarado do DOM. Bloqueia qualquer endereço externo (*fail-closed*).
 - Pronto quando: uma sessão corrige um erro de tela vendo a própria página.
 
 ### 4. Fazer sozinho (RPA)
 
-- [ ] Uma tarefa aprendida vira **Automação** (ADR 0141), com a confirmação do passo que não volta
-  chegando no celular, com o print.
+- [x] **Roteiro como Automação agendada (`roteiro_agendar` / `zervis/navegador/rpa.py`)**: uma
+  tarefa aprendida vira job durável `tipo="roteiro"` em `Jobs` (SQLite), rodando na hora marcada
+  sem chamar o modelo a cada clique; se tiver ação com efeito fora da tela e `confirmar_antes=True`,
+  bloqueia (*fail-closed*) até receber confirmação com o print da tela.
 - [x] **Cofre de logins**, site por site (`zervis/navegador/cofre.py`): a senha fica em
   `~/.config/zervis/cofre.json` (`0600`) e só é preenchida pelo servidor após conferir o domínio
   real da aba via CDP, com suporte a geração de TOTP na hora; o modelo vê só o índice (chave,

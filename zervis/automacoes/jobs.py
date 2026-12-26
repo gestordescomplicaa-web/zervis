@@ -37,8 +37,8 @@ from zervis.dados.documentos import Documentos, lista_json
 
 # ligacao: o Zé liga com um recado (ADR 0067); artigo: pede um artigo do blog (ADR 0092);
 # video: cria um vídeo da marca para aprovar (ADR 0111); relatorio: envia relatório da vitrine a
-# um grupo de empresa (ADR 0160).
-TIPOS = ("lembrete", "pergunta", "ligacao", "artigo", "video", "post", "relatorio")
+# um grupo de empresa (ADR 0160); roteiro: executa um roteiro aprendido do navegador (RPA).
+TIPOS = ("lembrete", "pergunta", "ligacao", "artigo", "video", "post", "relatorio", "roteiro")
 STATUS = ("nunca", "ok", "erro", "bloqueado")
 LIMITE_TEXTO = 600
 ESTADOS = ("pendente", "rodando", "concluida", "falhou", "interrompida")

@@ -11,16 +11,30 @@ leitura inteira, já mascarada, fica gravada aqui, e o cérebro não lê arquivo
 
 import asyncio
 import contextlib
+from datetime import datetime
 from typing import Any
 
 from claude_agent_sdk import SdkMcpTool, tool
 
 from zervis import navegador as navegador_ze
+from zervis.automacoes.agenda import FUSO
+from zervis.automacoes.jobs import JobErro, Jobs
 from zervis.cerebro import navegador
 from zervis.cerebro.ferramentas.comum import _erro, _texto
 from zervis.habilidades.skills import SkillErro, Skills
 from zervis.memoria import anexos, planilha
-from zervis.navegador import arquivos, cofre, executor, janela, lote, roteiros, tela
+from zervis.navegador import (
+    arquivos,
+    cofre,
+    executor,
+    front,
+    janela,
+    lote,
+    roteiros,
+    rpa,
+    tela,
+    turbo,
+)
 
 MODOS = {"ze": "com o Zé", "pausado": "pausado", "voce": "com quem usa (assumiu)"}
 RESULTADOS = {
@@ -83,7 +97,7 @@ def _com_anexos(roteiro: dict[str, Any], valores: dict[str, Any]) -> dict[str, A
     return saida
 
 
-def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
+def ferramentas(skills: Skills | None = None, jobs: Jobs | None = None) -> list[SdkMcpTool[Any]]:
     if skills is not None:  # a regra de aprovação lê o roteiro antes de liberar (ADR 0145)
         navegador.LER_ROTEIRO = lambda nome: roteiros.ler(skills, nome)
     navegador.LER_LOTE = lambda id_: lote.cartao(id_) and lote.ler(id_)
@@ -241,13 +255,15 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
         "assiste. valores = {chave: valor}, com as chaves da seção Valores do SKILL.md (um "
         "Arquivo é o nome do anexo do pedido, do [anexos: ...]). "
         "a_partir_de = o passo de onde continuar, depois de quem usa entrar no site ou resolver "
-        "um captcha. Abra antes a página do primeiro passo se o navegador estiver fechado.",
+        "um captcha. rapido = true acelera os intervalos entre passos (modo turbo). Abra antes a "
+        "página do primeiro passo se o navegador estiver fechado.",
         {
             "type": "object",
             "properties": {
                 "nome": {"type": "string"},
                 "valores": {"type": "object"},
                 "a_partir_de": {"type": "integer"},
+                "rapido": {"type": "boolean"},
             },
             "required": ["nome"],
         },
@@ -275,6 +291,7 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
                 para_rodar,
                 navegador_ze.CONTROLE,
                 max(1, int(args.get("a_partir_de") or 1)),
+                rapido=bool(args.get("rapido")),
             )
         except executor.ExecutorErro as erro:
             return _erro(erro)
@@ -417,6 +434,119 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
             return _erro(erro)
         return _texto(resumo_preenchido)
 
+    @tool(
+        "navegador_passos",
+        "Modo Turbo: executa até 10 ações encadeadas no navegador num único turno via CDP "
+        "(abrir, voltar, clicar, digitar, escolher, tecla, esperar), sem precisar de novo "
+        "snapshot a cada passo. Use quando já conhece os alvos visíveis da página. Nunca envia "
+        "senhas ou segredos (use o Cofre).",
+        {
+            "type": "object",
+            "properties": {
+                "titulo": {"type": "string"},
+                "passos": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "acao": {"type": "string"},
+                            "url": {"type": "string"},
+                            "alvo": {"type": "string"},
+                            "papel": {"type": "string"},
+                            "texto": {"type": "string"},
+                            "tecla": {"type": "string"},
+                            "sumir": {"type": "boolean"},
+                            "n": {"type": "integer"},
+                        },
+                        "required": ["acao"],
+                    },
+                },
+            },
+            "required": ["passos"],
+        },
+    )
+    async def navegador_passos(args: dict[str, Any]) -> dict[str, Any]:
+        titulo = str(args.get("titulo") or "Ações em lote")
+        try:
+            resultado = await asyncio.to_thread(
+                turbo.executar, args.get("passos"), navegador_ze.CONTROLE, titulo=titulo
+            )
+        except (turbo.TurboErro, executor.ExecutorErro) as erro:
+            return _erro(erro)
+        navegador_ze.CONTROLE.baixados.extend(resultado.arquivos)
+        return _texto(executor.para_o_modelo(resultado, {"titulo": titulo, "passos": []}))
+
+    @tool(
+        "navegador_ver_front",
+        "Inspeciona um front-end local (apenas localhost, 127.0.0.1 ou [::1]) no navegador do "
+        "Zé: abre a página, captura print PNG, coleta erros do console, exceções JS, falhas HTTP "
+        "(status >= 400) e resumo do DOM. Ideal para sessões de código conferirem a tela.",
+        {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string"},
+                "sessao": {"type": "string"},
+                "esperar_ms": {"type": "integer"},
+            },
+            "required": ["url"],
+        },
+    )
+    async def navegador_ver_front(args: dict[str, Any]) -> dict[str, Any]:
+        url = str(args.get("url") or "")
+        sessao = str(args.get("sessao") or "front")
+        esperar_ms = int(args.get("esperar_ms") or front.ESPERA_PADRAO_MS)
+        try:
+            res = await asyncio.to_thread(
+                front.inspecionar, url, sessao=sessao, esperar_ms=esperar_ms
+            )
+        except front.FrontErro as erro:
+            return _erro(erro)
+        return _texto(res.para_dict())
+
+    @tool(
+        "roteiro_agendar",
+        "Transforma um roteiro salvo do navegador em Automação agendada (RPA). Na hora marcada, "
+        "roda sem o modelo a cada clique; se o roteiro tiver ação com efeito fora da tela e "
+        "confirmar_antes = true (padrão), pede confirmação antes de executar.",
+        {
+            "type": "object",
+            "properties": {
+                "nome": {"type": "string"},
+                "roteiro": {"type": "string"},
+                "quando": {"type": "string"},
+                "valores": {"type": "object"},
+                "rapido": {"type": "boolean"},
+                "confirmar_antes": {"type": "boolean"},
+            },
+            "required": ["nome", "roteiro", "quando"],
+        },
+    )
+    async def roteiro_agendar(args: dict[str, Any]) -> dict[str, Any]:
+        if skills is None or jobs is None:
+            return _erro(ValueError("As automações de roteiro não estão disponíveis agora."))
+        nome_roteiro = str(args.get("roteiro") or "").strip()
+        valores = args.get("valores") or {}
+        if not isinstance(valores, dict):
+            return _erro(ValueError("valores precisa ser {chave: valor}."))
+        try:
+            payload = rpa.montar_pedido(
+                skills,
+                nome_roteiro,
+                valores,
+                rapido=bool(args.get("rapido", False)),
+                confirmar_antes=bool(args.get("confirmar_antes", True)),
+            )
+            job = jobs.criar(
+                str(args.get("nome") or nome_roteiro),
+                str(args.get("quando") or ""),
+                "roteiro",
+                payload,
+                datetime.now(FUSO),
+            )
+        except (rpa.RpaErro, JobErro) as erro:
+            return _erro(erro)
+        return _texto(f"Automação de roteiro agendada: {job.resumo()} (id {job.id}).")
+
     return [
         navegador_continuar,
         navegador_estado,
@@ -428,7 +558,10 @@ def ferramentas(skills: Skills | None = None) -> list[SdkMcpTool[Any]]:
         navegador_resultado,
         navegador_cofre_listar,
         navegador_cofre_preencher,
+        navegador_passos,
+        navegador_ver_front,
         roteiro_usar,
+        roteiro_agendar,
         roteiro_lote,
         roteiro_lote_rodar,
         roteiro_lote_refazer,

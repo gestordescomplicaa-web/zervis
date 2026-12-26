@@ -202,6 +202,15 @@ class ServicoAutomacoes:
                 name="relatorio-empresa",
                 daemon=True,
             ).start()
+        elif x.tipo == "roteiro":
+            log.info("automação %s: roteiro no navegador", x.job)
+            self.n._rodando.add(x.id)
+            threading.Thread(
+                target=self._rodar_roteiro,
+                args=(x,),
+                name="roteiro-agendado",
+                daemon=True,
+            ).start()
         else:
             self.n._rodando.add(x.id)
             asyncio.run_coroutine_threadsafe(self.n._rodar_pergunta(x), self.n.ponte.laco)
@@ -218,6 +227,11 @@ class ServicoAutomacoes:
                 texto = (
                     f"O relatório agendado {x.nome} foi interrompido por um reinício e pode não "
                     "ter sido enviado ao grupo."
+                )
+            elif x.tipo == "roteiro":
+                texto = (
+                    f"O roteiro agendado {x.nome} foi interrompido por um reinício e pode não "
+                    "ter sido concluído."
                 )
             else:
                 texto = f"A automação {x.nome} foi interrompida por um reinício."
@@ -273,6 +287,45 @@ class ServicoAutomacoes:
         except (empresas_relatorios.RelatorioErro, cliente.CentralErro) as falha:
             status, erro = "erro", str(falha)[:200]
             texto = f"Não enviei o relatório {x.nome}: {erro}"
+            self.n._na_linha("aviso", texto)
+            self.n.fila.guardar(texto, "automacao")
+        finally:
+            self.n.jobs.concluir(x.id, status, datetime.now(FUSO), erro)
+            self.n._rodando.discard(x.id)
+
+    def _rodar_roteiro(self, x: Execucao) -> None:
+        """Executa um roteiro agendado do navegador (RPA, plano do navegador Etapa 4)."""
+        from zervis import navegador as navegador_ze
+        from zervis.navegador import rpa
+
+        status, erro = "ok", ""
+        try:
+            skills = getattr(self.n, "skills", None)
+            if skills is None:
+                raise rpa.RpaErro("Skills indisponíveis para rodar o roteiro.")
+            aprovar = getattr(self.n, "aprovar_roteiro_com_print", None)
+            res = rpa.executar_agendado(
+                x.texto,
+                skills,
+                navegador_ze.CONTROLE,
+                aprovar_com_print=aprovar,
+            )
+            status = res.status
+            if not res.ok:
+                erro = res.resumo[:200]
+            if res.arquivos:
+                navegador_ze.CONTROLE.baixados.extend(res.arquivos)
+            atividade.PADRAO.registrar(
+                "execucao" if res.ok else "falha",
+                res.resumo[:200],
+                origem="automacoes",
+            )
+            self.n._na_linha("aviso", res.resumo)
+            self.n.notificar(res.resumo, urgente=status == "bloqueado", origem="navegador")
+        except rpa.RpaErro as falha:
+            status, erro = "erro", str(falha)[:200]
+            texto = f"Não rodei o roteiro {x.nome}: {erro}"
+            atividade.PADRAO.registrar("falha", texto[:200], origem="automacoes")
             self.n._na_linha("aviso", texto)
             self.n.fila.guardar(texto, "automacao")
         finally:
