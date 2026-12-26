@@ -80,6 +80,14 @@ def _executar(n: "Nucleo", efeito: e.Efeito) -> None:
         case e.FecharPedido():
             n._fechar_pelo_botao()
         case e.EnviarAoCerebro(texto):
+            from zervis.sistema import desktop_rapido
+
+            if (resposta_pc := desktop_rapido.tentar(texto)) is not None:
+                n.consumo.somar_local()
+                n.marca += 1
+                n.eventos.put(e.Frase(resposta_pc))
+                n.eventos.put(e.RespostaFim())
+                return
             atividade.PADRAO.origem = n._origem()
             n._abrir_latencia("cerebro")
             n.marca += 1

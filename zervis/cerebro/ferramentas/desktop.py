@@ -120,10 +120,11 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
     @tool(
         "pc_agir",
         "Executa até 12 passos encadeados no computador (estilo Skydive): abrir_app, focar, "
-        "clicar, mover, rolar, digitar, tecla, atalho, esperar, clipboard_ler e "
+        "workspace, clicar, mover, rolar, digitar, tecla, atalho, esperar, clipboard_ler e "
         "clipboard_escrever. O ponteiro desliza suavemente até o alvo e as coordenadas da imagem "
-        "de pc_tela são remapeadas automaticamente (escala='auto'). Por padrão (ver_depois=true), "
-        "já devolve a nova imagem da tela ao terminar o lote para você confirmar o resultado.",
+        "de pc_tela são remapeadas automaticamente (escala='auto'). Quando o lote inclui clicar, "
+        "digitar ou abrir_app, ver_depois=true (padrão) já devolve a nova imagem da tela; em "
+        "ações rápidas (focar, workspace, atalho, tecla) fica false para economizar tokens.",
         {
             "type": "object",
             "properties": {
@@ -159,9 +160,17 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
         escala = str(args.get("escala") or "auto").strip().lower()
         if escala not in ("auto", "imagem", "real"):
             escala = "auto"
-        ver_depois = args.get("ver_depois", True) is not False
+        passos_raw = args.get("passos")
+        if "ver_depois" in args:
+            ver_depois = bool(args.get("ver_depois"))
+        else:
+            acoes_visuais = {"clicar", "digitar", "abrir_app"}
+            ver_depois = isinstance(passos_raw, list) and any(
+                isinstance(p, dict) and str(p.get("acao", "")).lower() in acoes_visuais
+                for p in passos_raw
+            )
         try:
-            res = await asyncio.to_thread(ctrl.executar_lote, args.get("passos"), escala=escala)
+            res = await asyncio.to_thread(ctrl.executar_lote, passos_raw, escala=escala)
         except (DesktopErro, DriverErro) as erro:
             return _erro(erro)
         saida = res.para_dict()
