@@ -2,6 +2,7 @@
   "(casca)": [
     "inicio",
     "imersao",
+    "pc",
     "sessoes",
     "foco",
     "automacoes",
@@ -574,6 +575,18 @@
     ]
   },
   "modulos": {},
+  "pc": {
+    "Ativar Controle do PC": [
+      "pc/iniciar(apps_permitidos,duracao_s)"
+    ],
+    "Atualizar": [],
+    "Focar": [
+      "pc/focar(alvo)"
+    ],
+    "Ver tela agora": [
+      "pc/tela()"
+    ]
+  },
   "perfil": {
     "Enviar música": [],
     "Salvar": [

@@ -23,6 +23,7 @@ from zervis.portal.acoes.camera import AcoesCamera
 from zervis.portal.acoes.cerebro import AcoesCerebro
 from zervis.portal.acoes.conectores import AcoesConectores
 from zervis.portal.acoes.configuracao import AcoesConfiguracao
+from zervis.portal.acoes.desktop import AcoesDesktop
 from zervis.portal.acoes.dispositivos import AcoesDispositivos
 from zervis.portal.acoes.empresas import AcoesEmpresas
 from zervis.portal.acoes.inicio import AcoesInicio
@@ -73,6 +74,7 @@ class Acoes:
             AcoesProspeccao,
             AcoesAbertura,
             AcoesNavegador,
+            AcoesDesktop,
         ):
             pagina = tipo(
                 self, Servicos({nome: partial(getattr, nucleo, nome) for nome in tipo.dependencias})
@@ -126,6 +128,7 @@ class Acoes:
             "pesquisas": self.lista_de_pesquisas,
             "projetos3d": self.projetos_3d,
             "tv": self.modo_tv,
+            "pc": self.pc_dados,
             "empresas": self.empresas,
             "prospeccao": self.prospeccao,
             "camera": self.camera,
@@ -236,6 +239,10 @@ class Acoes:
             "camera/atender": self.atender_camera,
             "camera/encerrar": self.encerrar_camera,
             "tv": self.salvar_modo_tv,
+            "pc/iniciar": self.pc_iniciar,
+            "pc/parar": self.pc_parar,
+            "pc/focar": self.pc_focar,
+            "pc/tela": self.pc_capturar,
             "marketing/site": self.guardar_site,
             "marketing/pedir": self.pedir_marketing,
             "marketing/pr": self.pr_marketing,

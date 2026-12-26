@@ -147,6 +147,10 @@ class ServicoMemoria:
         dias = getattr(self.n, "dias", None)
         if conversas is not None or dias is not None:
             pedido = lembranca.anexar(pedido, conversas=conversas, dias=dias)
+        from zervis.sistema import desktop as desktop_pc
+
+        if contexto_pc := desktop_pc.PADRAO.contexto_para_cerebro():
+            pedido = f"{contexto_pc}\n\n{pedido}"
         return pedido
 
     def _registrar_turno(self, turno: dict[str, str]) -> None:

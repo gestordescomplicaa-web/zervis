@@ -24,6 +24,13 @@ from typing import Any, Protocol
 
 APP_NOME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._ +-]{0,63}$")
 TIMEOUT_CMD_S = 8.0
+VARIAVEIS_GRAFICAS = (
+    "WAYLAND_DISPLAY",
+    "DISPLAY",
+    "HYPRLAND_INSTANCE_SIGNATURE",
+    "XDG_RUNTIME_DIR",
+    "YDOTOOL_SOCKET",
+)
 
 
 class DriverErro(RuntimeError):
@@ -174,15 +181,50 @@ _BOTAO_XDO = {"esquerdo": "1", "meio": "2", "direito": "3"}
 _BOTAO_YDO = {"esquerdo": "0xC0", "direito": "0xC1", "meio": "0xC2"}
 
 
+def _ambiente_grafico() -> dict[str, str]:
+    """Relê as variáveis gráficas do systemd (o Hyprland reiniciado troca a assinatura)."""
+    env = dict(os.environ)
+    try:
+        saida = subprocess.run(
+            ["/usr/bin/systemctl", "--user", "show-environment"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return env
+    for linha in saida.splitlines():
+        chave, _, valor = linha.partition("=")
+        if chave in VARIAVEIS_GRAFICAS and valor:
+            env[chave] = valor
+    return env
+
+
 class DriverLinux:
     def __init__(
         self,
         *,
         rodar: ExecutorCmd = _executar_padrao,
         achar_bin: Callable[[str], str | None] = shutil.which,
+        ambiente_fn: Callable[[], dict[str, str]] | None = None,
     ) -> None:
-        self._rodar = rodar
+        self._rodar_base = rodar
         self._which = achar_bin
+        self._ambiente_fn = ambiente_fn or (
+            _ambiente_grafico if rodar is _executar_padrao else (lambda: dict(os.environ))
+        )
+
+    def _rodar(
+        self,
+        cmd: list[str],
+        *,
+        entrada: str | None = None,
+        timeout: float = TIMEOUT_CMD_S,
+    ) -> subprocess.CompletedProcess[str]:
+        if self._rodar_base is _executar_padrao:
+            return self._rodar_base(cmd, entrada=entrada, timeout=timeout, env=self._ambiente_fn())
+        return self._rodar_base(cmd, entrada=entrada, timeout=timeout)
 
     def _tem(self, nome: str) -> bool:
         return bool(self._which(nome))
@@ -200,7 +242,7 @@ class DriverLinux:
             backend=backend,
             janelas=hypr or self._tem("wmctrl") or self._tem("xdotool"),
             tela=self._tem("grim") or self._tem("scrot"),
-            mouse=self._tem("ydotool") or self._tem("xdotool") or hypr,
+            mouse=self._tem("ydotool") or self._tem("xdotool"),
             teclado=self._tem("wtype") or self._tem("ydotool") or self._tem("xdotool"),
             arvore=False,
             clipboard=self._tem("wl-paste") or self._tem("xclip"),
@@ -317,12 +359,12 @@ class DriverLinux:
         return []
 
     def mover(self, x: int, y: int) -> None:
-        if self._tem("ydotool"):
+        if self._tem("hyprctl"):
+            res = self._rodar(["hyprctl", "dispatch", "movecursor", str(x), str(y)])
+        elif self._tem("ydotool"):
             res = self._rodar(["ydotool", "mousemove", "--absolute", "-x", str(x), "-y", str(y)])
         elif self._tem("xdotool"):
             res = self._rodar(["xdotool", "mousemove", str(x), str(y)])
-        elif self._tem("hyprctl"):
-            res = self._rodar(["hyprctl", "dispatch", "movecursor", str(x), str(y)])
         else:
             raise DriverErro("Sem ferramenta para mover o mouse (instale ydotool ou xdotool).")
         if res.returncode != 0:
@@ -348,8 +390,11 @@ class DriverLinux:
             if res.returncode != 0:
                 raise DriverErro(f"Falha ao clicar: {res.stderr.strip()}")
             return
+        if self._tem("hyprctl"):
+            self.mover(x, y)
         raise DriverErro(
-            "Sem ferramenta de clique no mouse (instale ydotool no Wayland ou xdotool)."
+            "Para cliques de mouse no Wayland, instale ydotool: "
+            "sudo pacman -S ydotool && systemctl --user enable --now ydotool.service"
         )
 
     def rolar(self, dx: int, dy: int, *, x: int | None = None, y: int | None = None) -> None:

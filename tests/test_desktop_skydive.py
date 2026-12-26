@@ -402,3 +402,62 @@ def test_ferramentas_desktop_fluxo_completo_e_classificacao(tmp_path: Path) -> N
     parar = _chamar_tool(tools["pc_controle_parar"], {})
     assert not parar.get("is_error")
     assert ctrl.permissao.valida() is False
+
+
+# --- 4. Cursor Hyprland, contexto ao vivo e caixa Controle do PC no portal -----------------------
+
+
+def test_driver_linux_move_cursor_visivel_e_avisa_ydotool() -> None:
+    cmds: list[list[str]] = []
+
+    def _rodar(cmd: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+        cmds.append(cmd)
+        return _ok()
+
+    bins = {"hyprctl", "grim", "wtype", "wl-copy", "wl-paste"}
+    drv = DriverLinux(rodar=_rodar, achar_bin=lambda b: f"/usr/bin/{b}" if b in bins else None)
+    assert drv.capacidades().mouse is False
+    drv.mover(640, 360)
+    assert ["hyprctl", "dispatch", "movecursor", "640", "360"] in cmds
+    with pytest.raises(DriverErro, match="ydotool"):
+        drv.clicar(640, 360)
+
+
+def test_contexto_para_cerebro_e_acoes_portal_pc(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from zervis.portal.acoes.desktop import AcoesDesktop
+    from zervis.portal.acoes.pagina import Servicos
+    from zervis.portal.servidor import PedidoInvalido
+
+    drv = _DriverFalso()
+    ctrl = ControladorDesktop(drv, pasta_prints=tmp_path, dormir=lambda _s: None)
+    monkeypatch.setattr(desktop, "PADRAO", ctrl)
+
+    assert ctrl.contexto_para_cerebro() == ""
+    painel_falso: Any = None
+    acoes = AcoesDesktop(painel_falso, Servicos({}))
+
+    dados = acoes.pc_dados()
+    assert dados["controle_ativo"] is False
+    assert len(dados["janelas"]) == 3
+
+    ligado = acoes.pc_iniciar({"duracao_s": 300, "apps_permitidos": "code, libreoffice"})
+    assert ligado["controle_ativo"] is True
+    assert ligado["apps_permitidos"] == ["code", "libreoffice"]
+    assert "[Controle do PC ATIVO" in ctrl.contexto_para_cerebro()
+
+    # Focar janela normal funciona; janela sensível (Bitwarden) é bloqueada
+    focado = acoes.pc_focar({"alvo": "Planilha"})
+    assert focado["janela_ativa"]["app"] == "libreoffice"
+    with pytest.raises(PedidoInvalido, match="sensível"):
+        acoes.pc_focar({"alvo": "0x3"})
+
+    # Capturar tela devolve PNG base64 pronto para a caixa
+    captura = acoes.pc_capturar({})
+    assert captura["imagem"].startswith("data:image/png;base64,")
+
+    # Parar desliga na hora
+    parado = acoes.pc_parar({})
+    assert parado["controle_ativo"] is False
+    assert ctrl.contexto_para_cerebro() == ""
