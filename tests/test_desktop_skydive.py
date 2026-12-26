@@ -13,9 +13,9 @@ from typing import Any
 
 import pytest
 
-from zervis.cerebro import ferramentas
+from zervis.cerebro import ferramentas, local
 from zervis.cerebro.ferramentas import desktop as g_desktop
-from zervis.sistema import desktop, desktop_drivers, desktop_visao
+from zervis.sistema import desktop, desktop_drivers, desktop_rapido, desktop_visao
 from zervis.sistema.desktop import ControladorDesktop, DesktopErro, PermissaoPC
 from zervis.sistema.desktop_drivers import (
     CapacidadesDesktop,
@@ -125,6 +125,9 @@ class _DriverFalso:
 
     def abrir_app(self, nome: str) -> None:
         self.eventos.append(("abrir_app", nome))
+
+    def ir_workspace(self, alvo: str) -> None:
+        self.eventos.append(("workspace", alvo))
 
     def ler_clipboard(self) -> str:
         return self.clipboard
@@ -556,3 +559,99 @@ def test_posicao_cursor_em_linux_macos_windows() -> None:
         achar_bin=lambda b: "pwsh.exe" if b == "pwsh" else None,
     )
     assert drv_win.posicao_cursor() == (1024, 512)
+
+
+# --- 6. Comandos em tempo real (0 tokens), workspace e poda de imagens ---------------------------
+
+
+def test_desktop_rapido_tempo_real_zero_tokens_e_fail_closed(tmp_path: Path) -> None:
+    drv = _DriverFalso(
+        janelas=[
+            Janela("0x1", "chromium", "Google - Chromium", 0, 0, 1280, 800, ativa=False),
+            Janela("0x2", "zervis", "Zérvis Painel", 0, 0, 1280, 800, ativa=True),
+            Janela("0x3", "bitwarden", "Bitwarden Vault", 0, 0, 600, 500, ativa=False),
+        ]
+    )
+    ctrl = ControladorDesktop(drv, pasta_prints=tmp_path, dormir=lambda _s: None)
+
+    # Controle desligado -> nunca intercepta
+    assert desktop_rapido.tentar("muda pro navegador", ctrl) is None
+
+    ctrl.iniciar_controle(duracao_s=300)
+
+    # Troca de janela / programa por apelido natural
+    assert "chromium" in (desktop_rapido.tentar("Zé, muda pro navegador", ctrl) or "").lower()
+    assert ("focar", "chromium") in drv.eventos
+
+    assert "zervis" in (desktop_rapido.tentar("volta pro zérvis", ctrl) or "").lower()
+    assert ("focar", "zervis") in drv.eventos
+
+    # Workspace e abas
+    assert desktop_rapido.tentar("workspace 2", ctrl) == "Workspace 2."
+    assert ("workspace", "2") in drv.eventos
+    assert desktop_rapido.tentar("próximo workspace", ctrl) == "Próximo workspace."
+    assert ("workspace", "+1") in drv.eventos
+    assert desktop_rapido.tentar("próxima aba", ctrl) == "Próxima aba."
+    assert ("atalho", ["ctrl", "Tab"]) in drv.eventos
+    assert desktop_rapido.tentar("aba 3", ctrl) == "Aba 3."
+    assert ("atalho", ["ctrl", "3"]) in drv.eventos
+    assert desktop_rapido.tentar("desce a página", ctrl) == "Descendo."
+    assert ("tecla", "PageDown") in drv.eventos
+
+    # Frase composta vai para o cérebro completo (retorna None)
+    assert desktop_rapido.tentar("muda pro navegador e pesquisa passagem", ctrl) is None
+
+    # Janela sensível bloqueada
+    aviso = desktop_rapido.tentar("foca no bitwarden", ctrl) or ""
+    assert "protegida" in aviso
+    assert ("focar", "bitwarden") not in drv.eventos
+
+    # Kill switch em tempo real
+    assert desktop_rapido.tentar("para o controle do pc", ctrl) == "Controle do PC desativado."
+    assert ctrl.permissao.valida() is False
+
+
+def test_workspace_drivers_e_ver_depois_inteligente(tmp_path: Path) -> None:
+    cmds: list[list[str]] = []
+
+    def _rodar(cmd: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+        cmds.append(cmd)
+        return _ok()
+
+    drv_lin = DriverLinux(
+        rodar=_rodar,
+        achar_bin=lambda b: "/usr/bin/hyprctl" if b == "hyprctl" else None,
+    )
+    drv_lin.ir_workspace("3")
+    drv_lin.ir_workspace("+1")
+    assert ["hyprctl", "dispatch", "workspace", "3"] in cmds
+    assert ["hyprctl", "dispatch", "workspace", "r+1"] in cmds
+
+    # pc_agir com ação não-visual (workspace) não anexa print extra por padrão
+    drv = _DriverFalso()
+    ctrl = ControladorDesktop(drv, pasta_prints=tmp_path, dormir=lambda _s: None)
+    ctrl.iniciar_controle(duracao_s=300)
+    tools = {t.name: t for t in g_desktop.ferramentas(ctrl)}
+    res = _chamar_tool(tools["pc_agir"], {"passos": [{"acao": "workspace", "alvo": "2"}]})
+    assert not res.get("is_error")
+    assert len(res["content"]) == 1
+
+
+def test_podar_imagens_mantem_apenas_as_ultimas_duas() -> None:
+    mensagens: list[dict[str, Any]] = [
+        {"role": "system", "content": "persona"},
+        {"role": "tool", "content": "tela 1", "images": ["IMG1"]},
+        {"role": "tool", "content": "tela 2", "images": ["IMG2"]},
+        {
+            "role": "tool",
+            "content": [{"type": "text", "text": "t3"}, {"type": "image", "data": "IMG3"}],
+        },
+        {"role": "tool", "content": "tela 4", "images": ["IMG4"]},
+    ]
+    podadas = local.aparar(mensagens, maximo=20)
+    assert "images" not in podadas[1]
+    assert "omitida" in podadas[1]["content"]
+    assert "images" not in podadas[2]
+    assert "omitida" in podadas[2]["content"]
+    assert podadas[3]["content"][1]["type"] == "image"
+    assert podadas[4]["images"] == ["IMG4"]

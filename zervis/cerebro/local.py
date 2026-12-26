@@ -154,16 +154,55 @@ def para_ollama(definicoes: list[dict[str, Any]], curtos: dict[str, str]) -> lis
     return saida
 
 
+MAX_IMAGENS_HISTORICO = 2
+
+
+def podar_imagens(
+    mensagens: list[dict[str, Any]], manter: int = MAX_IMAGENS_HISTORICO
+) -> list[dict[str, Any]]:
+    """Mantém imagens apenas nas últimas `manter` mensagens que contêm captura de tela,
+    evitando crescimento exponencial de tokens em sessões longas de Controle do PC."""
+    vistas = 0
+    saida: list[dict[str, Any]] = []
+    for msg in reversed(mensagens):
+        tem_imgs = bool(msg.get("images"))
+        conteudo = msg.get("content")
+        tem_blocos = isinstance(conteudo, list) and any(
+            isinstance(b, dict) and b.get("type") == "image" for b in conteudo
+        )
+        if not tem_imgs and not tem_blocos:
+            saida.append(msg)
+            continue
+        vistas += 1
+        if vistas <= manter:
+            saida.append(msg)
+            continue
+        copia = {k: v for k, v in msg.items() if k != "images"}
+        if tem_blocos and isinstance(conteudo, list):
+            copia["content"] = [
+                {"type": "text", "text": "[captura anterior omitida]"}
+                if isinstance(b, dict) and b.get("type") == "image"
+                else b
+                for b in conteudo
+            ]
+        elif tem_imgs:
+            txt = str(copia.get("content") or "").strip()
+            copia["content"] = f"{txt} [captura anterior omitida]".strip()
+        saida.append(copia)
+    saida.reverse()
+    return saida
+
+
 def aparar(mensagens: list[dict[str, Any]], maximo: int = HISTORICO) -> list[dict[str, Any]]:
     """A persona e as últimas mensagens, cortando sempre num pedido do usuário (nunca entre um
-    pedido de ferramenta e o resultado dela)."""
+    pedido de ferramenta e o resultado dela) e podando imagens antigas."""
     sistema, resto = mensagens[:1], mensagens[1:]
     while len(resto) > maximo:
         proximo = next((i for i, m in enumerate(resto) if i > 0 and m.get("role") == "user"), None)
         if proximo is None:
             break
         resto = resto[proximo:]
-    return sistema + resto
+    return sistema + podar_imagens(resto)
 
 
 CARIMBO = re.compile(r"^\s*\[[^\]]{0,80}\]\s*")

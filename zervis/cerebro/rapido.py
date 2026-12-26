@@ -149,6 +149,8 @@ def palavras(texto: str) -> list[str]:
 
 def precisa_do_completo(pedido: str) -> bool:
     """O pedido (sem lembrança, memória nem carimbo de hora) claramente pede ação?"""
+    if "[Controle do PC ATIVO" in pedido:
+        return True
     limpo = espera_fala.texto_do_usuario(pedido)
     p = palavras(limpo)
     while p and p[0] in ("ze", "jarvis", "ei", "hey", "oi", "por", "favor", "agora", "entao"):

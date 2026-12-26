@@ -170,12 +170,13 @@ nos projetos dele), pelas ferramentas de sessão.
   **não** peça permissão de novo:
   1. Para enxergar o que está na tela ou achar um botão, chame `pc_tela` (ela já traz a imagem
      real e as janelas abertas). Não insista em `pc_arvore` se ela vier vazia.
-  2. Chame `pc_agir` com vários passos encadeados no mesmo lote (`focar`, `mover`, `clicar`,
-     `digitar`, `tecla`, `atalho`, `rolar`, `esperar`). Passe as coordenadas `(x, y)` diretamente
-     da imagem de `pc_tela` — o remapeamento para a tela real é automático e o ponteiro desliza
-     visivelmente até o botão.
-  3. Por padrão (`ver_depois: true`), `pc_agir` já devolve a nova imagem da tela ao terminar —
-     confira visualmente se a ação surtiu efeito antes de responder.
+  2. Chame `pc_agir` com vários passos encadeados no mesmo lote (`focar`, `workspace`, `mover`,
+     `clicar`, `digitar`, `tecla`, `atalho`, `rolar`, `esperar`). Passe as coordenadas `(x, y)`
+     diretamente da imagem de `pc_tela` — o remapeamento para a tela real é automático e o
+     ponteiro desliza visivelmente até o botão.
+  3. Em lotes com `clicar`, `digitar` ou `abrir_app`, `pc_agir` já devolve a nova imagem da tela
+     ao terminar (`ver_depois: true`); passe `ver_depois: false` quando for uma ação final simples
+     para responder mais rápido. Após executar, responda em 1 frase curta e objetiva.
 - Quando o Controle do PC estiver **desligado** e quem usa pedir para operar o PC, chame
   `pc_controle_iniciar` primeiro (ou avise que ela pode ligar direto na aba **Controle do PC**).
 - Se quem usa disser para parar, chame `pc_controle_parar` imediatamente. Nunca digite senhas,

@@ -57,6 +57,7 @@ ACOES_PERMITIDAS = frozenset(
     {
         "abrir_app",
         "focar",
+        "workspace",
         "clicar",
         "mover",
         "rolar",
@@ -86,6 +87,30 @@ TECLAS_SEGURAS = frozenset(
         "Left",
         "Right",
         *(f"F{i}" for i in range(1, 13)),
+        "slash",
+        "backslash",
+        "minus",
+        "plus",
+        "equal",
+        "period",
+        "comma",
+        "semicolon",
+        "apostrophe",
+        "bracketleft",
+        "bracketright",
+        "grave",
+        "/",
+        "\\",
+        "-",
+        "+",
+        "=",
+        ".",
+        ",",
+        ";",
+        "'",
+        "[",
+        "]",
+        "`",
     }
 )
 MODIFICADORES = frozenset({"ctrl", "control", "alt", "shift", "super", "meta", "cmd"})
@@ -253,6 +278,11 @@ def normalizar_passos(brutos: Any) -> list[dict[str, Any]]:
             if APPS_SENSIVEIS.search(alvo) or TITULOS_SENSIVEIS.search(alvo):
                 raise DesktopErro(f"Passo {idx}: janela sensível '{alvo}' bloqueada.")
             saida.append({"acao": "focar", "alvo": alvo})
+        elif acao == "workspace":
+            alvo = str(item.get("alvo") or item.get("numero") or "").strip()
+            if not re.fullmatch(r"([1-9]\d?|\+1|-1|previous)", alvo):
+                raise DesktopErro(f"Passo {idx}: workspace deve ser número (1..9), '+1' ou '-1'.")
+            saida.append({"acao": "workspace", "alvo": alvo})
         elif acao == "clicar":
             x = _coord(item.get("x"), "x", idx)
             y = _coord(item.get("y"), "y", idx)
@@ -332,6 +362,13 @@ class ControladorDesktop:
     def aviso_mouse(self) -> str:
         caps = self.driver.capacidades()
         if caps.plataforma == "linux" and not caps.mouse:
+            parado = getattr(self.driver, "ydotool_instalado_mas_parado", None)
+            if callable(parado) and parado():
+                return (
+                    "ydotool instalado, mas ydotoold não abriu /dev/uinput (permissão negada). "
+                    "Rode: sudo chmod 0666 /dev/uinput && systemctl --user reset-failed "
+                    "ydotool.service && systemctl --user restart ydotool.service"
+                )
             return (
                 "Movimento do cursor, janelas, teclado, atalhos e print prontos. "
                 "Para cliques de mouse no Wayland, instale ydotool: "
@@ -548,6 +585,8 @@ class ControladorDesktop:
                                 f"Janela '{janela.app}' sensível ou fora do escopo permitido."
                             )
                         self.driver.focar_janela(janela.id or p["alvo"])
+                    elif acao == "workspace":
+                        self.driver.ir_workspace(p["alvo"])
                     elif acao == "esperar":
                         self._dormir(p["ms"] / 1000.0)
                     else:

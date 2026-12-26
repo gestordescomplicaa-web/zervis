@@ -12,7 +12,16 @@ from typing import Any, Protocol
 
 from zervis import atividade, usuario
 from zervis import navegador as navegador_ze
-from zervis.cerebro import acesso, api_brain, catalogo, local, mcp_externo, omniroute, rapido
+from zervis.cerebro import (
+    acesso,
+    api_brain,
+    catalogo,
+    local,
+    mcp_externo,
+    omniroute,
+    rapido,
+    skydive,
+)
 from zervis.cerebro import modelos as modelos_dos_agentes
 from zervis.cerebro.base import Brain, Ponte
 from zervis.cerebro.baterias import Bateria, da_assinatura
@@ -199,13 +208,14 @@ class ServicoCerebro:
         self.n.eventos.put(e.RespostaFim())
 
     def _com_via_rapida(self, cerebro: Brain) -> Brain:
-        """A via rápida na frente do cérebro escolhido (docs/plano-voz-rapida.md)."""
-        if isinstance(cerebro, Eco) or isinstance(
-            getattr(cerebro, "principal", cerebro), LocalBrain
-        ):
-            return cerebro  # o local já é o caminho sem plano: a via rápida gastaria um
+        """A via rápida e o executor enxuto Skydive na frente do cérebro escolhido."""
+        if isinstance(cerebro, Eco):
+            return cerebro
+        base = skydive.envolver(cerebro, self.n.cfg, DADOS / "cerebro-skydive")
+        if isinstance(getattr(cerebro, "principal", cerebro), LocalBrain):
+            return base  # o local já é o caminho sem plano: a via rápida gastaria um
         return rapido.envolver(
-            cerebro,
+            base,
             rapido.efetiva(self.n.cfg["via_rapida"]),
             DADOS / "cerebro-rapido",
             self.n.persona_rapida(),

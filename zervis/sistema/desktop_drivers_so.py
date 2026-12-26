@@ -28,6 +28,22 @@ from zervis.sistema.desktop_drivers import (
 # --- macOS (AppleScript / Accessibility + screencapture + pbcopy) --------------------------------
 
 
+_CARACTERE_TECLA = {
+    "slash": "/",
+    "backslash": "\\",
+    "minus": "-",
+    "plus": "+",
+    "equal": "=",
+    "period": ".",
+    "comma": ",",
+    "semicolon": ";",
+    "apostrophe": "'",
+    "bracketleft": "[",
+    "bracketright": "]",
+    "grave": "`",
+}
+
+
 class DriverMacOS:
     def __init__(
         self,
@@ -211,7 +227,8 @@ class DriverMacOS:
             f'  tell application "System Events" to keystroke (item 1 of argv){using}\n'
             "end run"
         )
-        res = self._rodar(["osascript", "-e", script, teclas[-1]])
+        tecla_final = _CARACTERE_TECLA.get(teclas[-1].lower(), teclas[-1])
+        res = self._rodar(["osascript", "-e", script, tecla_final])
         if res.returncode != 0:
             raise DriverErro(f"Falha ao enviar atalho no macOS: {res.stderr.strip()}")
 
@@ -220,6 +237,17 @@ class DriverMacOS:
         res = self._rodar(["open", "-a", app])
         if res.returncode != 0:
             raise DriverErro(f"Não consegui abrir '{app}': {res.stderr.strip()}")
+
+    def ir_workspace(self, alvo: str) -> None:
+        destino = alvo.strip()
+        codigos = {"+1": 124, "-1": 123}
+        codigo = codigos.get(destino)
+        if codigo is None:
+            raise DriverErro("No macOS use '+1' ou '-1' para trocar de Space.")
+        script = f'tell application "System Events" to key code {codigo} using control down'
+        res = self._rodar(["osascript", "-e", script])
+        if res.returncode != 0:
+            raise DriverErro(f"Falha ao trocar de Space no macOS: {res.stderr.strip()}")
 
     def ler_clipboard(self) -> str:
         res = self._rodar(["pbpaste"])
@@ -465,7 +493,8 @@ class DriverWindows:
     def atalho(self, teclas: list[str]) -> None:
         mods = {"ctrl": "^", "alt": "%", "shift": "+"}
         prefixo = "".join(mods.get(t.lower(), "") for t in teclas[:-1])
-        final = teclas[-1].lower()
+        final = _CARACTERE_TECLA.get(teclas[-1].lower(), teclas[-1].lower())
+        final = re.sub(r"([+^%~(){}\[\]])", r"{\1}", final)
         script = (
             "Add-Type -AssemblyName System.Windows.Forms; "
             "[System.Windows.Forms.SendKeys]::SendWait($env:Z_KEY)"
@@ -479,6 +508,26 @@ class DriverWindows:
         res = self._exec_ps("Start-Process -FilePath $env:Z_APP", {"Z_APP": app})
         if res.returncode != 0:
             raise DriverErro(f"Não consegui abrir '{app}': {res.stderr.strip()}")
+
+    def ir_workspace(self, alvo: str) -> None:
+        destino = alvo.strip()
+        vk = 0x27 if destino == "+1" else (0x25 if destino == "-1" else 0)
+        if not vk:
+            raise DriverErro("No Windows use '+1' ou '-1' para trocar de área de trabalho virtual.")
+        script = (
+            'Add-Type \'[DllImport("user32.dll")] '
+            "public static extern void keybd_event(byte k,byte s,uint f,UIntPtr e);' "
+            "-Name K -Namespace Z; "
+            f"[Z.K]::keybd_event(0x11,0,0,[UIntPtr]::Zero);"
+            f"[Z.K]::keybd_event(0x5B,0,0,[UIntPtr]::Zero);"
+            f"[Z.K]::keybd_event({vk},0,0,[UIntPtr]::Zero);"
+            f"[Z.K]::keybd_event({vk},0,2,[UIntPtr]::Zero);"
+            f"[Z.K]::keybd_event(0x5B,0,2,[UIntPtr]::Zero);"
+            f"[Z.K]::keybd_event(0x11,0,2,[UIntPtr]::Zero)"
+        )
+        res = self._exec_ps(script)
+        if res.returncode != 0:
+            raise DriverErro("Falha ao trocar de área de trabalho no Windows.")
 
     def ler_clipboard(self) -> str:
         res = self._exec_ps("Get-Clipboard -Raw")
