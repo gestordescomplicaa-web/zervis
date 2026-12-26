@@ -17,6 +17,11 @@ from typing import Protocol
 
 log = logging.getLogger(__name__)
 FIM_DE_FRASE = re.compile(r"(?<=[.!?…])\s+")
+# Para a primeira frase falada, uma vírgula/ponto-e-vírgula/dois-pontos depois de uma cláusula
+# completa (>= 4 palavras e >= 24 caracteres) antecipa o início da síntese de voz em 200-400 ms.
+PAUSA_INICIAL = re.compile(r"(?<=[,;:])\s+|(?<=\s—)\s+")
+MIN_PALAVRAS_INICIAL = 4
+MIN_CHARS_INICIAL = 24
 
 
 @dataclass(frozen=True)
@@ -73,16 +78,36 @@ class Brain(Protocol):
 class Frases:
     """Junta pedaços de texto e devolve frases completas, para falar por frase."""
 
-    def __init__(self) -> None:
+    def __init__(self, quebra_inicial: bool = False) -> None:
         self.resto = ""
+        self.quebra_inicial = quebra_inicial
+        self._ja_emitiu = False
 
     def somar(self, texto: str) -> list[str]:
-        partes = FIM_DE_FRASE.split(self.resto + texto)
+        junto = self.resto + texto
+        partes = FIM_DE_FRASE.split(junto)
         self.resto = partes.pop()
-        return [p.strip() for p in partes if p.strip()]
+        prontas = [p.strip() for p in partes if p.strip()]
+        if prontas:
+            self._ja_emitiu = True
+            return prontas
+        if self.quebra_inicial and not self._ja_emitiu:
+            clausulas = PAUSA_INICIAL.split(self.resto, maxsplit=1)
+            if len(clausulas) == 2:
+                primeira = clausulas[0].strip()
+                if (
+                    len(primeira) >= MIN_CHARS_INICIAL
+                    and len(primeira.split()) >= MIN_PALAVRAS_INICIAL
+                ):
+                    self.resto = clausulas[1]
+                    self._ja_emitiu = True
+                    return [primeira]
+        return []
 
     def fechar(self) -> list[str]:
         resto, self.resto = self.resto.strip(), ""
+        if resto:
+            self._ja_emitiu = True
         return [resto] if resto else []
 
 
@@ -150,7 +175,7 @@ class Ponte:
             self.tarefa.cancel()
         self.tarefa = asyncio.current_task()
         self.marca = marca
-        frases = Frases()
+        frases = Frases(quebra_inicial=True)
         primeiro = True
         erro: str | None = None
         try:

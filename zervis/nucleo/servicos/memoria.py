@@ -20,6 +20,7 @@ from zervis.habilidades import revisao
 from zervis.habilidades.diario import Diario
 from zervis.habilidades.skills import Skills
 from zervis.imersivo import Imersivo, tem_acervo
+from zervis.memoria import lembranca
 from zervis.memoria.conversas import Conversas, publicar_dia
 from zervis.memoria.curta import Memoria
 from zervis.memoria.dias import SISTEMA as SISTEMA_DA_NOTA
@@ -118,32 +119,35 @@ class ServicoMemoria:
         versoes = versoes_das_skills(getattr(self.n, "skills", None))
         antes, self.n._skills_vistas = getattr(self.n, "_skills_vistas", None) or {}, versoes
         mudou = sorted(n for n, v in versoes.items() if n in antes and antes[n] != v)
-        if vista is None or (vista == atual and not mudou):
-            return pedido
+        if vista is not None and (vista != atual or mudou):
+            # O que saiu precisa ser dito: sem isso, o cérebro junta o velho e o novo (13/10/2026:
+            # trocou "banana" por "morango" e o Zé disse que a pessoa gostava das duas).
+            def itens(foto: str) -> set[str]:
+                return {linha for linha in foto.splitlines() if linha.startswith("- ")}
 
-        # O que saiu precisa ser dito: sem isso, o cérebro junta o velho e o novo (13/10/2026:
-        # trocou "banana" por "morango" e o Zé disse que a pessoa gostava das duas).
-        def itens(foto: str) -> set[str]:
-            return {linha for linha in foto.splitlines() if linha.startswith("- ")}
-
-        saiu = sorted(itens(vista) - itens(atual))
-        aviso = (
-            "Saiu (não vale mais, mesmo que apareça antes nesta conversa):\n"
-            + "\n".join(saiu)
-            + "\n\n"
-            if saiu
-            else ""
-        )
-        if mudou:
-            aviso += (
-                "Skills que mudaram desde o começo da conversa (leia de novo antes de usar): "
-                + ", ".join(mudou)
+            saiu = sorted(itens(vista) - itens(atual))
+            aviso = (
+                "Saiu (não vale mais, mesmo que apareça antes nesta conversa):\n"
+                + "\n".join(saiu)
                 + "\n\n"
+                if saiu
+                else ""
             )
-        return (
-            "[Memória e skills atualizadas agora: valem no lugar da foto do começo da conversa]\n"
-            f"{aviso}{atual}\n\n{pedido}"
-        )
+            if mudou:
+                aviso += (
+                    "Skills que mudaram desde o começo da conversa (leia de novo antes de usar): "
+                    + ", ".join(mudou)
+                    + "\n\n"
+                )
+            pedido = (
+                "[Memória e skills atualizadas agora: valem no lugar da foto do começo da "
+                f"conversa]\n{aviso}{atual}\n\n{pedido}"
+            )
+        conversas = getattr(self.n, "conversas", None)
+        dias = getattr(self.n, "dias", None)
+        if conversas is not None or dias is not None:
+            pedido = lembranca.anexar(pedido, conversas=conversas, dias=dias)
+        return pedido
 
     def _registrar_turno(self, turno: dict[str, str]) -> None:
         """O pedido e a resposta, com a hora do pedido; a página do dia sai em segundo plano."""

@@ -399,16 +399,20 @@ def test_o_motor_da_assinatura_nao_usa_a_chave_do_painel(tmp_path: Path) -> None
 
 
 def test_frase_de_espera_so_quando_a_resposta_demora(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Caso de 03/11/2026: "vou ver aqui" a cada pedido, até nos que saíam na hora, cansava."""
+    """Pedidos rápidos não falam "Só um momento"; execuções demoradas dão aviso contextual."""
     monkeypatch.setattr(rapido, "AVISO_APOS_S", 0.2)
-    motor = MotorFalso([["[completo]"], ["[completo]"], ["[completo]"]])
+    motor = MotorFalso([["[completo]"], ["[completo]"], ["[completo]"], ["[completo]"]])
     r, completo = roteado(motor)
-    assert falar(r, "Me ajuda numa coisa") == "Abri o Mapa."  # rápido: sem frase
-    completo.atraso_s = 0.5
-    primeira = falar(r, "Me ajuda em outra")
-    segunda = falar(r, "E mais uma")
-    assert primeira in ("Só um momento. Abri o Mapa.", "Um instante. Abri o Mapa.")
-    assert {primeira, segunda} == {"Só um momento. Abri o Mapa.", "Um instante. Abri o Mapa."}
+    assert falar(r, "Pesquisa o dólar hoje") == "Abri o Mapa."  # rápido: sem frase
+    completo.atraso_s = 0.35
+    # Ação curta espera bem mais (2.5x) e não interrompe com "Só um momento".
+    assert falar(r, "Aumenta o volume") == "Abri o Mapa."
+    # Consulta pesada acima do prazo recebe aviso contextual alternado (sem "Só um momento").
+    primeira = falar(r, "Pesquisa o dólar hoje")
+    segunda = falar(r, "Pesquisa notícias da bolsa")
+    assert primeira != segunda
+    assert "Só um momento" not in primeira and "Um instante" not in primeira
+    assert primeira.endswith("Abri o Mapa.") and segunda.endswith("Abri o Mapa.")
 
 
 def test_marca_pela_metade_no_fim_nao_vira_fala() -> None:
