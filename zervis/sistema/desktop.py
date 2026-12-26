@@ -1,0 +1,536 @@
+"""Operador de PC estilo Skydive: controle rápido em lote com permissão explícita e fail-closed.
+
+Diferente do modelo lento de "print → LLM → 1 clique → print", o controlador combina:
+1. **Concessão explícita e temporária (`PermissaoPC`)**: desligada por padrão; ativar exige
+   aprovação falada do usuário (`pc_controle_iniciar`), com tempo limite (TTL, padrão 10 min) e
+   botão/comando de parada instantânea (`pc_controle_parar`, kill switch).
+2. **Leitura estruturada ultrarrápida**: janelas abertas (`pc_janelas`), árvore de acessibilidade
+   (`pc_arvore`) e print sob demanda (`pc_tela`, salvo em `0600`).
+3. **Execução em lote (`pc_agir`)**: até 12 passos encadeados executados localmente em
+   milissegundos (`40 ms` entre passos) via drivers multiplataforma (Linux, macOS e Windows).
+
+Segurança fail-closed:
+- nenhuma ação de controle executa sem sessão ativa e dentro do TTL;
+- janelas/apps sensíveis (cofres de senha, polkit/sudo, autenticação, banco/pagamento) são
+  bloqueados;
+- nenhum texto contendo segredo, senha ou cartão (`navegador.mascarar`) é digitado ou copiado;
+- atalhos destrutivos de sistema (`ctrl+alt+delete`, `alt+f4`, etc.) são bloqueados.
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from zervis import lugares
+from zervis.cerebro import navegador
+from zervis.sistema.desktop_drivers import (
+    APP_NOME,
+    DriverDesktop,
+    DriverErro,
+    ElementoUI,
+    Janela,
+    _achar_janela,
+    detectar_driver,
+)
+
+PASTA_PRINTS = lugares.ESTADO / "desktop" / "prints"
+MAX_PASSOS = 12
+TTL_MIN_S = 60
+TTL_PADRAO_S = 600
+TTL_MAX_S = 1800
+PAUSA_PASSO_S = 0.04
+MAX_ESPERA_MS = 5000
+MAX_COORD = 16384
+
+FERRAMENTA_AGIR = "mcp__jarvis__pc_agir"
+FERRAMENTA_INICIAR = "mcp__jarvis__pc_controle_iniciar"
+
+ACOES_PERMITIDAS = frozenset(
+    {
+        "abrir_app",
+        "focar",
+        "clicar",
+        "mover",
+        "rolar",
+        "digitar",
+        "tecla",
+        "atalho",
+        "esperar",
+        "clipboard_ler",
+        "clipboard_escrever",
+    }
+)
+TECLAS_SEGURAS = frozenset(
+    {
+        "Enter",
+        "Return",
+        "Tab",
+        "Escape",
+        "Backspace",
+        "Delete",
+        "Space",
+        "PageUp",
+        "PageDown",
+        "Home",
+        "End",
+        "Up",
+        "Down",
+        "Left",
+        "Right",
+        *(f"F{i}" for i in range(1, 13)),
+    }
+)
+MODIFICADORES = frozenset({"ctrl", "control", "alt", "shift", "super", "meta", "cmd"})
+ATALHOS_PROIBIDOS = frozenset(
+    {
+        ("ctrl", "alt", "delete"),
+        ("ctrl", "alt", "backspace"),
+        ("alt", "f4"),
+        ("super", "shift", "q"),
+        ("cmd", "opt", "esc"),
+        ("cmd", "q"),
+    }
+)
+APPS_SENSIVEIS = re.compile(
+    r"\b(1password|bitwarden|keepass|keepassxc|kwallet|polkit|pkexec|pinentry|"
+    r"gnome-keyring|keychain|gpg-agent|sudo|passwd|ssh-askpass)\b",
+    re.IGNORECASE,
+)
+TITULOS_SENSIVEIS = re.compile(
+    r"\b(senha|password|autentica[çc][ãa]o|pinentry|internet banking|cofre|"
+    r"chave pix|cart[ãa]o de cr[ée]dito|autorizar pagamento)\b",
+    re.IGNORECASE,
+)
+
+
+class DesktopErro(ValueError):
+    """Erro seguro de validação ou política do controle de desktop."""
+
+
+@dataclass
+class PermissaoPC:
+    """Concessão temporária e revogável para o Zé operar o computador (kill switch integrado)."""
+
+    ativa: bool = False
+    expira_em: float = 0.0
+    motivo: str = ""
+    apps_permitidos: tuple[str, ...] = ()
+    parar_evento: threading.Event = field(default_factory=threading.Event)
+
+    def conceder(
+        self,
+        duracao_s: int = TTL_PADRAO_S,
+        *,
+        apps: list[str] | None = None,
+        motivo: str = "",
+        agora: float | None = None,
+    ) -> None:
+        ttl = max(TTL_MIN_S, min(int(duracao_s), TTL_MAX_S))
+        base = time.monotonic() if agora is None else agora
+        self.ativa = True
+        self.expira_em = base + ttl
+        self.motivo = " ".join(motivo.split())[:160]
+        self.apps_permitidos = tuple(a.strip().lower() for a in (apps or []) if a.strip())
+        self.parar_evento.clear()
+
+    def revogar(self, motivo: str = "") -> None:
+        self.ativa = False
+        self.expira_em = 0.0
+        self.apps_permitidos = ()
+        if motivo:
+            self.motivo = motivo[:160]
+        self.parar_evento.set()
+
+    def valida(self, agora: float | None = None) -> bool:
+        if not self.ativa or self.parar_evento.is_set():
+            return False
+        base = time.monotonic() if agora is None else agora
+        if base >= self.expira_em:
+            self.ativa = False
+            return False
+        return True
+
+    def segundos_restantes(self, agora: float | None = None) -> int:
+        if not self.valida(agora):
+            return 0
+        base = time.monotonic() if agora is None else agora
+        return max(0, int(self.expira_em - base))
+
+    def app_autorizado(self, app: str, titulo: str = "") -> bool:
+        if APPS_SENSIVEIS.search(app) or TITULOS_SENSIVEIS.search(titulo):
+            return False
+        if not self.apps_permitidos:
+            return True
+        alvo = f"{app} {titulo}".casefold()
+        return any(permitido in alvo for permitido in self.apps_permitidos)
+
+
+@dataclass(frozen=True)
+class ResultadoDesktop:
+    ok: bool
+    feitos: int
+    total: int
+    duracao_ms: int
+    janela_final: str = ""
+    saidas: tuple[str, ...] = ()
+    motivo_parada: str = ""
+
+    def para_dict(self) -> dict[str, Any]:
+        return {
+            "ok": self.ok,
+            "feitos": self.feitos,
+            "total": self.total,
+            "duracao_ms": self.duracao_ms,
+            "janela_final": self.janela_final,
+            "saidas": list(self.saidas),
+            "motivo_parada": self.motivo_parada,
+        }
+
+
+def _coord(valor: Any, nome: str, idx: int) -> int:
+    try:
+        num = int(valor)
+    except (TypeError, ValueError):
+        raise DesktopErro(f"Passo {idx}: coordenada '{nome}' inválida.") from None
+    if not (0 <= num <= MAX_COORD):
+        raise DesktopErro(f"Passo {idx}: coordenada '{nome}' fora da faixa (0..{MAX_COORD}).")
+    return num
+
+
+def _normalizar_atalho(bruto: Any, idx: int) -> list[str]:
+    if isinstance(bruto, str):
+        teclas = [p.strip() for p in bruto.split("+") if p.strip()]
+    elif isinstance(bruto, list):
+        teclas = [str(p).strip() for p in bruto if str(p).strip()]
+    else:
+        teclas = []
+    if not teclas or len(teclas) > 4:
+        raise DesktopErro(f"Passo {idx}: informe de 1 a 4 teclas no atalho.")
+    chave = tuple(t.lower() for t in teclas)
+    if chave in ATALHOS_PROIBIDOS:
+        raise DesktopErro(f"Passo {idx}: atalho '{'+'.join(teclas)}' bloqueado por segurança.")
+    for mod in teclas[:-1]:
+        if mod.lower() not in MODIFICADORES:
+            raise DesktopErro(f"Passo {idx}: modificador '{mod}' inválido no atalho.")
+    final = teclas[-1]
+    if final not in TECLAS_SEGURAS and not (len(final) == 1 and final.isalnum()):
+        raise DesktopErro(f"Passo {idx}: tecla final '{final}' não permitida no atalho.")
+    return teclas
+
+
+def normalizar_passos(brutos: Any) -> list[dict[str, Any]]:
+    """Valida e normaliza até `MAX_PASSOS` passos para execução em lote no PC."""
+    if not isinstance(brutos, list) or not brutos:
+        raise DesktopErro("Envie uma lista com pelo menos 1 passo.")
+    if len(brutos) > MAX_PASSOS:
+        raise DesktopErro(f"No máximo {MAX_PASSOS} passos por chamada.")
+    saida: list[dict[str, Any]] = []
+    for idx, item in enumerate(brutos, 1):
+        if not isinstance(item, dict):
+            raise DesktopErro(f"Passo {idx} inválido.")
+        acao = str(item.get("acao") or "").strip().lower()
+        if acao not in ACOES_PERMITIDAS:
+            raise DesktopErro(f"Passo {idx}: ação '{acao}' não permitida.")
+        if acao == "abrir_app":
+            app = str(item.get("app") or item.get("alvo") or "").strip()
+            if not APP_NOME.fullmatch(app):
+                raise DesktopErro(f"Passo {idx}: nome de app inválido '{app}'.")
+            if APPS_SENSIVEIS.search(app):
+                raise DesktopErro(f"Passo {idx}: aplicativo sensível '{app}' bloqueado.")
+            saida.append({"acao": "abrir_app", "app": app})
+        elif acao == "focar":
+            alvo = str(item.get("alvo") or item.get("app") or "").strip()
+            if not alvo:
+                raise DesktopErro(f"Passo {idx}: informe 'alvo' (título ou app) para focar.")
+            if APPS_SENSIVEIS.search(alvo) or TITULOS_SENSIVEIS.search(alvo):
+                raise DesktopErro(f"Passo {idx}: janela sensível '{alvo}' bloqueada.")
+            saida.append({"acao": "focar", "alvo": alvo})
+        elif acao == "clicar":
+            x = _coord(item.get("x"), "x", idx)
+            y = _coord(item.get("y"), "y", idx)
+            botao = str(item.get("botao") or "esquerdo").strip().lower()
+            if botao not in ("esquerdo", "direito", "meio"):
+                raise DesktopErro(f"Passo {idx}: botão deve ser esquerdo, direito ou meio.")
+            saida.append(
+                {"acao": "clicar", "x": x, "y": y, "botao": botao, "duplo": bool(item.get("duplo"))}
+            )
+        elif acao == "mover":
+            saida.append(
+                {
+                    "acao": "mover",
+                    "x": _coord(item.get("x"), "x", idx),
+                    "y": _coord(item.get("y"), "y", idx),
+                }
+            )
+        elif acao == "rolar":
+            dx = max(-20, min(int(item.get("dx") or 0), 20))
+            dy = max(-20, min(int(item.get("dy") or -3), 20))
+            passo: dict[str, Any] = {"acao": "rolar", "dx": dx, "dy": dy}
+            if "x" in item and "y" in item:
+                passo["x"] = _coord(item.get("x"), "x", idx)
+                passo["y"] = _coord(item.get("y"), "y", idx)
+            saida.append(passo)
+        elif acao in ("digitar", "clipboard_escrever"):
+            texto = str(item.get("texto") or "")
+            if not texto:
+                raise DesktopErro(f"Passo {idx}: informe 'texto'.")
+            if len(texto) > 2000:
+                raise DesktopErro(f"Passo {idx}: texto longo demais (máximo 2000 caracteres).")
+            if navegador.mascarar(texto) != texto:
+                raise DesktopErro(f"Passo {idx}: segredo, senha ou cartão bloqueado por segurança.")
+            saida.append({"acao": acao, "texto": texto})
+        elif acao == "tecla":
+            tecla = str(item.get("tecla") or "").strip()
+            if tecla not in TECLAS_SEGURAS:
+                raise DesktopErro(f"Passo {idx}: tecla '{tecla}' não permitida.")
+            saida.append({"acao": "tecla", "tecla": tecla})
+        elif acao == "atalho":
+            saida.append({"acao": "atalho", "teclas": _normalizar_atalho(item.get("teclas"), idx)})
+        elif acao == "esperar":
+            try:
+                ms = int(item.get("ms") or 200)
+            except (TypeError, ValueError):
+                raise DesktopErro(f"Passo {idx}: 'ms' inválido.") from None
+            saida.append({"acao": "esperar", "ms": max(10, min(ms, MAX_ESPERA_MS))})
+        elif acao == "clipboard_ler":
+            saida.append({"acao": "clipboard_ler"})
+    return saida
+
+
+class ControladorDesktop:
+    """Orquestra leitura da tela/árvore e execução em lote com permissão explícita."""
+
+    def __init__(
+        self,
+        driver: DriverDesktop | None = None,
+        *,
+        pasta_prints: Path = PASTA_PRINTS,
+        dormir: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self._driver = driver
+        self.permissao = PermissaoPC()
+        self.pasta_prints = pasta_prints
+        self._dormir = dormir
+        self._trava = threading.Lock()
+        self.historico: list[dict[str, Any]] = []
+
+    @property
+    def driver(self) -> DriverDesktop:
+        if self._driver is None:
+            self._driver = detectar_driver()
+        return self._driver
+
+    def estado(self) -> dict[str, Any]:
+        caps = self.driver.capacidades().para_dict()
+        ativa = self.driver.janela_ativa()
+        return {
+            "controle_ativo": self.permissao.valida(),
+            "segundos_restantes": self.permissao.segundos_restantes(),
+            "apps_permitidos": list(self.permissao.apps_permitidos),
+            "janela_ativa": (
+                {
+                    "app": ativa.app,
+                    "titulo": navegador.mascarar(ativa.titulo)[:160],
+                }
+                if ativa
+                else None
+            ),
+            "capacidades": caps,
+        }
+
+    def janelas(self) -> list[dict[str, Any]]:
+        return [
+            {
+                **j.para_dict(),
+                "titulo": navegador.mascarar(j.titulo)[:160],
+                "sensivel": not self.permissao.app_autorizado(j.app, j.titulo),
+            }
+            for j in self.driver.listar_janelas()
+        ]
+
+    def arvore(self, limite: int = 80) -> dict[str, Any]:
+        ativa = self.driver.janela_ativa()
+        if ativa and (APPS_SENSIVEIS.search(ativa.app) or TITULOS_SENSIVEIS.search(ativa.titulo)):
+            raise DesktopErro("Janela ativa é sensível; leitura da árvore bloqueada.")
+        elementos: list[ElementoUI] = self.driver.arvore_ativa(max(1, min(int(limite), 150)))
+        return {
+            "janela": ativa.para_dict() if ativa else None,
+            "elementos": [
+                {**e.para_dict(), "nome": navegador.mascarar(e.nome)[:140]} for e in elementos
+            ],
+        }
+
+    def tela(self, rotulo: str = "pc") -> dict[str, Any]:
+        slug = re.sub(r"[^a-z0-9_-]+", "-", rotulo.lower()).strip("-")[:24] or "pc"
+        destino = self.pasta_prints / f"{slug}-{int(time.time() * 1000)}.png"
+        salvo = self.driver.capturar_tela(destino)
+        ativa = self.driver.janela_ativa()
+        return {
+            "print": str(salvo),
+            "janela_ativa": (
+                {"app": ativa.app, "titulo": navegador.mascarar(ativa.titulo)[:160]}
+                if ativa
+                else None
+            ),
+        }
+
+    def iniciar_controle(
+        self,
+        duracao_s: int = TTL_PADRAO_S,
+        *,
+        apps: list[str] | None = None,
+        motivo: str = "",
+    ) -> dict[str, Any]:
+        for app in apps or []:
+            if APPS_SENSIVEIS.search(app):
+                raise DesktopErro(f"Aplicativo sensível '{app}' não pode ser liberado.")
+        self.permissao.conceder(duracao_s, apps=apps, motivo=motivo)
+        return self.estado()
+
+    def parar_controle(self, motivo: str = "parado pelo usuário") -> dict[str, Any]:
+        self.permissao.revogar(motivo)
+        return self.estado()
+
+    def _checar_janela_ativa(self) -> Janela | None:
+        ativa = self.driver.janela_ativa()
+        if ativa is not None and not self.permissao.app_autorizado(ativa.app, ativa.titulo):
+            raise DesktopErro(
+                f"Ação bloqueada: janela '{ativa.app}' ('{ativa.titulo[:60]}') "
+                "é sensível ou está fora do escopo permitido."
+            )
+        return ativa
+
+    def executar_lote(self, brutos: Any) -> ResultadoDesktop:
+        if not self.permissao.valida():
+            raise DesktopErro(
+                "Controle do PC não está ativo. Peça permissão ao usuário com pc_controle_iniciar."
+            )
+        passos = normalizar_passos(brutos)
+        inicio = time.monotonic()
+        saidas: list[str] = []
+        feitos = 0
+        motivo_parada = ""
+        with self._trava:
+            for idx, p in enumerate(passos, 1):
+                if not self.permissao.valida():
+                    motivo_parada = "controle interrompido ou expirado"
+                    break
+                acao = p["acao"]
+                try:
+                    if acao == "abrir_app":
+                        if self.permissao.apps_permitidos and not self.permissao.app_autorizado(
+                            p["app"]
+                        ):
+                            raise DesktopErro(f"App '{p['app']}' fora do escopo permitido.")
+                        self.driver.abrir_app(p["app"])
+                    elif acao == "focar":
+                        janela = _achar_janela(self.driver.listar_janelas(), p["alvo"])
+                        if not self.permissao.app_autorizado(janela.app, janela.titulo):
+                            raise DesktopErro(
+                                f"Janela '{janela.app}' sensível ou fora do escopo permitido."
+                            )
+                        self.driver.focar_janela(janela.id or p["alvo"])
+                    elif acao == "esperar":
+                        self._dormir(p["ms"] / 1000.0)
+                    else:
+                        self._checar_janela_ativa()
+                        if acao == "clicar":
+                            self.driver.clicar(
+                                p["x"], p["y"], botao=p["botao"], duplo=bool(p.get("duplo"))
+                            )
+                        elif acao == "mover":
+                            self.driver.mover(p["x"], p["y"])
+                        elif acao == "rolar":
+                            self.driver.rolar(p["dx"], p["dy"], x=p.get("x"), y=p.get("y"))
+                        elif acao == "digitar":
+                            self.driver.digitar(p["texto"])
+                        elif acao == "tecla":
+                            self.driver.tecla(p["tecla"])
+                        elif acao == "atalho":
+                            self.driver.atalho(p["teclas"])
+                        elif acao == "clipboard_ler":
+                            lido = navegador.mascarar(self.driver.ler_clipboard())[:1000]
+                            saidas.append(f"clipboard: {lido}")
+                        elif acao == "clipboard_escrever":
+                            self.driver.escrever_clipboard(p["texto"])
+                except (DesktopErro, DriverErro) as erro:
+                    motivo_parada = f"passo {idx} ({acao}): {erro}"
+                    break
+                feitos = idx
+                self.historico.append({"acao": acao, "em": time.time()})
+                del self.historico[:-50]
+                if idx < len(passos) and acao != "esperar":
+                    self._dormir(PAUSA_PASSO_S)
+        ativa = self.driver.janela_ativa()
+        duracao_ms = round((time.monotonic() - inicio) * 1000)
+        return ResultadoDesktop(
+            ok=feitos == len(passos) and not motivo_parada,
+            feitos=feitos,
+            total=len(passos),
+            duracao_ms=duracao_ms,
+            janela_final=f"{ativa.app}: {navegador.mascarar(ativa.titulo)[:80]}" if ativa else "",
+            saidas=tuple(saidas),
+            motivo_parada=motivo_parada,
+        )
+
+    # --- ganchos do ClaudeBrain -----------------------------------------------------------------
+
+    def prechecar(self, nome: str, entrada: dict[str, Any]) -> str | None:
+        if nome == FERRAMENTA_INICIAR:
+            apps = entrada.get("apps_permitidos") or []
+            if isinstance(apps, list):
+                for app in apps:
+                    if APPS_SENSIVEIS.search(str(app)):
+                        return f"Aplicativo sensível '{app}' não pode receber controle automático."
+            return None
+        if nome != FERRAMENTA_AGIR:
+            return None
+        try:
+            normalizar_passos(entrada.get("passos"))
+        except DesktopErro as erro:
+            return str(erro)
+        if not self.permissao.valida():
+            return (
+                "O controle do PC não está ativo. Chame pc_controle_iniciar primeiro para pedir "
+                "a permissão do usuário."
+            )
+        return None
+
+    def autoaprovar(self, nome: str, entrada: dict[str, Any]) -> bool:
+        """Autoaprova lotes rápidos de `pc_agir` apenas quando o usuário já concedeu o controle
+        explícito (`permissao.valida()`) e o lote não abre novos aplicativos."""
+        if nome != FERRAMENTA_AGIR or not self.permissao.valida():
+            return False
+        try:
+            passos = normalizar_passos(entrada.get("passos"))
+        except DesktopErro:
+            return False
+        return all(p["acao"] != "abrir_app" for p in passos)
+
+    def descrever(self, nome: str, entrada: dict[str, Any]) -> str | None:
+        if nome == FERRAMENTA_INICIAR:
+            duracao = max(TTL_MIN_S, min(int(entrada.get("duracao_s") or TTL_PADRAO_S), TTL_MAX_S))
+            mins = max(1, round(duracao / 60))
+            apps = [str(a) for a in entrada.get("apps_permitidos") or [] if str(a).strip()]
+            escopo = f" apenas em {', '.join(apps[:4])}" if apps else ""
+            return (
+                f"Vou ativar o controle do computador por {mins} minuto(s){escopo}. "
+                "Você pode parar a qualquer momento."
+            )
+        if nome == FERRAMENTA_AGIR:
+            try:
+                passos = normalizar_passos(entrada.get("passos"))
+            except DesktopErro:
+                return "Vou executar ações no computador."
+            acoes = ", ".join(list(dict.fromkeys(p["acao"] for p in passos))[:4])
+            return f"Vou executar {len(passos)} passo(s) no computador ({acoes})."
+        return None
+
+
+PADRAO = ControladorDesktop()

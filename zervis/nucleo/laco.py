@@ -132,6 +132,7 @@ from zervis.rosto.painel import Painel
 from zervis.rosto.quadro import Quadro
 from zervis.rosto.teclado import Teclado
 from zervis.sistema import catalogo as catalogo_sistema
+from zervis.sistema import desktop as desktop_pc
 from zervis.sistema import maquina as maquina_atual
 from zervis.sistema.midia import Midia
 from zervis.sistema.politica import Sistema
@@ -519,13 +520,20 @@ class Nucleo(
                 apps.PADRAO.descrever,
             ),
             autoaprovar=algum_de(
-                self.sistema.autoaprovar, navegador.autoaprovar, apps.PADRAO.autoaprovar
+                self.sistema.autoaprovar,
+                desktop_pc.PADRAO.autoaprovar,
+                navegador.autoaprovar,
+                apps.PADRAO.autoaprovar,
             ),
             frase_exata=self.sistema.frase_exata,
             depois=navegador_ze.depois,  # e o que um site baixou vai ao chat
             de_fora=ferramentas.de_fora,
             com_efeito=ferramentas.COM_EFEITO,
-            autoaprovar_de_fora=algum_de(navegador.autoaprovar, apps.PADRAO.autoaprovar_leitura),
+            autoaprovar_de_fora=algum_de(
+                navegador.autoaprovar,
+                apps.PADRAO.autoaprovar_leitura,
+                desktop_pc.PADRAO.autoaprovar,
+            ),
             vigia=navegador_ze.CONTROLE,  # Pausar, Assumir e Parar no painel (ADR 0143)
         )
         self.escolhido = ESTADO / "cerebro"
