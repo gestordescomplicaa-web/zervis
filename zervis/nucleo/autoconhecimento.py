@@ -60,6 +60,10 @@ GRUPOS = {
     ),
     "tela": ("Tela", "vê e mexe na própria tela e abre ou fecha a janela"),
     "sistema": ("Sistema", "consulta o estado da máquina e roda as ações do sistema"),
+    "desktop": (
+        "Controle do computador",
+        "lê janelas, tela e elementos e opera aplicativos em lote após a sua permissão explícita",
+    ),
     "automacoes": (
         "Automações",
         "agenda lembretes, perguntas, ligações, artigos, vídeos e carrosséis, que podem publicar "

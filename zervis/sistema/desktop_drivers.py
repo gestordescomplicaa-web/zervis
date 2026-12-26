@@ -1,0 +1,476 @@
+"""Drivers multiplataforma para o controle de desktop (Linux, macOS e Windows).
+
+Camada fina de acesso ao sistema operacional, sempre sem `shell=True`, com suporte nativo a:
+- **Linux**: Wayland/Hyprland (`hyprctl`, `grim`, `wtype`, `ydotool`, `wl-copy`/`wl-paste`) com
+  fallback automático para X11 (`xdotool`, `wmctrl`, `scrot`, `xclip`);
+- **macOS** (`desktop_drivers_so.DriverMacOS`): AppleScript/System Events, `screencapture`,
+  `open -a`, `pbcopy`/`pbpaste` e `cliclick`;
+- **Windows** (`desktop_drivers_so.DriverWindows`): PowerShell + Win32 `User32` /
+  `System.Windows.Forms` / `UIAutomationClient`.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Protocol
+
+APP_NOME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._ +-]{0,63}$")
+TIMEOUT_CMD_S = 8.0
+
+
+class DriverErro(RuntimeError):
+    """Erro operacional do driver de desktop (binário ausente, janela não encontrada, timeout)."""
+
+
+@dataclass(frozen=True)
+class Janela:
+    id: str
+    app: str
+    titulo: str
+    x: int = 0
+    y: int = 0
+    largura: int = 0
+    altura: int = 0
+    ativa: bool = False
+    workspace: str = ""
+
+    def para_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class ElementoUI:
+    papel: str
+    nome: str
+    x: int = 0
+    y: int = 0
+    largura: int = 0
+    altura: int = 0
+    valor: str = ""
+
+    def para_dict(self) -> dict[str, Any]:
+        d = asdict(self)
+        if not d["valor"]:
+            del d["valor"]
+        return d
+
+
+@dataclass(frozen=True)
+class CapacidadesDesktop:
+    plataforma: str
+    backend: str
+    janelas: bool
+    tela: bool
+    mouse: bool
+    teclado: bool
+    arvore: bool
+    clipboard: bool
+
+    def para_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+ExecutorCmd = Callable[..., subprocess.CompletedProcess[str]]
+
+
+class DriverDesktop(Protocol):
+    def capacidades(self) -> CapacidadesDesktop: ...
+    def listar_janelas(self) -> list[Janela]: ...
+    def janela_ativa(self) -> Janela | None: ...
+    def focar_janela(self, alvo: str) -> Janela: ...
+    def capturar_tela(self, destino: Path) -> Path: ...
+    def arvore_ativa(self, limite: int = 80) -> list[ElementoUI]: ...
+    def clicar(self, x: int, y: int, *, botao: str = "esquerdo", duplo: bool = False) -> None: ...
+    def mover(self, x: int, y: int) -> None: ...
+    def rolar(self, dx: int, dy: int, *, x: int | None = None, y: int | None = None) -> None: ...
+    def digitar(self, texto: str) -> None: ...
+    def tecla(self, nome: str) -> None: ...
+    def atalho(self, teclas: list[str]) -> None: ...
+    def abrir_app(self, nome: str) -> None: ...
+    def ler_clipboard(self) -> str: ...
+    def escrever_clipboard(self, texto: str) -> None: ...
+
+
+def _executar_padrao(
+    cmd: list[str],
+    *,
+    entrada: str | None = None,
+    timeout: float = TIMEOUT_CMD_S,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(  # noqa: S603 (lista fixa de argumentos, shell=False)
+            cmd,
+            input=entrada,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=env,
+            check=False,
+        )
+    except FileNotFoundError as erro:
+        raise DriverErro(f"Binário '{cmd[0]}' não encontrado nesta máquina.") from erro
+    except subprocess.TimeoutExpired as erro:
+        raise DriverErro(f"Comando '{cmd[0]}' excedeu o tempo limite.") from erro
+
+
+def _achar_janela(janelas: list[Janela], alvo: str) -> Janela:
+    termo = alvo.strip().casefold()
+    if not termo:
+        raise DriverErro("Informe o título, app ou id da janela.")
+    for j in janelas:
+        if j.id.casefold() == termo:
+            return j
+    for j in janelas:
+        if termo in j.app.casefold() or termo in j.titulo.casefold():
+            return j
+    raise DriverErro(f"Janela '{alvo}' não encontrada.")
+
+
+def _validar_app(nome: str) -> str:
+    limpo = nome.strip()
+    if not APP_NOME.fullmatch(limpo):
+        raise DriverErro(f"Nome de aplicativo inválido: '{nome}'.")
+    return limpo
+
+
+# --- Linux (Wayland/Hyprland + X11 fallback) -----------------------------------------------------
+
+_TECLA_WTYPE = {
+    "Enter": "Return",
+    "Return": "Return",
+    "Tab": "Tab",
+    "Escape": "Escape",
+    "Backspace": "BackSpace",
+    "Delete": "Delete",
+    "Space": "space",
+    "PageUp": "Prior",
+    "PageDown": "Next",
+    "Home": "Home",
+    "End": "End",
+    "Up": "Up",
+    "Down": "Down",
+    "Left": "Left",
+    "Right": "Right",
+}
+_MOD_WTYPE = {
+    "ctrl": "ctrl",
+    "control": "ctrl",
+    "alt": "alt",
+    "shift": "shift",
+    "super": "logo",
+    "meta": "logo",
+    "cmd": "logo",
+}
+_BOTAO_XDO = {"esquerdo": "1", "meio": "2", "direito": "3"}
+_BOTAO_YDO = {"esquerdo": "0xC0", "direito": "0xC1", "meio": "0xC2"}
+
+
+class DriverLinux:
+    def __init__(
+        self,
+        *,
+        rodar: ExecutorCmd = _executar_padrao,
+        achar_bin: Callable[[str], str | None] = shutil.which,
+    ) -> None:
+        self._rodar = rodar
+        self._which = achar_bin
+
+    def _tem(self, nome: str) -> bool:
+        return bool(self._which(nome))
+
+    def _usa_hypr(self) -> bool:
+        return self._tem("hyprctl") and bool(
+            os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or os.environ.get("WAYLAND_DISPLAY")
+        )
+
+    def capacidades(self) -> CapacidadesDesktop:
+        hypr = self._tem("hyprctl")
+        backend = "hyprland-wayland" if hypr else ("x11" if self._tem("xdotool") else "linux")
+        return CapacidadesDesktop(
+            plataforma="linux",
+            backend=backend,
+            janelas=hypr or self._tem("wmctrl") or self._tem("xdotool"),
+            tela=self._tem("grim") or self._tem("scrot"),
+            mouse=self._tem("ydotool") or self._tem("xdotool") or hypr,
+            teclado=self._tem("wtype") or self._tem("ydotool") or self._tem("xdotool"),
+            arvore=False,
+            clipboard=self._tem("wl-paste") or self._tem("xclip"),
+        )
+
+    def listar_janelas(self) -> list[Janela]:
+        if self._tem("hyprctl"):
+            res = self._rodar(["hyprctl", "clients", "-j"])
+            if res.returncode == 0 and res.stdout.strip():
+                try:
+                    brutos = json.loads(res.stdout)
+                except ValueError as erro:
+                    raise DriverErro("Saída inválida do hyprctl.") from erro
+                ativa = self._endereco_ativo_hypr()
+                saida: list[Janela] = []
+                for item in brutos:
+                    if not isinstance(item, dict):
+                        continue
+                    pos = item.get("at") or [0, 0]
+                    tam = item.get("size") or [0, 0]
+                    addr = str(item.get("address") or "")
+                    ws = item.get("workspace") or {}
+                    saida.append(
+                        Janela(
+                            id=addr,
+                            app=str(item.get("class") or item.get("initialClass") or ""),
+                            titulo=str(item.get("title") or ""),
+                            x=int(pos[0]) if len(pos) > 0 else 0,
+                            y=int(pos[1]) if len(pos) > 1 else 0,
+                            largura=int(tam[0]) if len(tam) > 0 else 0,
+                            altura=int(tam[1]) if len(tam) > 1 else 0,
+                            ativa=bool(ativa and addr == ativa),
+                            workspace=str(ws.get("name") or ws.get("id") or ""),
+                        )
+                    )
+                return saida
+        if self._tem("wmctrl"):
+            res = self._rodar(["wmctrl", "-lpGx"])
+            if res.returncode == 0:
+                return self._parse_wmctrl(res.stdout)
+        raise DriverErro("Sem suporte para listar janelas (instale hyprctl ou wmctrl).")
+
+    def _endereco_ativo_hypr(self) -> str:
+        res = self._rodar(["hyprctl", "activewindow", "-j"])
+        if res.returncode != 0 or not res.stdout.strip():
+            return ""
+        try:
+            dado = json.loads(res.stdout)
+        except ValueError:
+            return ""
+        return str(dado.get("address") or "") if isinstance(dado, dict) else ""
+
+    @staticmethod
+    def _parse_wmctrl(saida: str) -> list[Janela]:
+        janelas: list[Janela] = []
+        for linha in saida.splitlines():
+            partes = linha.split(None, 8)
+            if len(partes) < 9:
+                continue
+            try:
+                x, y, w, h = int(partes[3]), int(partes[4]), int(partes[5]), int(partes[6])
+            except ValueError:
+                x = y = w = h = 0
+            janelas.append(
+                Janela(
+                    id=partes[0],
+                    workspace=partes[1],
+                    app=partes[7],
+                    titulo=partes[8],
+                    x=x,
+                    y=y,
+                    largura=w,
+                    altura=h,
+                )
+            )
+        return janelas
+
+    def janela_ativa(self) -> Janela | None:
+        try:
+            janelas = self.listar_janelas()
+        except DriverErro:
+            return None
+        return next((j for j in janelas if j.ativa), janelas[0] if janelas else None)
+
+    def focar_janela(self, alvo: str) -> Janela:
+        janela = _achar_janela(self.listar_janelas(), alvo)
+        if self._tem("hyprctl") and janela.id.startswith("0x"):
+            res = self._rodar(["hyprctl", "dispatch", "focuswindow", f"address:{janela.id}"])
+            if res.returncode != 0:
+                raise DriverErro(f"Não consegui focar a janela: {res.stderr.strip()}")
+            return janela
+        if self._tem("xdotool"):
+            res = self._rodar(["xdotool", "windowactivate", "--sync", janela.id])
+            if res.returncode != 0:
+                raise DriverErro(f"Não consegui focar a janela: {res.stderr.strip()}")
+            return janela
+        raise DriverErro("Sem comando disponível para focar janelas.")
+
+    def capturar_tela(self, destino: Path) -> Path:
+        destino.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if self._tem("grim"):
+            res = self._rodar(["grim", str(destino)])
+        elif self._tem("scrot"):
+            res = self._rodar(["scrot", str(destino)])
+        else:
+            raise DriverErro("Sem ferramenta de captura de tela (instale grim ou scrot).")
+        if res.returncode != 0:
+            raise DriverErro(f"Captura de tela falhou: {res.stderr.strip()}")
+        if destino.exists():
+            destino.chmod(0o600)
+        return destino
+
+    def arvore_ativa(self, limite: int = 80) -> list[ElementoUI]:
+        return []
+
+    def mover(self, x: int, y: int) -> None:
+        if self._tem("ydotool"):
+            res = self._rodar(["ydotool", "mousemove", "--absolute", "-x", str(x), "-y", str(y)])
+        elif self._tem("xdotool"):
+            res = self._rodar(["xdotool", "mousemove", str(x), str(y)])
+        elif self._tem("hyprctl"):
+            res = self._rodar(["hyprctl", "dispatch", "movecursor", str(x), str(y)])
+        else:
+            raise DriverErro("Sem ferramenta para mover o mouse (instale ydotool ou xdotool).")
+        if res.returncode != 0:
+            raise DriverErro(f"Falha ao mover mouse: {res.stderr.strip()}")
+
+    def clicar(self, x: int, y: int, *, botao: str = "esquerdo", duplo: bool = False) -> None:
+        if self._tem("ydotool"):
+            self.mover(x, y)
+            codigo = _BOTAO_YDO.get(botao, "0xC0")
+            vezes = 2 if duplo else 1
+            for _ in range(vezes):
+                res = self._rodar(["ydotool", "click", codigo])
+                if res.returncode != 0:
+                    raise DriverErro(f"Falha ao clicar: {res.stderr.strip()}")
+            return
+        if self._tem("xdotool"):
+            btn = _BOTAO_XDO.get(botao, "1")
+            args = ["xdotool", "mousemove", str(x), str(y), "click"]
+            if duplo:
+                args.extend(["--repeat", "2"])
+            args.append(btn)
+            res = self._rodar(args)
+            if res.returncode != 0:
+                raise DriverErro(f"Falha ao clicar: {res.stderr.strip()}")
+            return
+        raise DriverErro(
+            "Sem ferramenta de clique no mouse (instale ydotool no Wayland ou xdotool)."
+        )
+
+    def rolar(self, dx: int, dy: int, *, x: int | None = None, y: int | None = None) -> None:
+        if x is not None and y is not None:
+            self.mover(x, y)
+        if self._tem("ydotool"):
+            res = self._rodar(["ydotool", "mousemove", "-w", "--", str(dx), str(dy)])
+            if res.returncode != 0:
+                raise DriverErro(f"Falha ao rolar: {res.stderr.strip()}")
+            return
+        if self._tem("xdotool"):
+            btn = "4" if dy > 0 else "5"
+            passos = max(1, min(abs(dy), 20))
+            res = self._rodar(["xdotool", "click", "--repeat", str(passos), btn])
+            if res.returncode != 0:
+                raise DriverErro(f"Falha ao rolar: {res.stderr.strip()}")
+            return
+        raise DriverErro("Sem ferramenta para rolar (instale ydotool ou xdotool).")
+
+    def digitar(self, texto: str) -> None:
+        if self._tem("wtype"):
+            res = self._rodar(["wtype", "--", texto])
+        elif self._tem("ydotool"):
+            res = self._rodar(["ydotool", "type", "--", texto])
+        elif self._tem("xdotool"):
+            res = self._rodar(["xdotool", "type", "--clearmodifiers", "--", texto])
+        else:
+            raise DriverErro("Sem ferramenta de teclado (instale wtype, ydotool ou xdotool).")
+        if res.returncode != 0:
+            raise DriverErro(f"Falha ao digitar: {res.stderr.strip()}")
+
+    def tecla(self, nome: str) -> None:
+        if self._tem("wtype"):
+            simbolo = _TECLA_WTYPE.get(nome, nome)
+            res = self._rodar(["wtype", "-k", simbolo])
+        elif self._tem("xdotool"):
+            simbolo = _TECLA_WTYPE.get(nome, nome)
+            res = self._rodar(["xdotool", "key", simbolo])
+        else:
+            raise DriverErro("Sem ferramenta de tecla (instale wtype ou xdotool).")
+        if res.returncode != 0:
+            raise DriverErro(f"Falha ao enviar tecla '{nome}': {res.stderr.strip()}")
+
+    def atalho(self, teclas: list[str]) -> None:
+        if not teclas:
+            raise DriverErro("Informe pelo menos uma tecla para o atalho.")
+        if self._tem("wtype"):
+            mods = [_MOD_WTYPE[t.lower()] for t in teclas[:-1] if t.lower() in _MOD_WTYPE]
+            final = _TECLA_WTYPE.get(teclas[-1], teclas[-1])
+            cmd = ["wtype"]
+            for m in mods:
+                cmd.extend(["-M", m])
+            cmd.extend(["-k", final])
+            for m in reversed(mods):
+                cmd.extend(["-m", m])
+            res = self._rodar(cmd)
+        elif self._tem("xdotool"):
+            combo = "+".join(_TECLA_WTYPE.get(t, t) for t in teclas)
+            res = self._rodar(["xdotool", "key", combo])
+        else:
+            raise DriverErro("Sem ferramenta de atalho (instale wtype ou xdotool).")
+        if res.returncode != 0:
+            raise DriverErro(f"Falha ao enviar atalho: {res.stderr.strip()}")
+
+    def abrir_app(self, nome: str) -> None:
+        app = _validar_app(nome)
+        if self._tem("hyprctl"):
+            res = self._rodar(["hyprctl", "dispatch", "exec", app])
+            if res.returncode != 0:
+                raise DriverErro(f"Não consegui abrir '{app}': {res.stderr.strip()}")
+            return
+        if self._tem("gtk-launch"):
+            res = self._rodar(["gtk-launch", app])
+            if res.returncode == 0:
+                return
+        raise DriverErro(f"Não consegui abrir '{app}' nesta sessão.")
+
+    def ler_clipboard(self) -> str:
+        if self._tem("wl-paste"):
+            res = self._rodar(["wl-paste", "--no-newline"])
+        elif self._tem("xclip"):
+            res = self._rodar(["xclip", "-o", "-selection", "clipboard"])
+        else:
+            raise DriverErro("Sem ferramenta de clipboard (instale wl-paste ou xclip).")
+        if res.returncode != 0:
+            return ""
+        return res.stdout
+
+    def escrever_clipboard(self, texto: str) -> None:
+        if self._tem("wl-copy"):
+            res = self._rodar(["wl-copy"], entrada=texto)
+        elif self._tem("xclip"):
+            res = self._rodar(["xclip", "-i", "-selection", "clipboard"], entrada=texto)
+        else:
+            raise DriverErro("Sem ferramenta de clipboard (instale wl-copy ou xclip).")
+        if res.returncode != 0:
+            raise DriverErro(f"Falha ao gravar clipboard: {res.stderr.strip()}")
+
+
+from zervis.sistema.desktop_drivers_so import DriverMacOS, DriverWindows  # noqa: E402
+
+__all__ = [
+    "APP_NOME",
+    "CapacidadesDesktop",
+    "DriverDesktop",
+    "DriverErro",
+    "DriverLinux",
+    "DriverMacOS",
+    "DriverWindows",
+    "ElementoUI",
+    "ExecutorCmd",
+    "Janela",
+    "detectar_driver",
+]
+
+
+def detectar_driver(plataforma: str | None = None) -> DriverDesktop:
+    """Devolve o driver adequado para a plataforma atual (Linux, macOS ou Windows)."""
+    plat = (plataforma or sys.platform).lower()
+    if plat == "darwin" or plat.startswith("mac"):
+        return DriverMacOS()
+    if plat.startswith("win"):
+        return DriverWindows()
+    return DriverLinux()

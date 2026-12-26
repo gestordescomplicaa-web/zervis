@@ -28,6 +28,7 @@ from zervis.cerebro.ferramentas import atualizacoes as g_atualizacoes
 from zervis.cerebro.ferramentas import automacoes as g_automacoes
 from zervis.cerebro.ferramentas import camera as g_camera
 from zervis.cerebro.ferramentas import conectores as g_conectores
+from zervis.cerebro.ferramentas import desktop as g_desktop
 from zervis.cerebro.ferramentas import dispositivos as g_dispositivos
 from zervis.cerebro.ferramentas import imagens as g_imagens
 from zervis.cerebro.ferramentas import instagram as g_instagram
@@ -83,6 +84,11 @@ LEITURA = [
     "automacoes_listar",
     "sistema_buscar",
     "sistema_estado",
+    "pc_estado",
+    "pc_janelas",
+    "pc_arvore",
+    "pc_tela",
+    "pc_controle_parar",  # kill switch instantâneo: parar nunca pede permissão
     "automacao_lembrete",  # o usuário pediu o lembrete; perguntar "posso?" de novo seria ruído
     "tela_ver",
     "tela_agir",  # só a própria tela do Zé: abrir, mostrar, zoom, tema; tudo reversível
@@ -174,6 +180,9 @@ DE_FORA = {
     "navegador_continuar": "uma página da internet",
     "navegador_estado": "uma página da internet",  # o título e o endereço vêm da página
     "navegador_ver_front": "uma página local do navegador",
+    "pc_janelas": "os títulos das janelas do computador",
+    "pc_arvore": "os elementos da janela do computador",
+    "pc_tela": "uma captura da tela do computador",
     "pesquisa_guardada": "uma pesquisa guardada",
     "instagram_perfil": "o Instagram",
     "instagram_posts": "o Instagram",
@@ -223,6 +232,10 @@ def prechecagem(memoria: Memoria, skills: Skills | None = None) -> Any:
     """Para o ClaudeBrain: recusa sem perguntar ao usuário o que já não seria aceito."""
 
     def prechecar(nome: str, entrada: dict[str, Any]) -> str | None:
+        from zervis.sistema import desktop as desktop_pc
+
+        if motivo := desktop_pc.PADRAO.prechecar(nome, entrada):
+            return motivo
         try:
             if nome == f"mcp__{SERVIDOR}__memoria":
                 memoria.resultado(_mudanca(entrada))
@@ -261,6 +274,10 @@ def descritor(pendencias: revisao.Pendencias) -> Any:
     na memória depois de ler dados externos avisa explicitamente a origem."""
 
     def descrever_extra(nome: str, entrada: dict[str, Any]) -> str | None:
+        from zervis.sistema import desktop as desktop_pc
+
+        if texto_pc := desktop_pc.PADRAO.descrever(nome, entrada):
+            return texto_pc
         if nome == f"mcp__{SERVIDOR}__memoria":
             from zervis.memoria import protecao
 
@@ -360,6 +377,7 @@ def por_grupo(
         "tarefas": g_tarefas.ferramentas(sessoes, tarefas),
         "tela": g_tela.ferramentas(tela),
         "sistema": g_sistema.ferramentas(sistema),
+        "desktop": g_desktop.ferramentas(),
         "automacoes": g_automacoes.ferramentas(jobs),
         "aprendizado": g_aprendizado.ferramentas(memoria, skills, pendencias, diario),
         "manutencao": g_manutencao.ferramentas(manutencao),
