@@ -224,6 +224,10 @@ def _ambiente_grafico() -> dict[str, str]:
         chave, _, valor = linha.partition("=")
         if chave in VARIAVEIS_GRAFICAS and valor:
             env[chave] = valor
+    if not env.get("YDOTOOL_SOCKET") and hasattr(os, "getuid"):
+        sock_user = f"/run/user/{os.getuid()}/.ydotool_socket"
+        if Path(sock_user).exists():
+            env["YDOTOOL_SOCKET"] = sock_user
     return env
 
 
@@ -242,6 +246,21 @@ class DriverLinux:
             _ambiente_grafico if rodar is _executar_padrao else (lambda: dict(os.environ))
         )
         self._socket_ydotool_fn = socket_ydotool_fn
+        self._hypr_lua = False
+
+    def _hypr_dispatch(
+        self, lua_expr: str, legacy_args: list[str]
+    ) -> subprocess.CompletedProcess[str]:
+        """Despacha comando no Hyprland clássico (<= 0.56) ou Hyprland 0.57+ (Lua `hl.dsp.*`)."""
+        if self._hypr_lua:
+            return self._rodar(["hyprctl", "dispatch", lua_expr])
+        res = self._rodar(["hyprctl", "dispatch", *legacy_args])
+        if res.returncode != 0:
+            texto = f"{res.stdout} {res.stderr}".lower()
+            if "hl.dispatch" in texto or "lua" in texto or res.returncode == 7:
+                self._hypr_lua = True
+                return self._rodar(["hyprctl", "dispatch", lua_expr])
+        return res
 
     def _ydotool_pronto(self) -> bool:
         if not self._tem("ydotool"):
@@ -376,9 +395,13 @@ class DriverLinux:
     def focar_janela(self, alvo: str) -> Janela:
         janela = _achar_janela(self.listar_janelas(), alvo)
         if self._tem("hyprctl") and janela.id.startswith("0x"):
-            res = self._rodar(["hyprctl", "dispatch", "focuswindow", f"address:{janela.id}"])
+            res = self._hypr_dispatch(
+                f'hl.dsp.focus({{window="address:{janela.id}"}})',
+                ["focuswindow", f"address:{janela.id}"],
+            )
             if res.returncode != 0:
-                raise DriverErro(f"Não consegui focar a janela: {res.stderr.strip()}")
+                detalhe = (res.stderr or res.stdout).strip()
+                raise DriverErro(f"Não consegui focar a janela: {detalhe}")
             return janela
         if self._tem("xdotool"):
             res = self._rodar(["xdotool", "windowactivate", "--sync", janela.id])
@@ -492,7 +515,10 @@ class DriverLinux:
 
     def mover(self, x: int, y: int) -> None:
         if self._tem("hyprctl"):
-            res = self._rodar(["hyprctl", "dispatch", "movecursor", str(x), str(y)])
+            res = self._hypr_dispatch(
+                f"hl.dsp.cursor.move({{x={int(x)}, y={int(y)}}})",
+                ["movecursor", str(x), str(y)],
+            )
         elif self._tem("ydotool"):
             res = self._rodar(["ydotool", "mousemove", "--absolute", "-x", str(x), "-y", str(y)])
         elif self._tem("xdotool"):
@@ -500,7 +526,8 @@ class DriverLinux:
         else:
             raise DriverErro("Sem ferramenta para mover o mouse (instale ydotool ou xdotool).")
         if res.returncode != 0:
-            raise DriverErro(f"Falha ao mover mouse: {res.stderr.strip()}")
+            detalhe = (res.stderr or res.stdout).strip()
+            raise DriverErro(f"Falha ao mover mouse: {detalhe}")
 
     def clicar(self, x: int, y: int, *, botao: str = "esquerdo", duplo: bool = False) -> None:
         if self._ydotool_pronto():
@@ -600,9 +627,10 @@ class DriverLinux:
     def abrir_app(self, nome: str) -> None:
         app = _validar_app(nome)
         if self._tem("hyprctl"):
-            res = self._rodar(["hyprctl", "dispatch", "exec", app])
+            res = self._hypr_dispatch(f"hl.dsp.exec_cmd({json.dumps(app)})", ["exec", app])
             if res.returncode != 0:
-                raise DriverErro(f"Não consegui abrir '{app}': {res.stderr.strip()}")
+                detalhe = (res.stderr or res.stdout).strip()
+                raise DriverErro(f"Não consegui abrir '{app}': {detalhe}")
             return
         if self._tem("gtk-launch"):
             res = self._rodar(["gtk-launch", app])
@@ -616,9 +644,12 @@ class DriverLinux:
             raise DriverErro(f"Workspace inválido: '{alvo}'.")
         if self._tem("hyprctl"):
             mapa = {"+1": "r+1", "-1": "r-1"}
-            res = self._rodar(["hyprctl", "dispatch", "workspace", mapa.get(destino, destino)])
+            valor = mapa.get(destino, destino)
+            ws_lua = valor if valor.isdigit() else json.dumps(valor)
+            res = self._hypr_dispatch(f"hl.dsp.focus({{workspace={ws_lua}}})", ["workspace", valor])
             if res.returncode != 0:
-                raise DriverErro(f"Não consegui trocar de workspace: {res.stderr.strip()}")
+                detalhe = (res.stderr or res.stdout).strip()
+                raise DriverErro(f"Não consegui trocar de workspace: {detalhe}")
             return
         if self._tem("wmctrl") and destino.isdigit():
             res = self._rodar(["wmctrl", "-s", str(max(0, int(destino) - 1))])
