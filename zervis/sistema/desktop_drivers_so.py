@@ -146,6 +146,21 @@ class DriverMacOS:
         if res.returncode != 0:
             raise DriverErro(f"Falha ao mover mouse: {res.stderr.strip()}")
 
+    def posicao_cursor(self) -> tuple[int, int] | None:
+        if not self._tem("cliclick"):
+            return None
+        try:
+            res = self._rodar(["cliclick", "p:."], timeout=1.5)
+        except DriverErro:
+            return None
+        if res.returncode == 0 and "," in res.stdout:
+            partes = res.stdout.strip().split(",", 1)
+            try:
+                return int(partes[0].strip()), int(partes[1].strip())
+            except ValueError:
+                return None
+        return None
+
     def clicar(self, x: int, y: int, *, botao: str = "esquerdo", duplo: bool = False) -> None:
         if not self._tem("cliclick"):
             raise DriverErro("Instale 'cliclick' no macOS para clicar com o mouse.")
@@ -363,6 +378,24 @@ class DriverWindows:
         res = self._exec_ps(script)
         if res.returncode != 0:
             raise DriverErro("Falha ao mover mouse no Windows.")
+
+    def posicao_cursor(self) -> tuple[int, int] | None:
+        script = (
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "$p = [System.Windows.Forms.Cursor]::Position; "
+            'Write-Output "$($p.X),$($p.Y)"'
+        )
+        try:
+            res = self._exec_ps(script)
+        except DriverErro:
+            return None
+        if res.returncode == 0 and "," in res.stdout:
+            partes = res.stdout.strip().split(",", 1)
+            try:
+                return int(partes[0].strip()), int(partes[1].strip())
+            except ValueError:
+                return None
+        return None
 
     def clicar(self, x: int, y: int, *, botao: str = "esquerdo", duplo: bool = False) -> None:
         down, up = (0x08, 0x10) if botao == "direito" else (0x02, 0x04)

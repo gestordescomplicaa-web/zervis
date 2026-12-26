@@ -29,6 +29,7 @@ from typing import Any
 
 from zervis import lugares
 from zervis.cerebro import navegador
+from zervis.sistema import desktop_visao
 from zervis.sistema.desktop_drivers import (
     APP_NOME,
     DriverDesktop,
@@ -38,6 +39,7 @@ from zervis.sistema.desktop_drivers import (
     _achar_janela,
     detectar_driver,
 )
+from zervis.sistema.desktop_visao import EscalaTela, QuadroTela
 
 PASTA_PRINTS = lugares.ESTADO / "desktop" / "prints"
 MAX_PASSOS = 12
@@ -319,6 +321,7 @@ class ControladorDesktop:
         self._dormir = dormir
         self._trava = threading.Lock()
         self.historico: list[dict[str, Any]] = []
+        self._ultima_escala: EscalaTela | None = None
 
     @property
     def driver(self) -> DriverDesktop:
@@ -394,12 +397,22 @@ class ControladorDesktop:
         if ativa and (APPS_SENSIVEIS.search(ativa.app) or TITULOS_SENSIVEIS.search(ativa.titulo)):
             raise DesktopErro("Janela ativa é sensível; leitura da árvore bloqueada.")
         elementos: list[ElementoUI] = self.driver.arvore_ativa(max(1, min(int(limite), 150)))
-        return {
+        saida: dict[str, Any] = {
             "janela": ativa.para_dict() if ativa else None,
             "elementos": [
                 {**e.para_dict(), "nome": navegador.mascarar(e.nome)[:140]} for e in elementos
             ],
         }
+        if not elementos:
+            saida["dica"] = (
+                "Árvore de acessibilidade vazia neste aplicativo/SO: chame pc_tela para enxergar "
+                "visualmente toda a tela e clicar usando as coordenadas da imagem."
+            )
+            try:
+                saida["janelas"] = self.janelas()
+            except (DesktopErro, DriverErro):
+                saida["janelas"] = []
+        return saida
 
     def tela(self, rotulo: str = "pc") -> dict[str, Any]:
         slug = re.sub(r"[^a-z0-9_-]+", "-", rotulo.lower()).strip("-")[:24] or "pc"
@@ -414,6 +427,70 @@ class ControladorDesktop:
                 else None
             ),
         }
+
+    def tela_com_visao(self, rotulo: str = "pc") -> tuple[dict[str, Any], QuadroTela]:
+        """Captura a tela, prepara imagem leve para a visão do cérebro e registra a escala."""
+        base = self.tela(rotulo)
+        cursor = self.driver.posicao_cursor()
+        quadro = desktop_visao.preparar_quadro(Path(base["print"]), cursor=cursor)
+        self._ultima_escala = quadro.escala
+        escala = quadro.escala
+        cursor_modelo = list(escala.para_modelo(*cursor)) if cursor is not None else None
+        janelas_meta: list[dict[str, Any]] = []
+        try:
+            for j in self.driver.listar_janelas()[:12]:
+                mx, my = escala.para_modelo(j.x, j.y)
+                mw, mh = escala.para_modelo(j.largura, j.altura)
+                janelas_meta.append(
+                    {
+                        "id": j.id,
+                        "app": j.app,
+                        "titulo": navegador.mascarar(j.titulo)[:100],
+                        "ativa": j.ativa,
+                        "caixa_imagem": [mx, my, mw, mh],
+                        "sensivel": not self.permissao.app_autorizado(j.app, j.titulo),
+                    }
+                )
+        except (DesktopErro, DriverErro):
+            pass
+        meta: dict[str, Any] = {
+            **base,
+            "escala": escala.para_dict(),
+            "cursor_imagem": cursor_modelo,
+            "janelas": janelas_meta,
+            "instrucao_coordenadas": (
+                f"Use coordenadas (x, y) diretamente desta imagem "
+                f"({escala.largura_modelo}x{escala.altura_modelo}); pc_agir remapeia "
+                "automaticamente para o monitor real."
+            ),
+        }
+        return meta, quadro
+
+    def _resolver_coord(self, x: int, y: int, escala_modo: str) -> tuple[int, int]:
+        if escala_modo == "real" or self._ultima_escala is None:
+            return x, y
+        esc = self._ultima_escala
+        if esc.largura_modelo <= 0 or esc.largura_real <= 0:
+            return x, y
+        if escala_modo == "imagem" or (
+            0 <= x <= esc.largura_modelo and 0 <= y <= esc.altura_modelo
+        ):
+            return esc.para_real(x, y)
+        return x, y
+
+    def _deslizar_cursor(self, x: int, y: int) -> None:
+        """Move o ponteiro suavemente até (x, y) para quem usa acompanhar ao vivo."""
+        origem = self.driver.posicao_cursor()
+        if origem is None:
+            self.driver.mover(x, y)
+            return
+        pontos = desktop_visao.trajetoria_suave(origem, (x, y))
+        for idx, (px, py) in enumerate(pontos):
+            if not self.permissao.valida():
+                break
+            self.driver.mover(px, py)
+            if idx + 1 < len(pontos):
+                self._dormir(desktop_visao.INTERVALO_DESLIZE_S)
 
     def iniciar_controle(
         self,
@@ -441,7 +518,7 @@ class ControladorDesktop:
             )
         return ativa
 
-    def executar_lote(self, brutos: Any) -> ResultadoDesktop:
+    def executar_lote(self, brutos: Any, *, escala: str = "auto") -> ResultadoDesktop:
         if not self.permissao.valida():
             raise DesktopErro(
                 "Controle do PC não está ativo. Peça permissão ao usuário com pc_controle_iniciar."
@@ -476,13 +553,21 @@ class ControladorDesktop:
                     else:
                         self._checar_janela_ativa()
                         if acao == "clicar":
-                            self.driver.clicar(
-                                p["x"], p["y"], botao=p["botao"], duplo=bool(p.get("duplo"))
-                            )
+                            rx, ry = self._resolver_coord(p["x"], p["y"], escala)
+                            self._deslizar_cursor(rx, ry)
+                            self._dormir(desktop_visao.PAUSA_ANTES_CLIQUE_S)
+                            self.driver.clicar(rx, ry, botao=p["botao"], duplo=bool(p.get("duplo")))
                         elif acao == "mover":
-                            self.driver.mover(p["x"], p["y"])
+                            rx, ry = self._resolver_coord(p["x"], p["y"], escala)
+                            self._deslizar_cursor(rx, ry)
                         elif acao == "rolar":
-                            self.driver.rolar(p["dx"], p["dy"], x=p.get("x"), y=p.get("y"))
+                            rx_opt, ry_opt = p.get("x"), p.get("y")
+                            if rx_opt is not None and ry_opt is not None:
+                                rx, ry = self._resolver_coord(rx_opt, ry_opt, escala)
+                                self._deslizar_cursor(rx, ry)
+                                self.driver.rolar(p["dx"], p["dy"], x=rx, y=ry)
+                            else:
+                                self.driver.rolar(p["dx"], p["dy"])
                         elif acao == "digitar":
                             self.driver.digitar(p["texto"])
                         elif acao == "tecla":

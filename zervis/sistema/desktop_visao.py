@@ -1,0 +1,159 @@
+"""Visão otimizada e trajetória suave do cursor para o Operador de PC (estilo Skydive).
+
+Resolve os dois maiores gargalos de agentes de controle de desktop:
+1. **Visão leve com escala exata**: redimensiona prints 1080p/1440p/4K/Retina para no máximo
+   `1280px` de largura em JPEG (~70-100 KB em vez de 3 MB PNG), marca a posição atual do ponteiro
+   na cópia enviada ao modelo e guarda `EscalaTela` para remapear `(x, y)` de volta aos pixels
+   nativos sem erro de escala.
+2. **Movimento visível do cursor**: gera trajetória cúbica *ease-out* de `(x0, y0)` até `(x1, y1)`
+   em ~130 ms para quem usa acompanhar o ponteiro deslizando até cada botão ao vivo.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import math
+import struct
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+MAX_LARGURA_MODELO = 1280
+QUALIDADE_JPEG = 78
+PASSOS_DESLIZE = 10
+INTERVALO_DESLIZE_S = 0.012
+PAUSA_ANTES_CLIQUE_S = 0.035
+
+
+@dataclass(frozen=True)
+class EscalaTela:
+    largura_real: int
+    altura_real: int
+    largura_modelo: int
+    altura_modelo: int
+
+    def para_real(self, x: int, y: int) -> tuple[int, int]:
+        """Converte coordenada da imagem vista pelo modelo para o pixel nativo do monitor."""
+        if self.largura_modelo <= 0 or self.altura_modelo <= 0:
+            return x, y
+        rx = round(x * self.largura_real / self.largura_modelo)
+        ry = round(y * self.altura_real / self.altura_modelo)
+        return max(0, min(rx, max(self.largura_real - 1, 0))), max(
+            0, min(ry, max(self.altura_real - 1, 0))
+        )
+
+    def para_modelo(self, x: int, y: int) -> tuple[int, int]:
+        """Converte coordenada nativa do monitor para o espaço da imagem vista pelo modelo."""
+        if self.largura_real <= 0 or self.altura_real <= 0:
+            return x, y
+        mx = round(x * self.largura_modelo / self.largura_real)
+        my = round(y * self.altura_modelo / self.altura_real)
+        return mx, my
+
+    def para_dict(self) -> dict[str, int]:
+        return {
+            "largura_real": self.largura_real,
+            "altura_real": self.altura_real,
+            "largura_modelo": self.largura_modelo,
+            "altura_modelo": self.altura_modelo,
+        }
+
+
+@dataclass(frozen=True)
+class QuadroTela:
+    caminho: str
+    mime: str
+    base64_dados: str
+    escala: EscalaTela
+    bytes_modelo: int
+
+
+def _dimensoes_png(dados: bytes) -> tuple[int, int]:
+    """Lê (largura, altura) do cabeçalho IHDR de um PNG sem depender do Pillow."""
+    if len(dados) >= 24 and dados[:8] == b"\x89PNG\r\n\x1a\n" and dados[12:16] == b"IHDR":
+        largura, altura = struct.unpack(">II", dados[16:24])
+        return int(largura), int(altura)
+    return 0, 0
+
+
+def _marcar_cursor(img: Any, mx: int, my: int) -> None:
+    """Desenha uma mira discreta na cópia da imagem para o modelo enxergar onde o mouse está."""
+    from PIL import ImageDraw
+
+    desenho = ImageDraw.Draw(img)
+    r = 9
+    desenho.ellipse((mx - r, my - r, mx + r, my + r), outline=(255, 59, 48), width=2)
+    desenho.line((mx - r - 4, my, mx + r + 4, my), fill=(255, 59, 48), width=2)
+    desenho.line((mx, my - r - 4, mx, my + r + 4), fill=(255, 59, 48), width=2)
+
+
+def preparar_quadro(
+    caminho: Path,
+    *,
+    max_largura: int = MAX_LARGURA_MODELO,
+    qualidade: int = QUALIDADE_JPEG,
+    cursor: tuple[int, int] | None = None,
+) -> QuadroTela:
+    """Gera a cópia leve da tela para visão do modelo (JPEG redimensionado + escala exata)."""
+    bruto = caminho.read_bytes()
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(bruto)) as original:
+            largura_real, altura_real = original.size
+            img = original.convert("RGB")
+            if largura_real > max_largura > 0:
+                nova_altura = max(1, round(altura_real * max_largura / largura_real))
+                img = img.resize((max_largura, nova_altura), Image.Resampling.LANCZOS)
+            largura_modelo, altura_modelo = img.size
+            escala = EscalaTela(largura_real, altura_real, largura_modelo, altura_modelo)
+            if cursor is not None:
+                mx, my = escala.para_modelo(cursor[0], cursor[1])
+                if 0 <= mx < largura_modelo and 0 <= my < altura_modelo:
+                    _marcar_cursor(img, mx, my)
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=qualidade, optimize=True)
+            saida = buf.getvalue()
+            return QuadroTela(
+                caminho=str(caminho),
+                mime="image/jpeg",
+                base64_dados=base64.b64encode(saida).decode("ascii"),
+                escala=escala,
+                bytes_modelo=len(saida),
+            )
+    except Exception:
+        largura, altura = _dimensoes_png(bruto)
+        escala = EscalaTela(largura, altura, largura, altura)
+        return QuadroTela(
+            caminho=str(caminho),
+            mime="image/png",
+            base64_dados=base64.b64encode(bruto).decode("ascii"),
+            escala=escala,
+            bytes_modelo=len(bruto),
+        )
+
+
+def trajetoria_suave(
+    origem: tuple[int, int],
+    destino: tuple[int, int],
+    *,
+    passos: int = PASSOS_DESLIZE,
+) -> list[tuple[int, int]]:
+    """Calcula pontos intermediários com curva cúbica ease-out para deslizar o ponteiro."""
+    x0, y0 = origem
+    x1, y1 = destino
+    dist = math.hypot(x1 - x0, y1 - y0)
+    if dist < 8.0 or passos <= 1:
+        return [(x1, y1)]
+    pontos: list[tuple[int, int]] = []
+    for i in range(1, passos + 1):
+        t = i / passos
+        curva = 1.0 - (1.0 - t) ** 3
+        px = round(x0 + (x1 - x0) * curva)
+        py = round(y0 + (y1 - y0) * curva)
+        if not pontos or pontos[-1] != (px, py):
+            pontos.append((px, py))
+    if pontos[-1] != (x1, y1):
+        pontos.append((x1, y1))
+    return pontos
