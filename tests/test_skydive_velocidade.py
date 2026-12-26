@@ -305,3 +305,35 @@ def test_benchmark_latencia_comandos_tempo_real(tmp_path: Path) -> None:
     duracao_ms = (time.perf_counter() - inicio) * 1000.0
     # 5 comandos completos em tempo real devem executar muito abaixo de 50 ms no total
     assert duracao_ms < 50.0, f"comandos locais lentos: {duracao_ms:.1f} ms"
+
+
+def test_driver_linux_adapta_automaticamente_para_hyprland_057_lua() -> None:
+    cmds: list[list[str]] = []
+
+    def _rodar(cmd: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+        cmds.append(cmd)
+        if cmd[:2] == ["hyprctl", "dispatch"] and not cmd[2].startswith("hl.dsp."):
+            return _ok(
+                stdout="Note: dispatch in lua is a shorthand for hl.dispatch(...)", returncode=7
+            )
+        if cmd[:2] == ["hyprctl", "clients"]:
+            return _ok(
+                '[{"address":"0x123","class":"chromium","title":"Web","at":[0,0],"size":[1280,800]}]'
+            )
+        return _ok("ok")
+
+    drv = DriverLinux(
+        rodar=_rodar,
+        achar_bin=lambda b: "/usr/bin/hyprctl" if b == "hyprctl" else None,
+    )
+    drv.mover(640, 360)
+    drv.ir_workspace("2")
+    drv.ir_workspace("+1")
+    drv.focar_janela("chromium")
+    drv.abrir_app("firefox")
+
+    assert ["hyprctl", "dispatch", "hl.dsp.cursor.move({x=640, y=360})"] in cmds
+    assert ["hyprctl", "dispatch", "hl.dsp.focus({workspace=2})"] in cmds
+    assert ["hyprctl", "dispatch", 'hl.dsp.focus({workspace="r+1"})'] in cmds
+    assert ["hyprctl", "dispatch", 'hl.dsp.focus({window="address:0x123"})'] in cmds
+    assert ["hyprctl", "dispatch", 'hl.dsp.exec_cmd("firefox")'] in cmds
