@@ -97,6 +97,7 @@ class DriverDesktop(Protocol):
     def arvore_ativa(self, limite: int = 80) -> list[ElementoUI]: ...
     def clicar(self, x: int, y: int, *, botao: str = "esquerdo", duplo: bool = False) -> None: ...
     def mover(self, x: int, y: int) -> None: ...
+    def posicao_cursor(self) -> tuple[int, int] | None: ...
     def rolar(self, dx: int, dy: int, *, x: int | None = None, y: int | None = None) -> None: ...
     def digitar(self, texto: str) -> None: ...
     def tecla(self, nome: str) -> None: ...
@@ -356,7 +357,93 @@ class DriverLinux:
         return destino
 
     def arvore_ativa(self, limite: int = 80) -> list[ElementoUI]:
-        return []
+        """Tenta ler elementos interativos da janela ativa via AT-SPI (quando disponível)."""
+        script = (
+            "import json, gi\n"
+            "gi.require_version('Atspi', '2.0')\n"
+            "from gi.repository import Atspi\n"
+            "desk = Atspi.get_desktop(0)\n"
+            "out = []\n"
+            f"lim = {max(1, min(int(limite), 150))}\n"
+            "def walk(n, d=0):\n"
+            "  if len(out) >= lim or d > 6 or n is None: return\n"
+            "  try:\n"
+            "    nome = (n.get_name() or '').strip()\n"
+            "    papel = n.get_role_name() or ''\n"
+            "    if nome and papel in ('push button','toggle button','menu item','link',"
+            "'text','entry','combo box','check box','radio button','page tab'):\n"
+            "      r = n.get_extents(Atspi.CoordType.SCREEN)\n"
+            "      if r.width > 0 and r.height > 0:\n"
+            "        out.append({'papel': papel, 'nome': nome[:120], 'x': int(r.x), "
+            "'y': int(r.y), 'largura': int(r.width), 'altura': int(r.height)})\n"
+            "    for i in range(min(n.get_child_count(), 60)):\n"
+            "      walk(n.get_child_at_index(i), d+1)\n"
+            "  except Exception: pass\n"
+            "for i in range(desk.get_child_count()):\n"
+            "  app = desk.get_child_at_index(i)\n"
+            "  if not app: continue\n"
+            "  for j in range(app.get_child_count()):\n"
+            "    w = app.get_child_at_index(j)\n"
+            "    try:\n"
+            "      if w and w.get_state_set().contains(Atspi.StateType.ACTIVE):\n"
+            "        walk(w)\n"
+            "        break\n"
+            "    except Exception: pass\n"
+            "  if out: break\n"
+            "print(json.dumps(out, ensure_ascii=False))\n"
+        )
+        try:
+            res = self._rodar(["/usr/bin/python3", "-c", script], timeout=1.5)
+        except DriverErro:
+            return []
+        if res.returncode != 0 or not res.stdout.strip():
+            return []
+        try:
+            itens = json.loads(res.stdout)
+        except ValueError:
+            return []
+        if not isinstance(itens, list):
+            return []
+        return [
+            ElementoUI(
+                papel=str(i.get("papel", "")),
+                nome=str(i.get("nome", "")),
+                x=int(i.get("x") or 0),
+                y=int(i.get("y") or 0),
+                largura=int(i.get("largura") or 0),
+                altura=int(i.get("altura") or 0),
+            )
+            for i in itens
+            if isinstance(i, dict) and i.get("nome")
+        ]
+
+    def posicao_cursor(self) -> tuple[int, int] | None:
+        if self._tem("hyprctl"):
+            try:
+                res = self._rodar(["hyprctl", "cursorpos"], timeout=1.5)
+            except DriverErro:
+                return None
+            if res.returncode == 0 and "," in res.stdout:
+                partes = res.stdout.strip().split(",", 1)
+                try:
+                    return int(partes[0].strip()), int(partes[1].strip())
+                except ValueError:
+                    return None
+        if self._tem("xdotool"):
+            try:
+                res = self._rodar(["xdotool", "getmouselocation", "--shell"], timeout=1.5)
+            except DriverErro:
+                return None
+            if res.returncode == 0:
+                vals = dict(
+                    linha.split("=", 1) for linha in res.stdout.splitlines() if "=" in linha
+                )
+                if "X" in vals and "Y" in vals:
+                    try:
+                        return int(vals["X"]), int(vals["Y"])
+                    except ValueError:
+                        return None
+        return None
 
     def mover(self, x: int, y: int) -> None:
         if self._tem("hyprctl"):

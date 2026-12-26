@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any
 
 from claude_agent_sdk import SdkMcpTool, tool
@@ -55,8 +56,9 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
 
     @tool(
         "pc_tela",
-        "Captura um print PNG rápido da tela atual (salvo com permissão 0600) junto com a janela "
-        "em foco. Use quando precisar enxergar coordenadas ou confirmar o resultado visual.",
+        "Captura a tela atual e envia a IMAGEM real (visão) já otimizada junto com a escala, a "
+        "mira vermelha indicando onde o ponteiro do mouse está e a lista de janelas abertas. Use "
+        "as coordenadas (x, y) diretamente desta imagem em pc_agir (o remapeamento é automático).",
         {
             "type": "object",
             "properties": {"rotulo": {"type": "string"}},
@@ -65,9 +67,15 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
     async def pc_tela(args: dict[str, Any]) -> dict[str, Any]:
         rotulo = str(args.get("rotulo") or "pc")
         try:
-            return _texto(await asyncio.to_thread(ctrl.tela, rotulo))
+            meta, quadro = await asyncio.to_thread(ctrl.tela_com_visao, rotulo)
         except (DesktopErro, DriverErro) as erro:
             return _erro(erro)
+        return {
+            "content": [
+                {"type": "text", "text": json.dumps(meta, ensure_ascii=False)},
+                {"type": "image", "data": quadro.base64_dados, "mimeType": quadro.mime},
+            ]
+        }
 
     @tool(
         "pc_controle_iniciar",
@@ -111,13 +119,16 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
 
     @tool(
         "pc_agir",
-        "Executa até 12 passos encadeados no computador em velocidade de lote (~40 ms por passo): "
-        "abrir_app, focar, clicar, mover, rolar, digitar, tecla, atalho, esperar, clipboard_ler e "
-        "clipboard_escrever. Exige sessão ativa via pc_controle_iniciar. Bloqueia senhas, "
-        "segredos, janelas sensíveis e atalhos destrutivos.",
+        "Executa até 12 passos encadeados no computador (estilo Skydive): abrir_app, focar, "
+        "clicar, mover, rolar, digitar, tecla, atalho, esperar, clipboard_ler e "
+        "clipboard_escrever. O ponteiro desliza suavemente até o alvo e as coordenadas da imagem "
+        "de pc_tela são remapeadas automaticamente (escala='auto'). Por padrão (ver_depois=true), "
+        "já devolve a nova imagem da tela ao terminar o lote para você confirmar o resultado.",
         {
             "type": "object",
             "properties": {
+                "escala": {"type": "string", "enum": ["auto", "imagem", "real"]},
+                "ver_depois": {"type": "boolean"},
                 "passos": {
                     "type": "array",
                     "items": {
@@ -139,17 +150,39 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
                         },
                         "required": ["acao"],
                     },
-                }
+                },
             },
             "required": ["passos"],
         },
     )
     async def pc_agir(args: dict[str, Any]) -> dict[str, Any]:
+        escala = str(args.get("escala") or "auto").strip().lower()
+        if escala not in ("auto", "imagem", "real"):
+            escala = "auto"
+        ver_depois = args.get("ver_depois", True) is not False
         try:
-            res = await asyncio.to_thread(ctrl.executar_lote, args.get("passos"))
-            return _texto(res.para_dict())
+            res = await asyncio.to_thread(ctrl.executar_lote, args.get("passos"), escala=escala)
         except (DesktopErro, DriverErro) as erro:
             return _erro(erro)
+        saida = res.para_dict()
+        blocos: list[dict[str, Any]] = []
+        if ver_depois and res.feitos > 0:
+            await asyncio.sleep(0.12)
+            try:
+                meta, quadro = await asyncio.to_thread(ctrl.tela_com_visao, "apos-acao")
+                saida["tela_depois"] = {
+                    "escala": meta.get("escala"),
+                    "cursor_imagem": meta.get("cursor_imagem"),
+                    "janela_ativa": meta.get("janela_ativa"),
+                }
+                blocos.append({"type": "text", "text": json.dumps(saida, ensure_ascii=False)})
+                blocos.append(
+                    {"type": "image", "data": quadro.base64_dados, "mimeType": quadro.mime}
+                )
+                return {"content": blocos}
+            except (DesktopErro, DriverErro, OSError):
+                pass
+        return _texto(saida)
 
     return [
         pc_estado,

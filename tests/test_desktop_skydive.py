@@ -15,7 +15,7 @@ import pytest
 
 from zervis.cerebro import ferramentas
 from zervis.cerebro.ferramentas import desktop as g_desktop
-from zervis.sistema import desktop, desktop_drivers
+from zervis.sistema import desktop, desktop_drivers, desktop_visao
 from zervis.sistema.desktop import ControladorDesktop, DesktopErro, PermissaoPC
 from zervis.sistema.desktop_drivers import (
     CapacidadesDesktop,
@@ -58,6 +58,8 @@ class _DriverFalso:
         self.eventos: list[tuple[str, Any]] = []
         self.clipboard = "texto copiado sk-proj-1234567890abcdef1234"
         self.ao_passo: Any = None
+        self.cursor: tuple[int, int] = (100, 100)
+        self.tamanho_tela: tuple[int, int] = (1280, 800)
 
     def capacidades(self) -> CapacidadesDesktop:
         return CapacidadesDesktop("linux", "fake", True, True, True, True, True, True)
@@ -80,8 +82,11 @@ class _DriverFalso:
         return escolhida
 
     def capturar_tela(self, destino: Path) -> Path:
+        from PIL import Image
+
         destino.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        destino.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+        img = Image.new("RGB", self.tamanho_tela, color=(20, 30, 40))
+        img.save(destino, format="PNG")
         destino.chmod(0o600)
         self.eventos.append(("tela", str(destino)))
         return destino
@@ -98,7 +103,11 @@ class _DriverFalso:
             self.ao_passo("clicar")
 
     def mover(self, x: int, y: int) -> None:
+        self.cursor = (x, y)
         self.eventos.append(("mover", (x, y)))
+
+    def posicao_cursor(self) -> tuple[int, int] | None:
+        return self.cursor
 
     def rolar(self, dx: int, dy: int, *, x: int | None = None, y: int | None = None) -> None:
         self.eventos.append(("rolar", (dx, dy, x, y)))
@@ -461,3 +470,89 @@ def test_contexto_para_cerebro_e_acoes_portal_pc(
     parado = acoes.pc_parar({})
     assert parado["controle_ativo"] is False
     assert ctrl.contexto_para_cerebro() == ""
+
+
+# --- 5. Visão real otimizada, escala de coordenadas e cursor suave (Skydive) ---------------------
+
+
+def test_visao_escala_4k_e_trajetoria_suave(tmp_path: Path) -> None:
+    from PIL import Image
+
+    img_path = tmp_path / "tela4k.png"
+    Image.new("RGB", (2560, 1440), color=(15, 25, 35)).save(img_path, format="PNG")
+
+    quadro = desktop_visao.preparar_quadro(img_path, cursor=(1280, 720))
+    assert quadro.mime == "image/jpeg"
+    assert quadro.escala.largura_real == 2560 and quadro.escala.altura_real == 1440
+    assert quadro.escala.largura_modelo == 1280 and quadro.escala.altura_modelo == 720
+    assert quadro.escala.para_real(640, 360) == (1280, 720)
+    assert quadro.escala.para_modelo(1280, 720) == (640, 360)
+    assert quadro.bytes_modelo > 0
+
+    pontos = desktop_visao.trajetoria_suave((100, 100), (1100, 600), passos=10)
+    assert len(pontos) == 10
+    assert pontos[-1] == (1100, 600)
+    assert pontos[0][0] > 100 and pontos[0][0] < 1100
+    assert desktop_visao.trajetoria_suave((500, 500), (502, 501)) == [(502, 501)]
+
+
+def test_pc_tela_visao_real_deslize_suave_e_ver_depois(tmp_path: Path) -> None:
+    drv = _DriverFalso()
+    drv.tamanho_tela = (2560, 1440)
+    drv.cursor = (100, 100)
+    ctrl = ControladorDesktop(drv, pasta_prints=tmp_path, dormir=lambda _s: None)
+    tools = {t.name: t for t in g_desktop.ferramentas(ctrl)}
+
+    # pc_tela devolve texto + imagem JPEG real na escala 1280x720
+    res_tela = _chamar_tool(tools["pc_tela"], {"rotulo": "visao"})
+    assert not res_tela.get("is_error")
+    assert len(res_tela["content"]) == 2
+    assert res_tela["content"][1]["type"] == "image"
+    assert res_tela["content"][1]["mimeType"] == "image/jpeg"
+    meta = json.loads(res_tela["content"][0]["text"])
+    assert meta["escala"]["largura_real"] == 2560
+    assert meta["escala"]["largura_modelo"] == 1280
+
+    # Ativa e clica usando coordenada da imagem (640, 360) -> remapeia para (1280, 720)
+    # e desliza o cursor suavemente em múltiplos passos antes do clique + devolve imagem depois!
+    ctrl.iniciar_controle(duracao_s=300)
+    drv.eventos.clear()
+    res_agir = _chamar_tool(
+        tools["pc_agir"],
+        {"passos": [{"acao": "clicar", "x": 640, "y": 360}]},
+    )
+    assert not res_agir.get("is_error")
+    assert len(res_agir["content"]) == 2
+    assert res_agir["content"][1]["type"] == "image"
+    movimentos = [ev[1] for ev in drv.eventos if ev[0] == "mover"]
+    cliques = [ev[1] for ev in drv.eventos if ev[0] == "clicar"]
+    assert len(movimentos) >= 5
+    assert movimentos[-1] == (1280, 720)
+    assert cliques == [(1280, 720, "esquerdo", False)]
+
+    # ver_depois=False devolve só texto
+    res_sem = _chamar_tool(
+        tools["pc_agir"],
+        {"ver_depois": False, "passos": [{"acao": "tecla", "tecla": "Enter"}]},
+    )
+    assert len(res_sem["content"]) == 1
+
+
+def test_posicao_cursor_em_linux_macos_windows() -> None:
+    drv_lin = DriverLinux(
+        rodar=lambda cmd, **kw: _ok("842, 419\n"),
+        achar_bin=lambda b: "/usr/bin/hyprctl" if b == "hyprctl" else None,
+    )
+    assert drv_lin.posicao_cursor() == (842, 419)
+
+    drv_mac = DriverMacOS(
+        rodar=lambda cmd, **kw: _ok("320,240\n"),
+        achar_bin=lambda b: "/opt/homebrew/bin/cliclick" if b == "cliclick" else None,
+    )
+    assert drv_mac.posicao_cursor() == (320, 240)
+
+    drv_win = DriverWindows(
+        rodar=lambda cmd, **kw: _ok("1024,512\n"),
+        achar_bin=lambda b: "pwsh.exe" if b == "pwsh" else None,
+    )
+    assert drv_win.posicao_cursor() == (1024, 512)
