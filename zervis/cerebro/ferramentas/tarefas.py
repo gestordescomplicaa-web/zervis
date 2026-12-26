@@ -33,6 +33,12 @@ PASSO: dict[str, Any] = {
             "type": "string",
             "description": "A especificação completa do passo: o que fazer, onde, o que não mexer",
         },
+        "papel": {
+            "type": "string",
+            "enum": ["executar", "revisar"],
+            "description": "Padrão 'executar'; use 'revisar' para uma sessão só-leitura que "
+            "revisa o passo anterior e devolve bloqueios até 2 vezes",
+        },
         "pronto_quando": {
             "type": "array",
             "items": {"type": "string"},
@@ -55,9 +61,17 @@ def descritor(tarefas: Tarefas | None) -> Callable[[str, dict[str, Any]], str | 
             except TarefaErro:
                 lista = []
             conferida = f", conferida com {', '.join(lista)}" if lista else ", sem conferência"
+            revisao = (
+                " e revisão"
+                if any(str(p.get("papel", "")).lower() == "revisar" for p in passos)
+                else ""
+            )
+            vigia = " vigiando o PR" if entrada.get("vigiar_pr") else ""
             quantos = "1 passo" if len(passos) == 1 else f"{len(passos)} passos"
             tarefa = " ".join(str(entrada.get("nome", "")).split())
-            return f"Vou começar a tarefa {tarefa}, em {quantos}{conferida}. Confirma?"
+            return (
+                f"Vou começar a tarefa {tarefa}, em {quantos}{conferida}{revisao}{vigia}. Confirma?"
+            )
         if nome == "mcp__jarvis__tarefa_parar" and tarefas is not None:
             try:
                 alvo = tarefas.achar(str(entrada.get("tarefa", "")))["nome"]
@@ -77,7 +91,12 @@ def _passos(sessoes: Sessoes, nome: str, lista: Any) -> list[dict[str, Any]]:
     for p in lista:
         if not isinstance(p, dict):
             raise TarefaErro("cada passo é um objeto com o pedido")
-        passo: dict[str, Any] = {"pedido": p.get("pedido", ""), "pronto": p.get("pronto_quando")}
+        passo: dict[str, Any] = {
+            "pedido": p.get("pedido", ""),
+            "pronto": p.get("pronto_quando"),
+        }
+        if papel := str(p.get("papel", "")).strip():
+            passo["papel"] = papel
         if ref := str(p.get("sessao", "")).strip():
             passo["sessao"] = sessoes.achar(ref).id
         elif pasta := str(p.get("pasta", "")).strip():
@@ -115,6 +134,11 @@ def ferramentas(sessoes: Sessoes | None, tarefas: Tarefas | None) -> list[SdkMcp
                     "minItems": 1,
                     "maxItems": motor.MAXIMO_PASSOS,
                 },
+                "vigiar_pr": {
+                    "type": "boolean",
+                    "description": "Vigiar o PR aberto no GitHub via gh até o CI ficar verde "
+                    "(re-executa flaky 1x e devolve falha real à sessão)",
+                },
             },
             "required": ["nome", "passos"],
         },
@@ -122,7 +146,11 @@ def ferramentas(sessoes: Sessoes | None, tarefas: Tarefas | None) -> list[SdkMcp
     async def criar(args: dict[str, Any]) -> dict[str, Any]:
         def fazer() -> dict[str, Any]:
             nome = str(args.get("nome", ""))
-            return tarefas.criar(nome, _passos(sessoes, nome, args.get("passos")))
+            return tarefas.criar(
+                nome,
+                _passos(sessoes, nome, args.get("passos")),
+                vigiar_pr=bool(args.get("vigiar_pr")),
+            )
 
         try:
             t = await asyncio.to_thread(fazer)

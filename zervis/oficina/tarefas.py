@@ -20,6 +20,7 @@ Os passos rodam em sequência, e só o Zé delega: uma sessão não abre outra t
 o motor pequeno (sem árvore, ciclos nem travas entre irmãos) para um assistente pessoal.
 """
 
+import hashlib
 import logging
 import os
 import re
@@ -35,7 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from zervis.dados.documentos import Documentos
-from zervis.oficina import agentes, isolamento
+from zervis.oficina import agentes, isolamento, revisor, vigia_pr
 from zervis.oficina.rede import Rede
 from zervis.oficina.sessoes import Sessao, SessaoErro, Sessoes
 
@@ -53,7 +54,7 @@ PRAZO_TAREFA_S = 24 * 3600.0
 VIGIAR_S = 30.0
 SEM_EVENTO_S = 60.0  # o fim de turno que não chegou: só depois disso o motor confere sozinho
 SAIDA = 3000  # o fim da saída que volta à sessão
-ATIVAS = ("andando", "esperando")
+ATIVAS = ("andando", "esperando", "vigiando_pr")
 PERGUNTA = re.compile(r"(PRECISO DE VOC[ÊE]|NEEDS INPUT)\s*:\s*(.+)", re.IGNORECASE | re.DOTALL)
 PROIBIDO = re.compile(r"[;&|<>$`\\\n]")  # o comando roda sem shell; nada que pareça encadear
 
@@ -167,6 +168,18 @@ def _cabeca(pasta: Path) -> str:
     return _git(pasta, "rev-parse", "--verify", "HEAD").strip()
 
 
+def _assinatura_pasta(pasta: Path) -> str:
+    """Impressão digital do estado Git da pasta, para conferir que o revisor não alterou nada."""
+    dados = (
+        _cabeca(pasta)
+        + "\n"
+        + _git(pasta, "status", "--porcelain", "--untracked-files=all")
+        + "\n"
+        + _git(pasta, "diff")
+    )
+    return hashlib.sha256(dados.encode("utf-8", errors="replace")).hexdigest()[:16]
+
+
 def mudados(pasta: Path, inicio: str) -> list[str]:
     """Os arquivos que o passo mudou: os commits desde o início dele e o que ficou sem commit."""
     nomes = set(_git(pasta, "diff", "--name-only", inicio).split("\n")) if inicio else set()
@@ -176,10 +189,17 @@ def mudados(pasta: Path, inicio: str) -> list[str]:
 
 
 class Tarefas:
-    def __init__(self, sessoes: Sessoes, pasta: Path, rodar: Rodar = rodar_comando) -> None:
+    def __init__(
+        self,
+        sessoes: Sessoes,
+        pasta: Path,
+        rodar: Rodar = rodar_comando,
+        gh: vigia_pr.RodarGh = vigia_pr.rodar_gh,
+    ) -> None:
         self.sessoes = sessoes
         self._dados = Documentos(pasta / "tarefas")
         self._rodar = rodar
+        self._gh = gh
         self._trava = threading.Lock()  # só o ler-mudar-gravar; nada das sessões dentro dela
         self._vigiado = 0.0
         self._vigiando = threading.Lock()
@@ -234,9 +254,11 @@ class Tarefas:
 
     # --- criar e parar ----------------------------------------------------------------------
 
-    def criar(self, nome: str, passos: list[dict[str, Any]]) -> dict[str, Any]:
+    def criar(
+        self, nome: str, passos: list[dict[str, Any]], *, vigiar_pr: bool = False
+    ) -> dict[str, Any]:
         """Os passos já resolvidos: `sessao` (o id de uma existente) ou `nova` (nome, pasta,
-        motor, isolada), mais o `pedido` e o `pronto` (os comandos)."""
+        motor, isolada), mais o `pedido`, o `papel` ("executar" ou "revisar") e o `pronto`."""
         nome = " ".join(str(nome).split())[:80]
         if not nome:
             raise TarefaErro("diga o nome da tarefa")
@@ -253,18 +275,25 @@ class Tarefas:
                 raise TarefaErro("cada passo precisa do pedido")
             if not p.get("sessao") and not p.get("nova"):
                 raise TarefaErro("cada passo precisa da sessão ou da pasta")
+            try:
+                papel = revisor.normalizar_papel(p.get("papel"))
+            except ValueError as erro:
+                raise TarefaErro(str(erro)) from None
             lista.append({
                 "sessao": str(p.get("sessao", "")),
                 "nova": p.get("nova") or {},
                 "pedido": pedido,
-                "pronto": comandos(p.get("pronto")),
+                "papel": papel,
+                "pronto": [] if papel == revisor.PAPEL_REVISAR else comandos(p.get("pronto")),
                 "estado": "fila",
                 "correcoes": 0,
+                "devolucoes": 0,
             })  # fmt: skip
         id_ = uuid.uuid4().hex[:8]
         t = {
             "id": id_, "nome": nome, "estado": "andando", "atual": 0, "motivo": "",
             "criada": _agora(), "inicio": time.time(), "passos": lista,
+            "vigiar_pr": bool(vigiar_pr), "pr": {}, "correcoes_ci": 0, "reruns_pr": {},
         }  # fmt: skip
         with self._trava:
             self._dados.guardar(COLECAO, {**t, "atualizada": _agora()}, id_)
@@ -303,14 +332,17 @@ class Tarefas:
         try:
             if sessao in self.sessoes.trabalhando():
                 raise SessaoErro("a sessão está trabalhando em outro pedido")
-            inicio = _cabeca(self.sessoes.ler(sessao).onde)
+            onde = self.sessoes.ler(sessao).onde
+            inicio = _cabeca(onde)
+            assinatura = _assinatura_pasta(onde) if p.get("papel") == revisor.PAPEL_REVISAR else ""
             texto = self.envelope(t, i)
         except SessaoErro as erro:
             self._na_fila(id_, i, str(erro))
             return
         # Marcado antes do envio: o fim do turno pode chegar antes do `enviar` voltar.
         self._mudar(id_, lambda x: x["passos"][i].update(
-            estado="trabalhando", inicio=inicio, enviado_em=time.time(), motivo=""
+            estado="trabalhando", inicio=inicio, assinatura=assinatura,
+            enviado_em=time.time(), motivo="",
         ))  # fmt: skip
         try:
             self.sessoes.enviar(sessao, texto)
@@ -345,6 +377,8 @@ class Tarefas:
         """O que a sessão recebe: o pedido do Zé e como ele vai conferir (escrito aqui, nunca
         pelo modelo)."""
         p = t["passos"][i]
+        if p.get("papel") == revisor.PAPEL_REVISAR:
+            return revisor.envelope(t, i)
         if p["pronto"]:
             lista = ", ".join(f"`{c}`" for c in p["pronto"])
             conferencia = (
@@ -423,6 +457,9 @@ class Tarefas:
                 f"a tarefa {t['nome']} precisa de você", "",
             )  # fmt: skip
             return
+        if p.get("papel") == revisor.PAPEL_REVISAR:
+            revisor.conferir_passo(self, id_, i, s, resposta, _assinatura_pasta(s.onde))
+            return
         resultados = self.conferir(s, p["pronto"])
         if resultados:
             partes = [f"{r.comando} {'passou' if r.passou else 'falhou'}" for r in resultados]
@@ -453,24 +490,45 @@ class Tarefas:
     def _concluir_passo(
         self, id_: str, i: int, s: Sessao, resposta: str, resultados: list[Resultado]
     ) -> None:
-        inicio = str(self._ler(id_)["passos"][i].get("inicio", ""))
+        t_atual = self._ler(id_)
+        inicio = str(t_atual["passos"][i].get("inicio", ""))
         lista = mudados(s.onde, inicio)
+        eh_ultimo = i + 1 >= len(t_atual["passos"])
+        alvo_pr = self._resolver_pr(t_atual, s, resposta) if eh_ultimo else None
 
         def mudar(t: dict[str, Any]) -> None:
             t["passos"][i].update(
                 estado="feito", mudados=lista[:50], resposta=" ".join(resposta.split())[:600],
                 conferidos=[r.comando for r in resultados],
             )  # fmt: skip
-            if i + 1 < len(t["passos"]):
+            if not eh_ultimo:
                 t["atual"] = i + 1
+            elif alvo_pr is not None:
+                t["estado"] = "vigiando_pr"
+                t["pr"] = {
+                    "repo": alvo_pr.repo, "numero": alvo_pr.numero, "url": alvo_pr.url,
+                    "sessao": s.id, "pasta": str(s.onde), "ultimo_check": 0.0,
+                }  # fmt: skip
             else:
                 t["estado"] = "pronta"
 
         t = self._mudar(id_, mudar)
         if t["estado"] == "pronta":
             self._avisar_fim(t)
-        else:
+        elif t["estado"] == "andando":
             self._iniciar(id_, i + 1)
+
+    def _resolver_pr(self, t: dict[str, Any], s: Sessao, resposta: str) -> vigia_pr.AlvoPR | None:
+        pr = t.get("pr") or {}
+        if pr.get("numero"):
+            return vigia_pr.AlvoPR(
+                str(pr.get("repo", "")), int(pr["numero"]), str(pr.get("url", ""))
+            )
+        if alvo := vigia_pr.extrair_pr(resposta):
+            return alvo
+        if t.get("vigiar_pr"):
+            return vigia_pr.detectar_pr(s.onde, resposta, gh=self._gh)
+        return None
 
     def _refazer(self, id_: str, i: int, s: Sessao) -> None:
         """Um reinício cortou o turno: refeito uma vez só, com a nota de conferir o que já foi
@@ -563,6 +621,9 @@ class Tarefas:
         if agora - float(t.get("inicio", agora)) > PRAZO_TAREFA_S:
             self._falhar(id_, i, "passou de 24 horas")
             return
+        if t["estado"] == "vigiando_pr":
+            vigia_pr.vigiar_tarefa(self, t, agora)
+            return
         if p["estado"] == "fila":
             if agora - float(p.get("fila_desde", agora)) > PRAZO_FILA_S:
                 self._falhar(id_, i, f"sem vaga para a sessão: {p.get('motivo', '')}")
@@ -600,33 +661,49 @@ class Tarefas:
         if self.avisar is not None:
             self.avisar(texto, urgente, sessao, titulo, detalhe)
 
-    def _avisar_fim(self, t: dict[str, Any]) -> None:
+    def _avisar_fim(self, t: dict[str, Any], extra: str = "") -> None:
         """Um aviso só: o que o Zé viu acontecer, separado do que as sessões disseram."""
         conferidos = [c for p in t["passos"] for c in p.get("conferidos", [])]
-        visto = (
-            f"Conferida pelo Zé: {', '.join(conferidos)} passou."
-            if conferidos
-            else "Sem conferência por comando."
-        )
+        vereditos = [
+            f"Revisão: {p['veredito']}."
+            for p in t["passos"]
+            if p.get("papel") == revisor.PAPEL_REVISAR and p.get("veredito")
+        ]
+        partes_visto = []
+        if conferidos:
+            partes_visto.append(f"Conferida pelo Zé: {', '.join(conferidos)} passou.")
+        if vereditos:
+            partes_visto.extend(vereditos)
+        if extra:
+            partes_visto.append(extra)
+        visto = " ".join(partes_visto) if partes_visto else "Sem conferência por comando."
         linhas = []
         for n, p in enumerate(t["passos"], 1):
             correcoes = p.get("correcoes", 0)
             mudou = p.get("mudados", [])
-            linhas.append(
-                f"Passo {n}: "
-                + (
-                    f"{', '.join(p.get('conferidos', []))} passou"
-                    if p.get("conferidos")
-                    else "sem conferência"
+            if p.get("papel") == revisor.PAPEL_REVISAR:
+                dev = p.get("devolucoes", 0)
+                linhas.append(
+                    f"Passo {n} (revisão): {p.get('veredito', 'sem veredito')}"
+                    + (f" depois de {dev} devolução(ões)" if dev else "")
+                    + "."
                 )
-                + (f" depois de {correcoes} correção(ões)" if correcoes else "")
-                + (
-                    f"; mudou {len(mudou)} arquivo(s): {', '.join(mudou[:8])}"
-                    if mudou
-                    else "; nenhum arquivo mudou"
+            else:
+                linhas.append(
+                    f"Passo {n}: "
+                    + (
+                        f"{', '.join(p.get('conferidos', []))} passou"
+                        if p.get("conferidos")
+                        else "sem conferência"
+                    )
+                    + (f" depois de {correcoes} correção(ões)" if correcoes else "")
+                    + (
+                        f"; mudou {len(mudou)} arquivo(s): {', '.join(mudou[:8])}"
+                        if mudou
+                        else "; nenhum arquivo mudou"
+                    )
+                    + "."
                 )
-                + "."
-            )
             if p.get("resposta"):
                 linhas.append(f"A sessão disse: {p['resposta']}")
         linhas.append("O que as sessões disseram não é prova nem aprovação.")
@@ -646,18 +723,24 @@ class Tarefas:
                     nomes[p["sessao"]] = self.sessoes.ler(p["sessao"]).nome
                 except SessaoErro:
                     nomes[p["sessao"]] = "(excluída)"
+        pr = t.get("pr") or {}
         return {
             "id": t["id"],
             "nome": t["nome"],
             "estado": t["estado"],
             "motivo": t.get("motivo", ""),
             "passo_atual": int(t["atual"]) + 1,
+            "pr": pr.get("url", ""),
+            "correcoes_ci": int(t.get("correcoes_ci", 0)),
             "passos": [
                 {
                     "sessao": nomes.get(p.get("sessao", ""), p.get("nova", {}).get("nome", "")),
+                    "papel": p.get("papel", revisor.PAPEL_EXECUTAR),
                     "estado": p["estado"],
                     "pronto_quando": p["pronto"],
                     "correcoes": p.get("correcoes", 0),
+                    "devolucoes": p.get("devolucoes", 0),
+                    "veredito": p.get("veredito", ""),
                     "arquivos_mudados": len(p.get("mudados", [])),
                 }
                 for p in t["passos"]
