@@ -103,6 +103,7 @@ class DriverDesktop(Protocol):
     def tecla(self, nome: str) -> None: ...
     def atalho(self, teclas: list[str]) -> None: ...
     def abrir_app(self, nome: str) -> None: ...
+    def ir_workspace(self, alvo: str) -> None: ...
     def ler_clipboard(self) -> str: ...
     def escrever_clipboard(self, texto: str) -> None: ...
 
@@ -558,6 +559,23 @@ class DriverLinux:
             if res.returncode == 0:
                 return
         raise DriverErro(f"Não consegui abrir '{app}' nesta sessão.")
+
+    def ir_workspace(self, alvo: str) -> None:
+        destino = alvo.strip()
+        if not re.fullmatch(r"([1-9]\d?|\+1|-1|e\+1|e-1|previous)", destino):
+            raise DriverErro(f"Workspace inválido: '{alvo}'.")
+        if self._tem("hyprctl"):
+            mapa = {"+1": "r+1", "-1": "r-1"}
+            res = self._rodar(["hyprctl", "dispatch", "workspace", mapa.get(destino, destino)])
+            if res.returncode != 0:
+                raise DriverErro(f"Não consegui trocar de workspace: {res.stderr.strip()}")
+            return
+        if self._tem("wmctrl") and destino.isdigit():
+            res = self._rodar(["wmctrl", "-s", str(max(0, int(destino) - 1))])
+            if res.returncode != 0:
+                raise DriverErro(f"Não consegui trocar de workspace: {res.stderr.strip()}")
+            return
+        raise DriverErro("Troca de workspace requer hyprctl (Hyprland) ou wmctrl (X11).")
 
     def ler_clipboard(self) -> str:
         if self._tem("wl-paste"):
