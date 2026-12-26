@@ -28,6 +28,22 @@ from zervis.sistema.desktop_drivers import (
 # --- macOS (AppleScript / Accessibility + screencapture + pbcopy) --------------------------------
 
 
+_CARACTERE_TECLA = {
+    "slash": "/",
+    "backslash": "\\",
+    "minus": "-",
+    "plus": "+",
+    "equal": "=",
+    "period": ".",
+    "comma": ",",
+    "semicolon": ";",
+    "apostrophe": "'",
+    "bracketleft": "[",
+    "bracketright": "]",
+    "grave": "`",
+}
+
+
 class DriverMacOS:
     def __init__(
         self,
@@ -211,7 +227,8 @@ class DriverMacOS:
             f'  tell application "System Events" to keystroke (item 1 of argv){using}\n'
             "end run"
         )
-        res = self._rodar(["osascript", "-e", script, teclas[-1]])
+        tecla_final = _CARACTERE_TECLA.get(teclas[-1].lower(), teclas[-1])
+        res = self._rodar(["osascript", "-e", script, tecla_final])
         if res.returncode != 0:
             raise DriverErro(f"Falha ao enviar atalho no macOS: {res.stderr.strip()}")
 
@@ -476,7 +493,8 @@ class DriverWindows:
     def atalho(self, teclas: list[str]) -> None:
         mods = {"ctrl": "^", "alt": "%", "shift": "+"}
         prefixo = "".join(mods.get(t.lower(), "") for t in teclas[:-1])
-        final = teclas[-1].lower()
+        final = _CARACTERE_TECLA.get(teclas[-1].lower(), teclas[-1].lower())
+        final = re.sub(r"([+^%~(){}\[\]])", r"{\1}", final)
         script = (
             "Add-Type -AssemblyName System.Windows.Forms; "
             "[System.Windows.Forms.SendKeys]::SendWait($env:Z_KEY)"

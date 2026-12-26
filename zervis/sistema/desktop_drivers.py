@@ -169,6 +169,30 @@ _TECLA_WTYPE = {
     "Down": "Down",
     "Left": "Left",
     "Right": "Right",
+    "/": "slash",
+    "slash": "slash",
+    "\\": "backslash",
+    "backslash": "backslash",
+    "-": "minus",
+    "minus": "minus",
+    "+": "plus",
+    "plus": "plus",
+    "=": "equal",
+    "equal": "equal",
+    ".": "period",
+    "period": "period",
+    ",": "comma",
+    "comma": "comma",
+    ";": "semicolon",
+    "semicolon": "semicolon",
+    "'": "apostrophe",
+    "apostrophe": "apostrophe",
+    "[": "bracketleft",
+    "bracketleft": "bracketleft",
+    "]": "bracketright",
+    "bracketright": "bracketright",
+    "`": "grave",
+    "grave": "grave",
 }
 _MOD_WTYPE = {
     "ctrl": "ctrl",
@@ -210,12 +234,32 @@ class DriverLinux:
         rodar: ExecutorCmd = _executar_padrao,
         achar_bin: Callable[[str], str | None] = shutil.which,
         ambiente_fn: Callable[[], dict[str, str]] | None = None,
+        socket_ydotool_fn: Callable[[], bool] | None = None,
     ) -> None:
         self._rodar_base = rodar
         self._which = achar_bin
         self._ambiente_fn = ambiente_fn or (
             _ambiente_grafico if rodar is _executar_padrao else (lambda: dict(os.environ))
         )
+        self._socket_ydotool_fn = socket_ydotool_fn
+
+    def _ydotool_pronto(self) -> bool:
+        if not self._tem("ydotool"):
+            return False
+        if self._socket_ydotool_fn is not None:
+            return self._socket_ydotool_fn()
+        if self._rodar_base is not _executar_padrao:
+            return True  # testes unitários com runner fake
+        env = self._ambiente_fn()
+        candidatos = [
+            env.get("YDOTOOL_SOCKET", ""),
+            f"/run/user/{os.getuid()}/.ydotool_socket" if hasattr(os, "getuid") else "",
+            "/tmp/.ydotool_socket",  # noqa: S108 (caminho padrão oficial do ydotoold)
+        ]
+        return any(c and Path(c).exists() for c in candidatos)
+
+    def ydotool_instalado_mas_parado(self) -> bool:
+        return self._tem("ydotool") and not self._ydotool_pronto()
 
     def _rodar(
         self,
@@ -244,8 +288,8 @@ class DriverLinux:
             backend=backend,
             janelas=hypr or self._tem("wmctrl") or self._tem("xdotool"),
             tela=self._tem("grim") or self._tem("scrot"),
-            mouse=self._tem("ydotool") or self._tem("xdotool"),
-            teclado=self._tem("wtype") or self._tem("ydotool") or self._tem("xdotool"),
+            mouse=self._ydotool_pronto() or self._tem("xdotool"),
+            teclado=self._tem("wtype") or self._ydotool_pronto() or self._tem("xdotool"),
             arvore=False,
             clipboard=self._tem("wl-paste") or self._tem("xclip"),
         )
@@ -459,7 +503,7 @@ class DriverLinux:
             raise DriverErro(f"Falha ao mover mouse: {res.stderr.strip()}")
 
     def clicar(self, x: int, y: int, *, botao: str = "esquerdo", duplo: bool = False) -> None:
-        if self._tem("ydotool"):
+        if self._ydotool_pronto():
             self.mover(x, y)
             codigo = _BOTAO_YDO.get(botao, "0xC0")
             vezes = 2 if duplo else 1
@@ -480,6 +524,12 @@ class DriverLinux:
             return
         if self._tem("hyprctl"):
             self.mover(x, y)
+        if self.ydotool_instalado_mas_parado():
+            raise DriverErro(
+                "O ydotoold está parado (sem permissão em /dev/uinput). "
+                "Rode: sudo chmod 0666 /dev/uinput && systemctl --user reset-failed "
+                "ydotool.service && systemctl --user restart ydotool.service"
+            )
         raise DriverErro(
             "Para cliques de mouse no Wayland, instale ydotool: "
             "sudo pacman -S ydotool && systemctl --user enable --now ydotool.service"

@@ -117,29 +117,49 @@ class ComReserva:
         anterior = self.provedor_atual
         if anterior and motivo:
             roteamento.SAUDE.registrar_falha(anterior, motivo)
+        em_descanso: list[tuple[str, Callable[[], Brain]]] = []
         while self.proxima < len(self.alternativas):
             nome, criar = self.alternativas[self.proxima]
             self.proxima += 1
-            novo: Brain | None = None
-            try:
-                novo = criar()
-                await novo.start(self.persona, self.aprovar)
-            except Exception as erro:
-                log.warning("alternativa indisponível: %s (%s)", nome, type(erro).__name__)
-                if novo is not None:
-                    with contextlib.suppress(Exception):
-                        await novo.close()
-                continue
-            with contextlib.suppress(Exception):
-                await self.cerebro_ativo.close()
-            self.cerebro_ativo = novo
             destino = nome.split(":", 1)[0]
-            self.provedor_atual = destino
-            if anterior and destino and anterior != destino:
-                roteamento.SAUDE.registrar_troca(self.papel, anterior, destino, motivo or "falha")
-            log.info("cérebro: alternativa %s", nome)
-            return True
+            if destino and roteamento.SAUDE.em_cooldown(destino):
+                log.info("cérebro: pulando %s (em cooldown)", nome)
+                em_descanso.append((nome, criar))
+                continue
+            if await self._ativar_alternativa(nome, criar, anterior, motivo, roteamento):
+                return True
+        for nome, criar in em_descanso:
+            if await self._ativar_alternativa(nome, criar, anterior, motivo, roteamento):
+                return True
         return False
+
+    async def _ativar_alternativa(
+        self,
+        nome: str,
+        criar: Callable[[], Brain],
+        anterior: str,
+        motivo: str,
+        roteamento: Any,
+    ) -> bool:
+        novo: Brain | None = None
+        try:
+            novo = criar()
+            await novo.start(self.persona, self.aprovar)
+        except Exception as erro:
+            log.warning("alternativa indisponível: %s (%s)", nome, type(erro).__name__)
+            if novo is not None:
+                with contextlib.suppress(Exception):
+                    await novo.close()
+            return False
+        with contextlib.suppress(Exception):
+            await self.cerebro_ativo.close()
+        self.cerebro_ativo = novo
+        destino = nome.split(":", 1)[0]
+        self.provedor_atual = destino
+        if anterior and destino and anterior != destino:
+            roteamento.SAUDE.registrar_troca(self.papel, anterior, destino, motivo or "falha")
+        log.info("cérebro: alternativa %s", nome)
+        return True
 
     async def interrupt(self) -> None:
         await self.cerebro_ativo.interrupt()
