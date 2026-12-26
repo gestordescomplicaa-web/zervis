@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from zervis import atividade
 from zervis.automacoes.agenda import FUSO
-from zervis.cerebro.base import AVISOS_DE_ESPERA
+from zervis.cerebro import espera_fala
 from zervis.nucleo import estados as e
 from zervis.nucleo.apoio import AJUSTES_DA_TELA as AJUSTES_DA_TELA
 from zervis.nucleo.apoio import AVISO_RECENTE_S as AVISO_RECENTE_S
@@ -157,7 +157,7 @@ def _executar(n: "Nucleo", efeito: e.Efeito) -> None:
                 "confirmacao"
                 if n.maquina.estado is e.Estado.CONFIRMANDO
                 else "aviso"
-                if texto.strip() in AVISOS_DE_ESPERA
+                if espera_fala.eh_aviso(texto)
                 else "resposta"
             )
 

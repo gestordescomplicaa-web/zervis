@@ -36,7 +36,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from zervis import lugares, usuario
-from zervis.cerebro import agy, contas
+from zervis.cerebro import agy, contas, espera_fala
 from zervis.cerebro.base import AVISOS_DE_ESPERA, Aprovar, Brain, Espera, EventoCerebro, Fim, Texto
 from zervis.cerebro.consumo import gasto, somar_usos
 from zervis.cerebro.motores import ENDERECOS as ENDERECOS
@@ -64,7 +64,17 @@ AVISOS = AVISOS_DE_ESPERA
 # (12/11/2026: 110 tentativas seguidas, ~1 s perdido em cada pedido). Sem a hora da renovação,
 # tenta de novo depois disto.
 DESCANSO_S = 15 * 60
-AVISO_APOS_S = 3.0  # sem nenhuma palavra da resposta até aqui (desde o pedido), o Zé avisa
+AVISO_APOS_S = espera_fala.PRAZO_EXECUCAO_S  # prazo de espera para execuções/consultas pesadas
+_LIMITE_ERROS = ("limite_de_uso", "rate_limit", "rate limit", "429", "quota")
+_CONCEITUAL = (
+    ("o", "que", "e"),
+    ("o", "que", "sao"),
+    ("qual", "a", "diferenca"),
+    ("qual", "e", "a", "diferenca"),
+    ("como", "funciona"),
+    ("quanto", "tempo", "leva"),
+)
+_POSSESSIVOS = frozenset({"meu", "minha", "meus", "minhas", "nosso", "nossa", "cliente", "hoje"})
 # O que claramente pede ferramenta vai direto ao completo, sem esperar a via rápida decidir:
 # o aviso sai na hora. Na dúvida fica na via rápida, que ainda pode passar a vez.
 VERBOS_DE_ACAO = {
@@ -138,16 +148,26 @@ def palavras(texto: str) -> list[str]:
 
 
 def precisa_do_completo(pedido: str) -> bool:
-    """O pedido (sem o colchete da hora e os parênteses de contexto) claramente pede ação?"""
-    p = palavras(pedido[FALADO.match(pedido).end() :])  # type: ignore[union-attr]
+    """O pedido (sem lembrança, memória nem carimbo de hora) claramente pede ação?"""
+    limpo = espera_fala.texto_do_usuario(pedido)
+    p = palavras(limpo)
     while p and p[0] in ("ze", "jarvis", "ei", "hey", "oi", "por", "favor", "agora", "entao"):
         p = p[1:]
     if not p:
         return False
     explica = any(w in EXPLICAR for w in p[:3])
     quem = tuple(p[:2]) in QUEM_E and (p[2:3] or [""])[0] not in ("voce", "vc", "tu")
-    if (explica or quem) and JANELA_ABERTA in " ".join(palavras(pedido)):
+    janela_aberta = JANELA_ABERTA in " ".join(palavras(pedido))
+    if (explica or quem) and janela_aberta:
         return True
+    # Perguntas puramente conceituais ("o que é um mapa mental?", "quanto tempo leva...") ficam na
+    # via rápida quando não citam dados pessoais/do ambiente nem pedem cena com a janela aberta.
+    if (
+        not janela_aberta
+        and not (set(p) & _POSSESSIVOS)
+        and any(tuple(p[: len(pref)]) == pref for pref in _CONCEITUAL)
+    ):
+        return False
     assuntos = ASSUNTOS_DE_FERRAMENTA | mapa.assuntos()  # as páginas do Zé (ADR 0128)
     return p[0] in VERBOS_DE_ACAO or any(w in assuntos for w in p)
 
@@ -473,7 +493,8 @@ class Roteado:
                     yield Texto(pedaco)
             except (MotorErro, TimeoutError) as erro:
                 log.warning("via rápida falhou (%s: %s)", type(erro).__name__, str(erro)[:160])
-                if "limite_de_uso" in str(erro):
+                erro_l = str(erro).lower()
+                if any(m in erro_l for m in _LIMITE_ERROS):
                     self._descansar()
                 passar = True
                 # Em segundo plano: parar o motor travado levava 5 s (TimeoutError do SDK) e o
@@ -531,9 +552,10 @@ class Roteado:
         while True:
             try:
                 if primeiro:
-                    # A autenticação e a troca de conta do CLI podem levar mais que o HTTP.
+                    # A autenticação e a troca de conta do CLI podem levar mais que o HTTP, mas
+                    # nunca 30 s travando o fallback para o cérebro completo.
                     espera = (
-                        max(self.espera_s, 30) if self.motor.nome in SEM_MODELO else self.espera_s
+                        max(self.espera_s, 8.0) if self.motor.nome in SEM_MODELO else self.espera_s
                     )
                     pedaco = await asyncio.wait_for(fluxo.__anext__(), espera)
                     primeiro = False
@@ -590,9 +612,16 @@ class Roteado:
         pedido = self._perdidos(self.visto_completo) + texto
         resposta = ""
         erro: str | None = None
-        prazo = (inicio if inicio is not None else time.monotonic()) + AVISO_APOS_S
-        # Sem aviso de espera se a resposta começar antes do prazo: o primeiro evento é esperado
-        # sem cancelar (asyncio.wait), para o aviso entrar no meio quando o prazo vence.
+        inicio_m = inicio if inicio is not None else time.monotonic()
+        inicio_wall = time.time()
+        atraso_aviso = (
+            espera_fala.prazo_para(texto, AVISO_APOS_S)
+            if AVISO_APOS_S == espera_fala.PRAZO_EXECUCAO_S
+            else (AVISO_APOS_S if espera_fala.eh_pedido_pesado(texto) else AVISO_APOS_S * 2.5)
+        )
+        prazo = inicio_m + atraso_aviso
+        # Sem aviso de espera se a resposta começar antes do prazo: ações curtas quase nunca
+        # interrompem, e execuções demoradas avisam de forma contextual o que está sendo feito.
         eventos = self.completo.ask(pedido).__aiter__()
         proximo: asyncio.Future[EventoCerebro] = asyncio.ensure_future(eventos.__anext__())
         try:
@@ -602,7 +631,8 @@ class Roteado:
                     if not pronto:
                         aviso = False
                         self._avisos += 1
-                        yield Espera(AVISOS[self._avisos % len(AVISOS)] + " ")
+                        frase = espera_fala.escolher(texto, self._avisos, desde_wall=inicio_wall)
+                        yield Espera(frase + " ")
                 try:
                     evento = await proximo
                 except StopAsyncIteration:

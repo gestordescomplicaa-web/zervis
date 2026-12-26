@@ -194,9 +194,10 @@ memória dos comparados. O que vale trazer, em ordem:
 - [x] **Fato sobre o usuário só com a frase dele:** a revisão cita a fala que sustenta o fato e o
   Zé confere; sem ela, vira sugestão. Pergunta, tarefa e hipótese nunca são fato (ADR 0098).
   Medir junto com o ADR 0090, até 27/11/2026.
-- [ ] **Lembrança automática a cada pedido:** buscar nas notas e conversas antigas antes do turno
-  e pôr o resultado no pedido, não no prompt de sistema. Hoje a busca só acontece quando o
-  cérebro chama a ferramenta.
+- [x] **Lembrança automática a cada pedido:** desde 26/12/2026, `zervis/memoria/lembranca.py`
+  busca localmente (< 15 ms, sem subprocesso) nas conversas antigas (FTS5) e nas notas diárias
+  antes de cada turno e injeta até 3 trechos curtos no pedido (nunca no prompt de sistema),
+  passando pela varredura de segurança e sem desviar a via rápida.
 - [x] **Avaliação sem gastar tokens** (Frente 3): desde 22/12/2026, `zervis/avaliacao/roteirizada.py`
   repete 10 roteiros multi-turno sem dados pessoais (`zervis/avaliacao/roteiros/*.toml`) passando
   pelo funil real do `ClaudeBrain` e pelos serviços reais (`Memoria`, `Foco`, `Jobs`, `Atividade`),
