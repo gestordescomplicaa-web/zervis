@@ -25,6 +25,7 @@ NOMES = {
     "artigo": "Artigo do blog",
     "video": "Vídeo",
     "post": "Carrossel",
+    "roteiro": "Roteiro no navegador",
 }
 DIAS = ("Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado")  # cron: 0 = domingo
 MARKETING = ("artigo", "video", "post")

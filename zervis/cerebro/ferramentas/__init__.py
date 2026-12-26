@@ -97,6 +97,7 @@ LEITURA = [
     "navegador_resultado",  # o "Funcionou?" pela voz; guardar o roteiro é o sim de quem usa
     "navegador_anexar",  # só copia, para a pasta do navegador, um anexo que quem usa mandou
     "navegador_comprovante",  # só o print da página de agora, para o chat
+    "navegador_ver_front",  # só leitura de localhost (console, rede, DOM e print)
     "roteiro_lote",  # só monta a lista e mostra o cartão; rodar pede o sim
     "conectores_listar",
     "apps_listar",  # os apps do Composio (ADR 0148); executar passa pela permissão do app
@@ -172,6 +173,7 @@ DE_FORA = {
     "pagina_capturar": "uma página da internet",
     "navegador_continuar": "uma página da internet",
     "navegador_estado": "uma página da internet",  # o título e o endereço vêm da página
+    "navegador_ver_front": "uma página local do navegador",
     "pesquisa_guardada": "uma pesquisa guardada",
     "instagram_perfil": "o Instagram",
     "instagram_posts": "o Instagram",
@@ -361,7 +363,7 @@ def por_grupo(
         "automacoes": g_automacoes.ferramentas(jobs),
         "aprendizado": g_aprendizado.ferramentas(memoria, skills, pendencias, diario),
         "manutencao": g_manutencao.ferramentas(manutencao),
-        "navegador": g_navegador.ferramentas(skills),
+        "navegador": g_navegador.ferramentas(skills, jobs),
         "conectores": g_conectores.ferramentas(),
         "apps": g_apps.ferramentas(),
         "atualizacoes": g_atualizacoes.ferramentas(),

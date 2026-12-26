@@ -36,6 +36,7 @@ from zervis.navegador.gravacao import endereco_curto, frase
 log = logging.getLogger(__name__)
 SCRIPT = Path(__file__).with_name("executor.mjs")
 RITMO_S = (1.0, 2.5)  # a pausa entre passos, sorteada: o ritmo de quem usa o site
+RITMO_RAPIDO_S = (0.08, 0.22)  # modo turbo para ações em lote e sistemas locais/internos
 POR_HORA, POR_DIA = 30, 200  # repetições no mesmo site
 CONTAGEM = lugares.DADOS / "navegador" / "ritmo.json"
 TEMPO_PASSO_MS = 15_000
@@ -158,6 +159,7 @@ def repetir(
     dormir: Callable[[float], None] = time.sleep,
     sortear: Callable[[float, float], float] = random.uniform,
     abrir: Callable[[], subprocess.Popen[str]] = _abrir_processo,
+    rapido: bool = False,
 ) -> Resultado:
     """Faz os passos do roteiro (a partir do passo `a_partir_de`, depois de um login ou captcha)
     com os valores, no ritmo de gente, e diz como terminou."""
@@ -218,8 +220,13 @@ def repetir(
                 continue
             tipo, n = msg.get("tipo"), int(msg.get("n") or 0) + deslocamento
             if tipo == "vez":
+                faixa = (
+                    RITMO_RAPIDO_S
+                    if (rapido or host.startswith(("localhost", "127.0.0.1")))
+                    else RITMO_S
+                )
                 seguir = _esperar_a_vez(
-                    controle, dormir, primeiro=n == a_partir_de, sortear=sortear
+                    controle, dormir, primeiro=n == a_partir_de, sortear=sortear, faixa=faixa
                 )
                 if seguir:
                     controle.passo(no_presente(frase(todos[n - 1])), n)
@@ -269,8 +276,9 @@ def _esperar_a_vez(
     dormir: Callable[[float], None],
     primeiro: bool,
     sortear: Callable[[float, float], float],
+    faixa: tuple[float, float] = RITMO_S,
 ) -> bool:
-    """Antes de cada passo: Parar encerra; Pausar e Assumir seguram; depois, o ritmo de gente."""
+    """Antes de cada passo: Parar encerra; Pausar e Assumir seguram; depois, o ritmo."""
     esperado = 0.0
     while controle.modo != controle_mod.ZE:
         if controle.parado or esperado >= controle.espera_s:
@@ -280,7 +288,7 @@ def _esperar_a_vez(
     if controle.parado:
         return False
     if not primeiro:
-        dormir(sortear(*RITMO_S))
+        dormir(sortear(*faixa))
     return not controle.parado
 
 

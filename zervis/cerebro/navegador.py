@@ -510,6 +510,10 @@ def autoaprovar(nome: str, entrada: dict[str, Any]) -> bool:
     tem efeito e os valores vieram do pedido, ou o pedido manda fazer (`roteiro_livre`)."""
     if nome == ROTEIRO_USAR:
         return roteiro_livre(entrada)
+    if nome == "mcp__jarvis__navegador_passos":
+        from zervis.navegador import turbo
+
+        return turbo.lote_livre(entrada)
     if not nome.startswith(PREFIXO):
         return False
     return sem_efeito(nome, entrada) or autorizado_pelo_pedido(nome, entrada)
@@ -519,6 +523,10 @@ def descrever(nome: str, entrada: dict[str, Any]) -> str | None:
     """A frase falada da aprovação, dizendo exatamente o que vai para a página."""
     if nome == ROTEIRO_USAR:
         return descrever_roteiro(entrada)
+    if nome == "mcp__jarvis__navegador_passos":
+        from zervis.navegador import turbo
+
+        return turbo.descrever(entrada)
     if nome == COFRE_PREENCHER:
         return (
             f"Vou preencher {entrada.get('campo', 'o campo')} de "
