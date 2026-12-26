@@ -77,16 +77,18 @@ no `make check` (nenhuma depende da bateria de avaliação).
 
 ### 2. A vigia de PR e CI
 
-- [ ] Os PRs que o Zé abre (Blog, melhorias, tarefas) ficam sob vigia pelo `gh`, sem modelo. CI
-  vermelha num teste que passou noutra rodada do mesmo commit: roda de novo uma vez. Falha de
-  verdade: volta à sessão que fez o PR. Verde: um aviso só, "pronto para mesclar". Mesclar
-  continua com quem usa.
+- [x] Os PRs que o Zé abre (Blog, melhorias, tarefas) ficam sob vigia pelo `gh`, sem modelo
+  (`zervis/oficina/vigia_pr.py`). CI vermelha num teste que passou noutra rodada do mesmo commit:
+  roda de novo uma vez (`gh run rerun --failed`). Falha de verdade: volta à sessão que fez o PR
+  (até 2 vezes). Verde: um aviso só, "PR #N pronto para mesclar". Mesclar continua com quem usa.
 - Pronto quando: um PR quebrado de propósito volta verde sem quem usa, e o aviso só chega verde.
 
 ### 3. O Revisor sob pedido
 
-- [ ] Um passo "revisar": uma sessão protegida e só de leitura revisa o que o passo anterior fez;
-  um veredito com bloqueio volta a ele, até 2 vezes. Só gasta quando quem usa pede revisão.
+- [x] Um passo "revisar" (`papel = "revisar"`, `zervis/oficina/revisor.py`): uma sessão protegida
+  e só de leitura revisa o que o passo anterior fez (conferido por assinatura Git da pasta); um
+  veredito `VEREDITO: BLOQUEIO: ...` volta à sessão autora, até 2 vezes. Só gasta quando quem usa
+  pede revisão.
 - Pronto quando: "corrige e pede revisão" traz o veredito no aviso final.
 
 ### 4. O Blog no mesmo motor
