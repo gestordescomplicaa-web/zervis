@@ -326,6 +326,40 @@ class ControladorDesktop:
             self._driver = detectar_driver()
         return self._driver
 
+    def aviso_mouse(self) -> str:
+        caps = self.driver.capacidades()
+        if caps.plataforma == "linux" and not caps.mouse:
+            return (
+                "Movimento do cursor, janelas, teclado, atalhos e print prontos. "
+                "Para cliques de mouse no Wayland, instale ydotool: "
+                "sudo pacman -S ydotool && systemctl --user enable --now ydotool.service"
+            )
+        if caps.plataforma == "macos" and not caps.mouse:
+            return "Para cliques de mouse no macOS, instale cliclick (brew install cliclick)."
+        return ""
+
+    def contexto_para_cerebro(self) -> str:
+        """Bloco enxuto injetado nos pedidos quando o Controle do PC está ATIVO."""
+        if not self.permissao.valida():
+            return ""
+        restam = max(1, round(self.permissao.segundos_restantes() / 60))
+        escopo = (
+            f" | apps permitidos: {', '.join(self.permissao.apps_permitidos)}"
+            if self.permissao.apps_permitidos
+            else ""
+        )
+        ativa = self.driver.janela_ativa()
+        foco = (
+            f" | janela em foco: {ativa.app} ({navegador.mascarar(ativa.titulo)[:60]})"
+            if ativa
+            else ""
+        )
+        return (
+            f"[Controle do PC ATIVO — restam ~{restam} min{escopo}{foco}. "
+            "Quem usa já autorizou operar o computador: use pc_janelas, pc_tela e pc_agir em lote "
+            "diretamente, sem chamar pc_controle_iniciar de novo.]"
+        )
+
     def estado(self) -> dict[str, Any]:
         caps = self.driver.capacidades().para_dict()
         ativa = self.driver.janela_ativa()
@@ -342,6 +376,7 @@ class ControladorDesktop:
                 else None
             ),
             "capacidades": caps,
+            "aviso_mouse": self.aviso_mouse(),
         }
 
     def janelas(self) -> list[dict[str, Any]]:

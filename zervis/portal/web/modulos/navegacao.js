@@ -5,12 +5,9 @@ import { desenharModoFala, desenharVozRemota } from "./voz.js";
 import { $, ESTADOS, NO_PC, PAGINAS, api, cabeca, cachePaginas, conteudo, encher, esc, fecharTerminalTela, gravacoes, relogioSessoes } from "../painel.js";
 import { compartilhado, carregadas } from "./estado.js";
 
-// --- navegação e batimento ---
-
-// Páginas pouco usadas carregam sob demanda: o painel abre leve (docs/plano-painel.md).
 /** @type {Record<string, string>} */
-const SOB_DEMANDA = {"atividade":"/paginas/atividade.js","melhorias":"/paginas/melhorias.js","conectores":"/paginas/conectores.js","apps":"/paginas/apps.js","skills":"/paginas/skills.js","memoria":"/paginas/memoria.js","atendimento":"/paginas/atendimento.js","sessoes":"/paginas/sessoes.js","inicio":"/paginas/inicio.js","foco":"/paginas/foco.js","automacoes":"/paginas/automacoes.js","modelos":"/paginas/modelos.js","perfil":"/paginas/perfil.js","configurar":"/paginas/configurar.js","voz":"/paginas/voz.js","atualizacoes":"/paginas/atualizacoes.js","modulos":"/paginas/modulos.js","pesquisas":"/paginas/pesquisas.js","projetos3d":"/paginas/projetos3d.js","camera":"/paginas/camera.js","dispositivos":"/paginas/dispositivos.js","impressora":"/paginas/impressora.js","tv":"/paginas/tv.js","marketing":"/paginas/marketing.js","empresas":"/paginas/empresas.js","prospeccao":"/paginas/prospeccao.js","ajustes":"/paginas/ajustes.js"};
-const CHEIAS = ["sessoes", "melhorias", "inicio"]; // páginas sem margem, que ocupam a tela
+const SOB_DEMANDA = {"atividade":"/paginas/atividade.js","melhorias":"/paginas/melhorias.js","conectores":"/paginas/conectores.js","apps":"/paginas/apps.js","skills":"/paginas/skills.js","memoria":"/paginas/memoria.js","atendimento":"/paginas/atendimento.js","sessoes":"/paginas/sessoes.js","inicio":"/paginas/inicio.js","foco":"/paginas/foco.js","automacoes":"/paginas/automacoes.js","modelos":"/paginas/modelos.js","perfil":"/paginas/perfil.js","configurar":"/paginas/configurar.js","voz":"/paginas/voz.js","atualizacoes":"/paginas/atualizacoes.js","modulos":"/paginas/modulos.js","pesquisas":"/paginas/pesquisas.js","projetos3d":"/paginas/projetos3d.js","camera":"/paginas/camera.js","dispositivos":"/paginas/dispositivos.js","impressora":"/paginas/impressora.js","tv":"/paginas/tv.js","pc":"/paginas/pc.js","marketing":"/paginas/marketing.js","empresas":"/paginas/empresas.js","prospeccao":"/paginas/prospeccao.js","ajustes":"/paginas/ajustes.js"};
+const CHEIAS = ["sessoes", "melhorias", "inicio"];
 /** @type {Record<string, string[]>} */
 const DEPENDENCIAS = {
  sessoes: ['/vendor/xterm/xterm.js', '/vendor/xterm/addon-fit.js'],
@@ -37,8 +34,7 @@ function carregarEstilo(caminho) {
   document.head.appendChild(estilo);
  }));
 }
-/** Um módulo do painel, sob demanda (o navegador guarda: a segunda vez não busca de novo).
- * @param {string} caminho @returns {Promise<unknown>} */
+/** @param {string} caminho @returns {Promise<unknown>} */
 const carregarModulo = (caminho) => import(caminho).catch(() => { throw new Error("Página indisponível."); });
 /** @param {string} nome */
 export async function carregarPagina(nome) {
@@ -46,15 +42,13 @@ export async function carregarPagina(nome) {
   await carregarEstilo("/vendor/xterm/xterm.css");
   await carregarEstilo("/sessoes.css");
  }
- // A biblioteca do terminal (xterm) é um script comum; as páginas, módulos.
  for (const caminho of DEPENDENCIAS[nome] || []) await carregarScript(caminho);
  await carregarModulo(SOB_DEMANDA[nome]);
 }
 
-const SEM_GUARDA = [...CHEIAS, "atendimento", "configurar", "pesquisas", "projetos3d", "camera", "dispositivos", "impressora", "tv", "marketing", "empresas", "prospeccao", "modulos", "ajustes"];
+const SEM_GUARDA = [...CHEIAS, "atendimento", "configurar", "pesquisas", "projetos3d", "camera", "dispositivos", "impressora", "tv", "pc", "marketing", "empresas", "prospeccao", "modulos", "ajustes"];
 
-/** Desenha uma página no conteúdo e liga o que depende dela.
- * @param {string} secao @param {string} html */
+/** @param {string} secao @param {string} html */
 function mostrarPagina(secao, html) {
   conteudo.innerHTML = CHEIAS.includes(secao) ? html : `<div class="secao">${html}</div>`;
   if (secao === "modelos") { carregadas.desenharChave(); carregadas.desenharEscuta(); carregadas.desenharAcesso(); carregadas.desenharContas(); }
@@ -62,7 +56,6 @@ function mostrarPagina(secao, html) {
   encher();
 }
 
-/** A pessoa está digitando na página: trocar o desenho apagaria o que ela escreveu. */
 function editando() {
   const a = document.activeElement;
   return !!a && conteudo.contains(a) && a.matches("input, textarea, select, [contenteditable]");
@@ -70,7 +63,6 @@ function editando() {
 
 export async function abrir() {
   const vez = ++compartilhado.navegacao;
-  // A Conversa virou o Início (ADR 0136): o endereço antigo leva a ele.
   if (location.hash === "#conversa") history.replaceState(null, "", "#inicio");
   const nome = (location.hash || "#inicio").slice(1);
   const secao = PAGINAS[nome] || SOB_DEMANDA[nome] || nome === "imersao" ? nome : "inicio";

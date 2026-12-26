@@ -53,6 +53,28 @@ PAGINAS: dict[str, Pagina] = {
         ("tela_ver", "tela_agir", "tela_explicar"),
         ("imersao", "holograma", "cena"),
     ),
+    "pc": Pagina(
+        "Controle do PC",
+        "ativa ou desativa o controle do computador (Modo Skydive), mostra as janelas abertas, "
+        "captura a tela e permite que o Zé opere mouse, teclado e apps pelos comandos de voz",
+        ("pc_estado", "pc_janelas", "pc_arvore", "pc_tela"),
+        (
+            "pc",
+            "computador",
+            "desktop",
+            "janela",
+            "janelas",
+            "mouse",
+            "ponteiro",
+            "cursor",
+            "teclado",
+            "clicar",
+            "digitar",
+            "skydive",
+            "atalho",
+            "clipboard",
+        ),
+    ),
     "foco": Pagina(
         "Foco",
         "as frentes de trabalho de quem usa: a atual, as ativas, as paradas e as ideias",
