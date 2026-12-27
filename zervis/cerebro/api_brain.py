@@ -224,6 +224,17 @@ def para_anthropic(
     return saida
 
 
+def _blocos_anthropic(texto: str, imgs: Any) -> Any:
+    if not (isinstance(imgs, list) and imgs):
+        return texto
+    blocos: list[dict[str, Any]] = [{"type": "text", "text": texto}] if texto else []
+    for mime, b64 in imgs:
+        blocos.append(
+            {"type": "image", "source": {"type": "base64", "media_type": mime, "data": b64}}
+        )
+    return blocos
+
+
 def _mensagens_anthropic(mensagens: list[dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
     """Traduz o histórico interno (formato OpenAI) para `(system, messages)` da Anthropic."""
     sistema_partes: list[str] = []
@@ -235,21 +246,7 @@ def _mensagens_anthropic(mensagens: list[dict[str, Any]]) -> tuple[str, list[dic
                 sistema_partes.append(texto)
             continue
         if papel == "tool":
-            texto_res = str(msg.get("content") or "")
-            imgs = msg.get("_imagens")
-            conteudo_res: Any = texto_res
-            if isinstance(imgs, list) and imgs:
-                blocos_res: list[dict[str, Any]] = []
-                if texto_res:
-                    blocos_res.append({"type": "text", "text": texto_res})
-                for mime, b64 in imgs:
-                    blocos_res.append(
-                        {
-                            "type": "image",
-                            "source": {"type": "base64", "media_type": mime, "data": b64},
-                        }
-                    )
-                conteudo_res = blocos_res
+            conteudo_res = _blocos_anthropic(str(msg.get("content") or ""), msg.get("_imagens"))
             bloco = {
                 "type": "tool_result",
                 "tool_use_id": str(msg.get("tool_call_id") or ""),
@@ -292,7 +289,8 @@ def _mensagens_anthropic(mensagens: list[dict[str, Any]]) -> tuple[str, list[dic
                 )
             saida.append({"role": "assistant", "content": blocos})
             continue
-        saida.append({"role": papel or "user", "content": str(msg.get("content") or "")})
+        conteudo_usr = _blocos_anthropic(str(msg.get("content") or ""), msg.get("_imagens"))
+        saida.append({"role": papel or "user", "content": conteudo_usr})
     return "\n\n".join(sistema_partes), saida
 
 
@@ -365,6 +363,7 @@ class ApiBrain(ClaudeBrain):
         self.ferramentas_openai: list[dict[str, Any]] = []
         self.ferramentas_anthropic: list[dict[str, Any]] = []
         self.mensagens: list[dict[str, Any]] = []
+        self._imagem_proxima: tuple[str, str] | None = None
         self._parar = False
 
     async def start(self, persona: str, aprovar: Aprovar | None = None) -> None:
@@ -561,8 +560,25 @@ class ApiBrain(ClaudeBrain):
         inicio_turno = len(self.mensagens)
         try:
             await self._preparar()
+            img_ini, self._imagem_proxima = self._imagem_proxima, None
+            texto_usr = f"{carimbo()} {texto}"
+            msg_usr: dict[str, Any] = {"role": "user", "content": texto_usr}
+            if img_ini is not None:
+                mime_i, b64_i = img_ini
+                if self.formato == "anthropic":
+                    msg_usr["_imagens"] = [img_ini]
+                else:
+                    msg_usr["content"] = [
+                        {"type": "text", "text": texto_usr},
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": f"data:{mime_i};base64,{b64_i}", "detail": "high"},
+                        },
+                    ]
+                if self.de_fora is not None and not self.fonte_de_fora:
+                    self.fonte_de_fora = self.de_fora("mcp__jarvis__pc_tela") or "tela"
             self.mensagens = aparar(
-                [*self.mensagens, {"role": "user", "content": f"{carimbo()} {texto}"}],
+                [*self.mensagens, msg_usr],
                 HISTORICO,
                 max_imagens=self.max_imagens,
             )

@@ -38,6 +38,7 @@ from zervis.cerebro.base import Aprovar, Brain, EventoCerebro, Fim, Texto
 from zervis.cerebro.ferramentas import desktop as g_desktop
 from zervis.config import Config
 from zervis.sistema import desktop as desktop_pc
+from zervis.sistema import desktop_visao
 from zervis.sistema.desktop import ControladorDesktop, DesktopErro
 from zervis.sistema.desktop_drivers import DriverErro
 
@@ -65,8 +66,9 @@ PERSONA_SKYDIVE = (
     "Você é o Zérvis operando o computador em Modo Skydive (controle já autorizado).\n"
     "Responda sempre em português do Brasil, em 1 frase curta e direta.\n"
     "Regras:\n"
-    "1. Você já recebe janelas abertas e cursor. Chame `pc_tela` só quando precisar ver a tela "
-    "(traz mira vermelha e escala).\n"
+    "1. Você já recebe janelas, cursor e, quando anexada, a imagem atual da tela (com mira "
+    "vermelha e escala 0..1000). Com imagem anexada, aja direto com `pc_agir` sem chamar "
+    "`pc_tela` antes.\n"
     "2. Agrupe até 12 passos num único `pc_agir` (`focar`, `workspace`, `clicar`, `mover`, "
     "`digitar`, `tecla`, `atalho`, `rolar`, `esperar`, `abrir_app`), sempre com `escala: 'norm'` "
     "(0..1000). Em 1 passo simples, use `ver_depois: false`; só afirme que enviou após confirmar "
@@ -521,14 +523,30 @@ class ComSkydive:
                     else:
                         plano = skydive_missoes.plano_local_de_missao(pedido_limpo)
                 bloco_plano = f"{plano.formatar_prompt()}\n" if plano is not None else ""
+                ativa = None
+                with contextlib.suppress(DesktopErro, DriverErro):
+                    ativa = await asyncio.to_thread(self._ctrl.driver.janela_ativa)
+                janela_ini = f"{ativa.app}: {ativa.titulo}" if ativa is not None else ""
+                quadro_ini: desktop_visao.QuadroTela | None = None
+                janela_ok = ativa is None or self._ctrl.permissao.app_autorizado(
+                    ativa.app, ativa.titulo
+                )
+                if isinstance(ex, api_brain.ApiBrain) and janela_ok:
+                    with contextlib.suppress(DesktopErro, DriverErro, OSError):
+                        _, q = await asyncio.to_thread(self._ctrl.tela_rapida_em_memoria)
+                        if q.escala.largura_modelo > 0 and q.escala.altura_modelo > 0:
+                            quadro_ini = q
+                bloco_visao = (
+                    f"[Tela atual já anexada ({quadro_ini.escala.largura_modelo}x"
+                    f"{quadro_ini.escala.altura_modelo}, mira vermelha no cursor; "
+                    "aja direto com pc_agir em escala='norm' 0..1000 sem chamar pc_tela antes)]\n"
+                    if quadro_ini is not None
+                    else ""
+                )
                 pedido_enxuto = (
-                    f"{prefixo}{bloco_plano}"
+                    f"{prefixo}{bloco_visao}{bloco_plano}"
                     f"Pedido atual (execute somente isto e pare ao concluir): {pedido_limpo}"
                 )
-                janela_ini = ""
-                with contextlib.suppress(DesktopErro, DriverErro):
-                    if ativa := await asyncio.to_thread(self._ctrl.driver.janela_ativa):
-                        janela_ini = f"{ativa.app}: {ativa.titulo}"
                 vigia_deriva = VigiaDeriva(
                     pedido_limpo,
                     janela_ini,
@@ -536,6 +554,11 @@ class ComSkydive:
                 )
                 narrador = skydive_missoes.NarradorSkydive(plano=plano)
                 if isinstance(ex, api_brain.ApiBrain):
+                    ex._imagem_proxima = (
+                        (quadro_ini.mime, quadro_ini.base64_dados)
+                        if quadro_ini is not None
+                        else None
+                    )
                     ex.apos_rodada = vigia_deriva.verificar
                     ex.narrar_rodada = narrador.narrar
                 pendente: list[str] = []
@@ -561,6 +584,7 @@ class ComSkydive:
                     erro_ex = "falha_skydive"
                 finally:
                     if isinstance(ex, api_brain.ApiBrain):
+                        ex._imagem_proxima = None
                         ex.apos_rodada = None
                         ex.narrar_rodada = None
                 usadas = list(getattr(ex, "ferramentas_usadas", []))

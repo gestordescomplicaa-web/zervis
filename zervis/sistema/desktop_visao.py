@@ -108,16 +108,25 @@ def _marcar_cursor(img: Any, mx: int, my: int) -> None:
     desenho.line((mx, my - r - 4, mx, my + r + 4), fill=(255, 59, 48), width=2)
 
 
-def preparar_quadro(
-    caminho: Path,
+def _mime_bruto(dados: bytes) -> str:
+    if dados[:2] == b"\xff\xd8":
+        return "image/jpeg"
+    if dados[:4] == b"RIFF" and dados[8:12] == b"WEBP":
+        return "image/webp"
+    return "image/png"
+
+
+def preparar_quadro_bytes(
+    bruto: bytes,
     *,
+    caminho: str = "<mem>",
     max_largura: int = MAX_LARGURA_MODELO,
     qualidade: int = QUALIDADE_JPEG,
     cursor: tuple[int, int] | None = None,
     tamanho_logico: tuple[int, int] | None = None,
+    otimizar: bool = True,
 ) -> QuadroTela:
-    """Gera a cópia leve da tela para visão do modelo (JPEG redimensionado + escala exata)."""
-    bruto = caminho.read_bytes()
+    """Prepara uma cópia leve da tela direto em memória (sem escrita nem leitura em disco)."""
     try:
         from PIL import Image
 
@@ -139,10 +148,10 @@ def preparar_quadro(
                 if 0 <= mx < largura_modelo and 0 <= my < altura_modelo:
                     _marcar_cursor(img, mx, my)
             buf = io.BytesIO()
-            img.save(buf, format="JPEG", quality=qualidade, optimize=True)
+            img.save(buf, format="JPEG", quality=qualidade, optimize=otimizar)
             saida = buf.getvalue()
             return QuadroTela(
-                caminho=str(caminho),
+                caminho=caminho,
                 mime="image/jpeg",
                 base64_dados=base64.b64encode(saida).decode("ascii"),
                 escala=escala,
@@ -152,12 +161,31 @@ def preparar_quadro(
         largura, altura = _dimensoes_png(bruto)
         escala = EscalaTela(largura, altura, largura, altura)
         return QuadroTela(
-            caminho=str(caminho),
-            mime="image/png",
+            caminho=caminho,
+            mime=_mime_bruto(bruto),
             base64_dados=base64.b64encode(bruto).decode("ascii"),
             escala=escala,
             bytes_modelo=len(bruto),
         )
+
+
+def preparar_quadro(
+    caminho: Path,
+    *,
+    max_largura: int = MAX_LARGURA_MODELO,
+    qualidade: int = QUALIDADE_JPEG,
+    cursor: tuple[int, int] | None = None,
+    tamanho_logico: tuple[int, int] | None = None,
+) -> QuadroTela:
+    """Gera a cópia leve da tela para visão do modelo (JPEG redimensionado + escala exata)."""
+    return preparar_quadro_bytes(
+        caminho.read_bytes(),
+        caminho=str(caminho),
+        max_largura=max_largura,
+        qualidade=qualidade,
+        cursor=cursor,
+        tamanho_logico=tamanho_logico,
+    )
 
 
 def trajetoria_suave(
