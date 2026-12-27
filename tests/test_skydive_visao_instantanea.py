@@ -237,6 +237,92 @@ def test_escala_norm_dentro_do_passo_nao_cai_em_imagem_1024x576(tmp_path: Path) 
     assert drv.cliques == [(148, 553)]
 
 
+def test_clicar_sem_coords_apos_mover_e_arrastar_com_ydotool(tmp_path: Path) -> None:
+    """Regressão real (Kdenlive): `mover` + `clicar` sem x/y e `arrastar` devem funcionar."""
+    drv = _DriverMemoria()
+    botoes: list[tuple[str, bool]] = []
+    movimentos: list[tuple[int, int]] = []
+
+    def _mover(x: int, y: int) -> None:
+        movimentos.append((x, y))
+
+    def _botao_mouse(botao: str = "esquerdo", *, pressionar: bool) -> None:
+        botoes.append((botao, pressionar))
+
+    drv.mover = _mover  # type: ignore[method-assign]
+    drv.botao_mouse = _botao_mouse  # type: ignore[attr-defined]
+    ctrl = ControladorDesktop(drv, pasta_prints=tmp_path, dormir=lambda _s: None)
+    ctrl.iniciar_controle(duracao_s=300)
+    ctrl.tela_rapida_em_memoria()
+
+    res = ctrl.executar_lote(
+        [
+            {"acao": "mover", "x": 500, "y": 500},
+            {"acao": "clicar", "botao": "esquerdo"},
+            {"acao": "arrastar", "x": 200, "y": 300, "destino_x": 600, "destino_y": 700},
+        ],
+        escala="norm",
+    )
+    assert res.ok is True
+    assert drv.cliques == [(960, 540)]
+    assert botoes == [("esquerdo", True), ("esquerdo", False)]
+    assert movimentos[-1] == (1152, 756)
+
+    # DriverLinux.botao_mouse usa códigos 0x40 (down) / 0x80 (up) no ydotool
+    cmds: list[list[str]] = []
+
+    def _rodar_lin(cmd: list[str], **_kw: Any) -> subprocess.CompletedProcess[str]:
+        cmds.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    drv_lin = DriverLinux(
+        rodar=_rodar_lin,
+        achar_bin=lambda b: f"/usr/bin/{b}" if b == "ydotool" else None,
+        socket_ydotool_fn=lambda: True,
+    )
+    drv_lin.botao_mouse("esquerdo", pressionar=True)
+    drv_lin.botao_mouse("esquerdo", pressionar=False)
+    assert drv_lin.mover_relativo(12, -8) is True
+    assert cmds == [
+        ["ydotool", "click", "0x40"],
+        ["ydotool", "click", "0x80"],
+        ["ydotool", "mousemove", "-x", "12", "-y", "-8"],
+    ]
+
+
+def test_maximizar_e_redimensionar_janela_via_hyprctl(tmp_path: Path) -> None:
+    """Regressão real (diálogo pequeno do Kdenlive): maximizar e redimensionar nativos."""
+    cmds: list[list[str]] = []
+
+    def _rodar_hypr(cmd: list[str], **_kw: Any) -> subprocess.CompletedProcess[str]:
+        cmds.append(cmd)
+        if len(cmd) >= 3 and cmd[2] in ("fullscreen", "resizeactive", "centerwindow"):
+            return subprocess.CompletedProcess(cmd, 7, "hl.dispatch: expected lua", "")
+        return subprocess.CompletedProcess(cmd, 0, "ok", "")
+
+    drv_h = DriverLinux(
+        rodar=_rodar_hypr,
+        achar_bin=lambda b: f"/usr/bin/{b}" if b == "hyprctl" else None,
+    )
+    drv_h.maximizar_janela()
+    drv_h.redimensionar_janela(1280, 800)
+    assert any('hl.dsp.window.fullscreen({mode="maximized", action="toggle"})' in c for c in cmds)
+    assert any("hl.dsp.window.resize({x=1280, y=800, relative=false})" in c for c in cmds)
+    assert any("hl.dsp.window.center()" in c for c in cmds)
+
+    drv = _DriverMemoria()
+    chamados: list[tuple[Any, ...]] = []
+    drv.maximizar_janela = lambda: chamados.append(("max",))  # type: ignore[attr-defined]
+    drv.redimensionar_janela = lambda w, h: chamados.append(("red", w, h))  # type: ignore[attr-defined]
+    ctrl = ControladorDesktop(drv, pasta_prints=tmp_path, dormir=lambda _s: None)
+    ctrl.iniciar_controle(duracao_s=300)
+    res = ctrl.executar_lote(
+        [{"acao": "redimensionar", "largura": 1280, "altura": 800}, {"acao": "maximizar"}]
+    )
+    assert res.ok is True
+    assert chamados == [("red", 1280, 800), ("max",)]
+
+
 def test_tela_rapida_em_memoria_faz_fallback_para_disco_quando_indisponivel(tmp_path: Path) -> None:
     drv = _DriverMemoria(bytes_tela=b"")
     # Grava PNG/JPEG real no fallback de disco
