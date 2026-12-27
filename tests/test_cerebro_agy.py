@@ -176,7 +176,7 @@ def test_servidor_do_plugin_sai_fora_do_ze(
     assert capsys.readouterr().err.strip() == agy_ferramentas.FORA
 
 
-def test_permissao_so_desta_vez() -> None:
+def test_permissao_so_desta_vez(tmp_path: Path) -> None:
     opcoes = [
         {"optionId": "sempre", "kind": "allow_always"},
         {"optionId": "sim", "kind": "allow_once"},
@@ -187,6 +187,47 @@ def test_permissao_so_desta_vez() -> None:
     assert agy.escolha_de_permissao(do_ze)["outcome"]["optionId"] == "sim"
     assert agy.escolha_de_permissao(outra)["outcome"]["optionId"] == "nao"
     assert agy.escolha_de_permissao({"toolCall": {}}) == {"outcome": {"outcome": "cancelled"}}
+
+    # Leitura de captura de tela em desktop/prints/ é permitida; fora, escrita ou não-imagem, não.
+    prints = tmp_path / "desktop" / "prints"
+    prints.mkdir(parents=True)
+    foto = prints / "pc-123.png"
+    foto.write_bytes(b"\x89PNG\r\n\x1a\n")
+    ler_print = {
+        "toolCall": {"kind": "read", "rawInput": {"Path": str(foto)}},
+        "options": opcoes,
+    }
+    ler_por_location = {
+        "toolCall": {"kind": "read", "locations": [{"path": str(foto)}], "rawInput": {}},
+        "options": opcoes,
+    }
+    ler_fora = {
+        "toolCall": {"kind": "read", "rawInput": {"Path": str(tmp_path / "segredo.png")}},
+        "options": opcoes,
+    }
+    traversal = {
+        "toolCall": {"kind": "read", "rawInput": {"Path": str(prints / ".." / "segredo.png")}},
+        "options": opcoes,
+    }
+    nao_imagem = {
+        "toolCall": {"kind": "read", "rawInput": {"Path": str(prints / "notas.txt")}},
+        "options": opcoes,
+    }
+    editar_print = {
+        "toolCall": {"kind": "edit", "rawInput": {"Path": str(foto), "Content": "x"}},
+        "options": opcoes,
+    }
+    assert agy.escolha_de_permissao(ler_print, pasta_prints=prints)["outcome"]["optionId"] == "sim"
+    assert (
+        agy.escolha_de_permissao(ler_por_location, pasta_prints=prints)["outcome"]["optionId"]
+        == "sim"
+    )
+    assert agy.escolha_de_permissao(ler_fora, pasta_prints=prints)["outcome"]["optionId"] == "nao"
+    assert agy.escolha_de_permissao(traversal, pasta_prints=prints)["outcome"]["optionId"] == "nao"
+    assert agy.escolha_de_permissao(nao_imagem, pasta_prints=prints)["outcome"]["optionId"] == "nao"
+    assert (
+        agy.escolha_de_permissao(editar_print, pasta_prints=prints)["outcome"]["optionId"] == "nao"
+    )
 
 
 def test_erros_do_agy_sao_codigos_sem_conteudo() -> None:

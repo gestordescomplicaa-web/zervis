@@ -28,6 +28,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
+from zervis import lugares
 from zervis.cerebro import agy_ferramentas, contas
 from zervis.cerebro.base import Aprovar, EventoCerebro, Fim, Texto
 from zervis.cerebro.claude import carimbo
@@ -218,13 +219,52 @@ def instalar_plugin(pasta: Path = PLUGIN, python: str = sys.executable) -> None:
         temporario.replace(arquivo)
 
 
-def escolha_de_permissao(dados: dict[str, Any]) -> dict[str, Any]:
+_EXTENSOES_PRINT = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+_CHAVES_CAMINHO = ("Path", "AbsolutePath", "path", "file_path", "filePath")
+_CHAVES_ESCRITA = frozenset(
+    {"Content", "content", "Replacement", "Edits", "CommandLine", "command"}
+)
+
+
+def _eh_leitura_de_print(pedido: dict[str, Any], pasta_prints: Path | None = None) -> bool:
+    """True apenas para leitura (read) de uma captura de tela dentro de `desktop/prints/`."""
+    kind = str(pedido.get("kind") or "").strip().lower()
+    if kind and kind != "read":
+        return False
+    entrada = pedido.get("rawInput")
+    if isinstance(entrada, dict) and any(k in entrada for k in _CHAVES_ESCRITA):
+        return False
+    caminho_str = ""
+    if isinstance(entrada, dict):
+        for chave in _CHAVES_CAMINHO:
+            if valor := str(entrada.get(chave) or "").strip():
+                caminho_str = valor
+                break
+    if not caminho_str:
+        locais = pedido.get("locations")
+        if isinstance(locais, list) and locais and isinstance(locais[0], dict):
+            caminho_str = str(locais[0].get("path") or "").strip()
+    if not caminho_str:
+        return False
+    base = (pasta_prints or (lugares.ESTADO / "desktop" / "prints")).resolve()
+    try:
+        alvo = Path(caminho_str).expanduser().resolve()
+    except (OSError, ValueError):
+        return False
+    return alvo.suffix.lower() in _EXTENSOES_PRINT and alvo.is_relative_to(base)
+
+
+def escolha_de_permissao(
+    dados: dict[str, Any], *, pasta_prints: Path | None = None
+) -> dict[str, Any]:
     """A resposta a um `session/request_permission`: a ferramenta do Zé segue (a aprovação é aqui,
-    na chamada); as do agy, não. Sempre só desta vez: nada fica gravado nas regras dele."""
+    na chamada), assim como a leitura somente-imagem de capturas em `desktop/prints/`; as demais
+    ferramentas do agy são recusadas. Sempre só desta vez: nada fica gravado nas regras dele."""
     pedido = dados.get("toolCall") or {}
     entrada = pedido.get("rawInput") or {}
     do_ze = isinstance(entrada, dict) and entrada.get("ServerName") == SERVIDOR
-    tipo = "allow_once" if do_ze else "reject_once"
+    permitido = do_ze or _eh_leitura_de_print(pedido, pasta_prints)
+    tipo = "allow_once" if permitido else "reject_once"
     opcao = next((o for o in dados.get("options") or [] if o.get("kind") == tipo), None)
     if opcao is None:
         return {"outcome": {"outcome": "cancelled"}}
