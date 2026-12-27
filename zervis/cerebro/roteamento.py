@@ -86,7 +86,7 @@ MODELO_PADRAO_PROVEDOR: dict[str, str] = {
     "codex": "",
     "claude": "claude-sonnet-5-5",
     "opencode": "",
-    "gemini_api": "gemini-2.5-flash",
+    "gemini_api": "gemini-3-flash-preview",
     "anthropic_api": "claude-sonnet-4-5",
     "openai": "gpt-4o",
     "openrouter": "google/gemini-2.5-flash",

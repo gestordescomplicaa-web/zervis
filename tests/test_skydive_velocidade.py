@@ -436,8 +436,8 @@ def test_skydive_prefere_api_direta_sem_thinking_e_cai_para_agy(
     ex = skydive.criar_executor_enxuto(cfg, tmp_path / "sky", ctrl)
     assert isinstance(ex, api_brain.ApiBrain)
     assert ex.provedor_api == "gemini_api"
-    assert ex.modelo == "gemini-2.5-flash"
-    assert ex.raciocinio == "none"
+    assert ex.modelo == "gemini-3-flash-preview"
+    assert ex.raciocinio == "minimal"
     assert ex.max_imagens == 1
 
     # Com orçamento estourado, cai limpo pro Antigravity enxuto
@@ -471,10 +471,10 @@ def test_api_brain_envia_imagem_de_ferramenta_poda_e_passa_reasoning_effort(
     mcp = {"jarvis": create_sdk_mcp_server(name="jarvis", tools=[pc_tela])}
     brain = api_brain.ApiBrain(
         "gemini_api",
-        "gemini-2.5-flash",
+        "gemini-3-flash-preview",
         tmp_path,
         chave="sk-gem",
-        raciocinio="none",
+        raciocinio="minimal",
         max_imagens=1,
         mcp=mcp,
         livres=["mcp__jarvis__pc_tela"],
@@ -491,6 +491,9 @@ def test_api_brain_envia_imagem_de_ferramenta_poda_e_passa_reasoning_effort(
                                 {
                                     "index": 0,
                                     "id": "c1",
+                                    "extra_content": {
+                                        "google": {"thought_signature": "SIG_ROUND_1"}
+                                    },
                                     "function": {"name": "pc_tela", "arguments": "{}"},
                                 }
                             ]
@@ -538,9 +541,18 @@ def test_api_brain_envia_imagem_de_ferramenta_poda_e_passa_reasoning_effort(
         return txt
 
     assert asyncio.run(rodar()) == "Vi a segunda tela."
-    assert corpos[0]["reasoning_effort"] == "none"
-    # Na 2ª rodada recebeu a 1ª imagem como image_url
+    assert corpos[0]["reasoning_effort"] == "minimal"
+    # Na 2ª rodada preservou extra_content.google.thought_signature (obrigatório no Gemini 3)
     msgs_r2 = corpos[1]["messages"]
+    assert any(
+        m.get("role") == "assistant"
+        and any(
+            tc.get("extra_content") == {"google": {"thought_signature": "SIG_ROUND_1"}}
+            for tc in m.get("tool_calls") or []
+        )
+        for m in msgs_r2
+    )
+    # Na 2ª rodada recebeu a 1ª imagem como image_url
     assert any(
         isinstance(m.get("content"), list)
         and any(

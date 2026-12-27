@@ -188,7 +188,7 @@ def test_catalogo_config_orcamento_e_via_rapida_gemini(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cfg = carregar(tmp_path / "nao-existe.toml")
-    assert cfg["cerebro"]["modelo_gemini_api"] == "gemini-2.5-flash"
+    assert cfg["cerebro"]["modelo_gemini_api"] == "gemini-3-flash-preview"
     assert cfg["cerebro"]["modelo_openrouter"] == "google/gemini-2.5-flash"
     assert cfg["cerebro"]["modelo_openai"] == "gpt-4o"
 
@@ -210,10 +210,15 @@ def test_catalogo_config_orcamento_e_via_rapida_gemini(
     brain = catalogo.criar("gemini_api", cfg, tmp_path / "c")
     assert isinstance(brain, ApiBrain)
     assert brain.provedor_api == "gemini_api"
-    assert brain.modelo == "gemini-2.5-flash"
+    assert brain.modelo == "gemini-3-flash-preview"
+
+    # Modelos legados 2.5 salvos em modelos.json migram automaticamente para Gemini 3
+    arq_modelos = tmp_path / "modelos.json"
+    arq_modelos.write_text(json.dumps({"gemini_api": "gemini-2.5-flash-lite"}))
+    assert catalogo.ler_modelos(arq_modelos)["gemini_api"] == "gemini-3.5-flash-lite"
 
     motor = rapido.criar_motor(
-        {**cfg["via_rapida"], "motor": "gemini", "modelo": "gemini-2.5-flash"},
+        {**cfg["via_rapida"], "motor": "gemini", "modelo": "gemini-3-flash-preview"},
         tmp_path / "rapido",
     )
     assert isinstance(motor, MotorOpenAI)

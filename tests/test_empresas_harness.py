@@ -231,12 +231,12 @@ def test_atendimento_cerebro_suporta_antigravity_e_gemini(
         "motor": "antigravity",
         "modelo": "claude-sonnet-5-5-low",
     }
-    assert at_cerebro.validar("gemini|gemini-2.5-flash") == {
+    assert at_cerebro.validar("gemini|gemini-3-flash-preview") == {
         "motor": "gemini",
-        "modelo": "gemini-2.5-flash",
+        "modelo": "gemini-3-flash-preview",
     }
     assert "Antigravity" in at_cerebro.nome({"motor": "antigravity", "modelo": ""})
-    assert "Gemini API" in at_cerebro.nome({"motor": "gemini", "modelo": "gemini-2.5-flash"})
+    assert "Gemini API" in at_cerebro.nome({"motor": "gemini", "modelo": "gemini-3-flash-preview"})
     titulos = [g["titulo"] for g in at_cerebro.opcoes()]
     assert any("Antigravity" in t for t in titulos)
     assert any("Gemini API" in t for t in titulos)

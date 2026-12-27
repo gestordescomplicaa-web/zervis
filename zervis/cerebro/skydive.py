@@ -40,8 +40,8 @@ FERRAMENTAS_SKYDIVE = frozenset({"pc_tela", "pc_janelas", "pc_agir", "pc_control
 # APIs diretas preferidas no Modo Skydive: HTTP puro sem thinking pesado (~1-2 s/passo) e poda
 # automática de imagens (`max_imagens=1`). Só usadas se houver chave e orçamento mensal livre.
 APIS_SKYDIVE: tuple[tuple[str, str, str], ...] = (
-    ("gemini_api", "gemini-2.5-flash", "none"),
-    ("openrouter", "google/gemini-2.5-flash", "none"),
+    ("gemini_api", "gemini-3-flash-preview", "minimal"),
+    ("openrouter", "google/gemini-2.5-flash", ""),
     ("openai", "gpt-4o-mini", ""),
     ("anthropic_api", "claude-haiku-4-5-20251001", ""),
 )
@@ -159,7 +159,7 @@ def criar_executor_enxuto(
     """Cria o cérebro visual mais rápido disponível para o Skydive.
 
     Ordem de prioridade:
-    1. **API direta ultrarrápida** (`gemini-2.5-flash` sem thinking, `gpt-4o-mini`, `claude-haiku`)
+    1. **API direta ultrarrápida** (`gemini-3-flash-preview` minimal, `gpt-4o-mini`, `claude-haiku`)
        quando houver chave configurada, fora de cooldown e dentro do orçamento mensal de API:
        responde em ~1-2 s/passo e poda imagens antigas automaticamente (`max_imagens=1`).
     2. **Antigravity (`agy` da assinatura)** em modo enxuto (4 ferramentas, `gemini` low) como

@@ -87,11 +87,12 @@ PROVEDORES: dict[str, ProvedorApi] = {
         chave_motor="gemini",
         endereco="https://generativelanguage.googleapis.com/v1beta/openai",
         link="https://aistudio.google.com/apikey",
-        modelo_padrao="gemini-2.5-flash",
+        modelo_padrao="gemini-3-flash-preview",
         modelos_padrao=(
-            ("gemini-2.5-flash", "Gemini 2.5 Flash · recomendado"),
-            ("gemini-2.5-pro", "Gemini 2.5 Pro"),
-            ("gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite"),
+            ("gemini-3-flash-preview", "Gemini 3 Flash · recomendado"),
+            ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite · ultrarrápido"),
+            ("gemini-flash-lite-latest", "Gemini Flash-Lite (sempre atual)"),
+            ("gemini-3.1-pro-preview", "Gemini 3.1 Pro"),
         ),
     ),
     "openrouter": ProvedorApi(
@@ -124,6 +125,13 @@ PROVEDORES: dict[str, ProvedorApi] = {
             ("o4-mini", "o4-mini"),
         ),
     ),
+}
+
+
+MIGRACAO_GEMINI: dict[str, str] = {
+    "gemini-2.5-flash": "gemini-3-flash-preview",
+    "gemini-2.5-flash-lite": "gemini-3.5-flash-lite",
+    "gemini-2.5-pro": "gemini-3.1-pro-preview",
 }
 
 
@@ -585,6 +593,8 @@ class ApiBrain(ClaudeBrain):
                             )
                             if tc.get("id"):
                                 item["id"] = str(tc["id"])
+                            if tc.get("extra_content"):
+                                item["extra_content"] = tc["extra_content"]
                             fn = tc.get("function") or {}
                             if fn.get("name"):
                                 item["function"]["name"] += str(fn["name"])
@@ -693,24 +703,33 @@ async def testar(provedor: str, modelo: str = "", pasta: Path | None = None) -> 
     if not chave:
         return False, f"Chave de API do {info.nome} não configurada."
     alvo = modelo.strip() or info.modelo_padrao
-    if info.formato == "anthropic":
-        corpo: dict[str, Any] = {
-            "model": alvo,
-            "max_tokens": 16,
-            "messages": [{"role": "user", "content": "Responda apenas: ok"}],
-        }
-        url = f"{info.endereco.rstrip('/')}/messages"
-    else:
+    if provedor == "gemini_api":
+        alvo = MIGRACAO_GEMINI.get(alvo, alvo)
+
+    def _montar_corpo(mod: str) -> tuple[str, dict[str, Any]]:
+        if info.formato == "anthropic":
+            return (
+                f"{info.endereco.rstrip('/')}/messages",
+                {
+                    "model": mod,
+                    "max_tokens": 128,
+                    "messages": [{"role": "user", "content": "Responda apenas: ok"}],
+                },
+            )
         campo_max = "max_completion_tokens" if provedor == "openai" else "max_tokens"
-        corpo = {
-            "model": alvo,
+        corpo_req: dict[str, Any] = {
+            "model": mod,
             "messages": [{"role": "user", "content": "Responda apenas: ok"}],
-            campo_max: 16,
+            campo_max: 128,
         }
-        url = f"{info.endereco.rstrip('/')}/chat/completions"
+        if provedor == "gemini_api" and mod == "gemini-3-flash-preview":
+            corpo_req["reasoning_effort"] = "minimal"
+        return f"{info.endereco.rstrip('/')}/chat/completions", corpo_req
+
     cab = {**_cabecalhos(provedor, chave), "Content-Type": "application/json"}
 
     def chamar() -> tuple[bool, str]:
+        url, corpo = _montar_corpo(alvo)
         req = urllib.request.Request(url, json.dumps(corpo).encode(), cab, method="POST")  # noqa: S310
         try:
             with urllib.request.urlopen(req, timeout=20) as resp:  # noqa: S310
