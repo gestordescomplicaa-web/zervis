@@ -98,6 +98,18 @@ TITULOS_SENSIVEIS = re.compile(
 )
 
 
+_TECLAS_POR_LOWER: dict[str, str] = {t.lower(): t for t in TECLAS_SEGURAS}
+
+
+def _normalizar_tecla(bruta: Any) -> str:
+    tecla = str(bruta or "").strip()
+    if not tecla:
+        return ""
+    if tecla in TECLAS_SEGURAS:
+        return tecla
+    return _TECLAS_POR_LOWER.get(tecla.lower(), tecla)
+
+
 class DesktopErro(ValueError):
     """Erro seguro de validação ou política do controle de desktop."""
 
@@ -151,10 +163,10 @@ def _normalizar_atalho(bruto: Any, idx: int) -> list[str]:
     for mod in teclas[:-1]:
         if mod.lower() not in MODIFICADORES:
             raise DesktopErro(f"Passo {idx}: modificador '{mod}' inválido no atalho.")
-    final = teclas[-1]
+    final = _normalizar_tecla(teclas[-1])
     if final not in TECLAS_SEGURAS and not (len(final) == 1 and final.isalnum()):
-        raise DesktopErro(f"Passo {idx}: tecla final '{final}' não permitida no atalho.")
-    return teclas
+        raise DesktopErro(f"Passo {idx}: tecla final '{teclas[-1]}' não permitida no atalho.")
+    return [*teclas[:-1], final]
 
 
 def normalizar_passos(brutos: Any) -> list[dict[str, Any]]:
@@ -193,7 +205,16 @@ def normalizar_passos(brutos: Any) -> list[dict[str, Any]]:
                 {"acao": "redimensionar", "largura": max(320, larg), "altura": max(240, alt)}
             )
         elif acao == "workspace":
-            alvo = str(item.get("alvo") or item.get("numero") or "").strip()
+            bruto_ws = (
+                item.get("alvo")
+                if item.get("alvo") is not None
+                else item.get("numero")
+                if item.get("numero") is not None
+                else item.get("workspace")
+                if item.get("workspace") is not None
+                else item.get("x")
+            )
+            alvo = str(bruto_ws if bruto_ws is not None else "").strip()
             if not re.fullmatch(r"([1-9]\d?|\+1|-1|previous)", alvo):
                 raise DesktopErro(f"Passo {idx}: workspace deve ser número (1..9), '+1' ou '-1'.")
             saida.append({"acao": "workspace", "alvo": alvo})
@@ -247,9 +268,9 @@ def normalizar_passos(brutos: Any) -> list[dict[str, Any]]:
                 raise DesktopErro(f"Passo {idx}: segredo, senha ou cartão bloqueado por segurança.")
             saida.append({"acao": acao, "texto": texto})
         elif acao == "tecla":
-            tecla = str(item.get("tecla") or "").strip()
+            tecla = _normalizar_tecla(item.get("tecla"))
             if tecla not in TECLAS_SEGURAS and not (len(tecla) == 1 and tecla.isalnum()):
-                raise DesktopErro(f"Passo {idx}: tecla '{tecla}' não permitida.")
+                raise DesktopErro(f"Passo {idx}: tecla '{item.get('tecla') or ''}' não permitida.")
             saida.append({"acao": "tecla", "tecla": tecla})
         elif acao == "atalho":
             saida.append({"acao": "atalho", "teclas": _normalizar_atalho(item.get("teclas"), idx)})
