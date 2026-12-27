@@ -29,7 +29,9 @@ def _precisa_conferencia(passos_raw: Any) -> bool:
     )
     if tem_digitar and (tem_envio or "clicar" in acoes):
         return True
-    return len(acoes) >= 4 and any(a in ("clicar", "digitar", "abrir_app") for a in acoes)
+    return len(acoes) >= 4 and any(
+        a in ("clicar", "arrastar", "digitar", "abrir_app") for a in acoes
+    )
 
 
 def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpTool[Any]]:
@@ -139,13 +141,11 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
     @tool(
         "pc_agir",
         "Executa até 12 passos encadeados no computador (estilo Skydive): abrir_app, focar, "
-        "workspace, clicar, mover, rolar, digitar, tecla, atalho, esperar, clipboard_ler e "
-        "clipboard_escrever. O ponteiro desliza suavemente até o alvo. Prefira escala='norm' com "
-        "coordenadas normalizadas 0..1000 (x: 0..1000 horizontal, y: 0..1000 vertical) ou "
-        "escala='imagem' em pixels do print. Quando o lote inclui clicar, digitar ou abrir_app, "
-        "ver_depois=true (padrão) já devolve a nova imagem da tela; em lotes com envio "
-        "(digitar + Return) ou 4+ passos visuais a conferência é sempre retornada — só afirme "
-        "que enviou após confirmar na imagem.",
+        "workspace, clicar (x/y opcionais após mover), arrastar (x/y -> destino_x/destino_y), "
+        "mover, rolar, digitar, tecla, atalho, esperar, clipboard_ler e clipboard_escrever. "
+        "Prefira escala='norm' (0..1000). Quando o lote inclui clicar, arrastar, digitar ou "
+        "abrir_app, ver_depois=true (padrão) devolve o print atualizado — continue encadeando "
+        "rodadas em silêncio até concluir toda a tarefa na tela.",
         {
             "type": "object",
             "properties": {
@@ -165,6 +165,8 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
                             "alvo": {"type": "string"},
                             "x": {"type": "integer"},
                             "y": {"type": "integer"},
+                            "destino_x": {"type": "integer"},
+                            "destino_y": {"type": "integer"},
                             "dx": {"type": "integer"},
                             "dy": {"type": "integer"},
                             "botao": {"type": "string"},
@@ -189,7 +191,7 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
         if "ver_depois" in args:
             ver_depois = bool(args.get("ver_depois")) or _precisa_conferencia(passos_raw)
         else:
-            acoes_visuais = {"clicar", "digitar", "abrir_app"}
+            acoes_visuais = {"clicar", "arrastar", "digitar", "abrir_app"}
             ver_depois = isinstance(passos_raw, list) and any(
                 isinstance(p, dict) and str(p.get("acao", "")).lower() in acoes_visuais
                 for p in passos_raw

@@ -636,6 +636,19 @@ class DriverLinux:
             "sudo pacman -S ydotool && systemctl --user enable --now ydotool.service"
         )
 
+    def botao_mouse(self, botao: str = "esquerdo", *, pressionar: bool) -> None:
+        """Pressiona ou solta um botão do mouse (usado para arrastar janelas e arquivos)."""
+        if self._ydotool_pronto():
+            base = {"esquerdo": 0, "direito": 1, "meio": 2}.get(botao, 0)
+            res = self._rodar(["ydotool", "click", hex((0x40 if pressionar else 0x80) | base)])
+        elif self._tem("xdotool"):
+            acao = "mousedown" if pressionar else "mouseup"
+            res = self._rodar(["xdotool", acao, _BOTAO_XDO.get(botao, "1")])
+        else:
+            raise DriverErro("Arrastar requer ydotool (Wayland) ou xdotool (X11).")
+        if res.returncode != 0:
+            raise DriverErro(f"Falha no botão do mouse: {res.stderr.strip()}")
+
     def rolar(self, dx: int, dy: int, *, x: int | None = None, y: int | None = None) -> None:
         if x is not None and y is not None:
             self.mover(x, y)

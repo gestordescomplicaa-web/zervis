@@ -435,18 +435,19 @@ def test_skydive_prefere_api_direta_sem_thinking_e_cai_para_agy(
     )
     from zervis.cerebro import skydive_live
 
-    ex_live = skydive.criar_executor_enxuto(cfg, tmp_path / "sky-live", ctrl)
-    assert isinstance(ex_live, skydive_live.GeminiLiveBrain)
-    assert ex_live.provedor_api == "gemini_api"
-    assert ex_live.modelo == skydive_live.MODELO_LIVE
-
-    # Quando o Live entra em cooldown (ou permitir_live=False), cai na API HTTP rápida (Degrau 1)
-    ex = skydive.criar_executor_enxuto(cfg, tmp_path / "sky", ctrl, permitir_live=False)
+    # Padrão usa gemini-3-flash-preview com raciocínio 'low' (encadeia missões sem parar)
+    ex = skydive.criar_executor_enxuto(cfg, tmp_path / "sky", ctrl)
     assert isinstance(ex, api_brain.ApiBrain)
     assert ex.provedor_api == "gemini_api"
     assert ex.modelo == "gemini-3-flash-preview"
-    assert ex.raciocinio == "minimal"
+    assert ex.raciocinio == "low"
     assert ex.max_imagens == 1
+
+    # Quando permitir_live=True explicitamente, sobe GeminiLiveBrain WebSocket
+    ex_live = skydive.criar_executor_enxuto(cfg, tmp_path / "sky-live", ctrl, permitir_live=True)
+    assert isinstance(ex_live, skydive_live.GeminiLiveBrain)
+    assert ex_live.provedor_api == "gemini_api"
+    assert ex_live.modelo == skydive_live.MODELO_LIVE
 
     # Com orçamento estourado, cai limpo pro Antigravity enxuto
     monkeypatch.setattr(roteamento, "_orcamento_api_atingido", lambda: True)

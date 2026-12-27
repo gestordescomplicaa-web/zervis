@@ -31,7 +31,6 @@ from zervis import lugares
 from zervis.cerebro import navegador
 from zervis.sistema import desktop_visao
 from zervis.sistema.desktop_drivers import (
-    APP_NOME,
     DriverDesktop,
     DriverErro,
     ElementoUI,
@@ -39,105 +38,52 @@ from zervis.sistema.desktop_drivers import (
     _achar_janela,
     detectar_driver,
 )
+from zervis.sistema.desktop_passos import (
+    ACOES_PERMITIDAS as ACOES_PERMITIDAS,
+)
+from zervis.sistema.desktop_passos import (
+    APPS_SENSIVEIS as APPS_SENSIVEIS,
+)
+from zervis.sistema.desktop_passos import (
+    ATALHOS_PROIBIDOS as ATALHOS_PROIBIDOS,
+)
+from zervis.sistema.desktop_passos import (
+    ESCALAS_PERMITIDAS as ESCALAS_PERMITIDAS,
+)
+from zervis.sistema.desktop_passos import (
+    MAX_COORD as MAX_COORD,
+)
+from zervis.sistema.desktop_passos import (
+    MAX_ESPERA_MS as MAX_ESPERA_MS,
+)
+from zervis.sistema.desktop_passos import (
+    MAX_PASSOS as MAX_PASSOS,
+)
+from zervis.sistema.desktop_passos import (
+    MODIFICADORES as MODIFICADORES,
+)
+from zervis.sistema.desktop_passos import (
+    TECLAS_SEGURAS as TECLAS_SEGURAS,
+)
+from zervis.sistema.desktop_passos import (
+    TITULOS_SENSIVEIS as TITULOS_SENSIVEIS,
+)
+from zervis.sistema.desktop_passos import (
+    DesktopErro as DesktopErro,
+)
+from zervis.sistema.desktop_passos import (
+    normalizar_passos as normalizar_passos,
+)
 from zervis.sistema.desktop_visao import EscalaTela, QuadroTela
 
 PASTA_PRINTS = lugares.ESTADO / "desktop" / "prints"
-MAX_PASSOS = 12
 TTL_MIN_S = 60
 TTL_PADRAO_S = 600
 TTL_MAX_S = 1800
 PAUSA_PASSO_S = 0.04
-MAX_ESPERA_MS = 5000
-MAX_COORD = 16384
 
 FERRAMENTA_AGIR = "mcp__jarvis__pc_agir"
 FERRAMENTA_INICIAR = "mcp__jarvis__pc_controle_iniciar"
-
-ACOES_PERMITIDAS = frozenset(
-    {
-        "abrir_app",
-        "focar",
-        "workspace",
-        "clicar",
-        "mover",
-        "rolar",
-        "digitar",
-        "tecla",
-        "atalho",
-        "esperar",
-        "clipboard_ler",
-        "clipboard_escrever",
-    }
-)
-TECLAS_SEGURAS = frozenset(
-    {
-        "Enter",
-        "Return",
-        "Tab",
-        "Escape",
-        "Backspace",
-        "Delete",
-        "Space",
-        "PageUp",
-        "PageDown",
-        "Home",
-        "End",
-        "Up",
-        "Down",
-        "Left",
-        "Right",
-        *(f"F{i}" for i in range(1, 13)),
-        "slash",
-        "backslash",
-        "minus",
-        "plus",
-        "equal",
-        "period",
-        "comma",
-        "semicolon",
-        "apostrophe",
-        "bracketleft",
-        "bracketright",
-        "grave",
-        "/",
-        "\\",
-        "-",
-        "+",
-        "=",
-        ".",
-        ",",
-        ";",
-        "'",
-        "[",
-        "]",
-        "`",
-    }
-)
-MODIFICADORES = frozenset({"ctrl", "control", "alt", "shift", "super", "meta", "cmd"})
-ATALHOS_PROIBIDOS = frozenset(
-    {
-        ("ctrl", "alt", "delete"),
-        ("ctrl", "alt", "backspace"),
-        ("alt", "f4"),
-        ("super", "shift", "q"),
-        ("cmd", "opt", "esc"),
-        ("cmd", "q"),
-    }
-)
-APPS_SENSIVEIS = re.compile(
-    r"\b(1password|bitwarden|keepass|keepassxc|kwallet|polkit|pkexec|pinentry|"
-    r"gnome-keyring|keychain|gpg-agent|sudo|passwd|ssh-askpass)\b",
-    re.IGNORECASE,
-)
-TITULOS_SENSIVEIS = re.compile(
-    r"\b(senha|password|autentica[çc][ãa]o|pinentry|internet banking|cofre|"
-    r"chave pix|cart[ãa]o de cr[ée]dito|autorizar pagamento)\b",
-    re.IGNORECASE,
-)
-
-
-class DesktopErro(ValueError):
-    """Erro seguro de validação ou política do controle de desktop."""
 
 
 @dataclass
@@ -218,139 +164,6 @@ class ResultadoDesktop:
             "saidas": list(self.saidas),
             "motivo_parada": self.motivo_parada,
         }
-
-
-ESCALAS_PERMITIDAS = frozenset({"norm", "auto", "imagem", "real"})
-
-
-def _escala_passo(item: dict[str, Any]) -> str | None:
-    bruta = str(item.get("escala") or "").strip().lower()
-    return bruta if bruta in ESCALAS_PERMITIDAS else None
-
-
-def _coord(valor: Any, nome: str, idx: int) -> int:
-    try:
-        num = int(valor)
-    except (TypeError, ValueError):
-        raise DesktopErro(f"Passo {idx}: coordenada '{nome}' inválida.") from None
-    if not (0 <= num <= MAX_COORD):
-        raise DesktopErro(f"Passo {idx}: coordenada '{nome}' fora da faixa (0..{MAX_COORD}).")
-    return num
-
-
-def _normalizar_atalho(bruto: Any, idx: int) -> list[str]:
-    if isinstance(bruto, str):
-        teclas = [p.strip() for p in bruto.split("+") if p.strip()]
-    elif isinstance(bruto, list):
-        teclas = [str(p).strip() for p in bruto if str(p).strip()]
-    else:
-        teclas = []
-    if not teclas or len(teclas) > 4:
-        raise DesktopErro(f"Passo {idx}: informe de 1 a 4 teclas no atalho.")
-    chave = tuple(t.lower() for t in teclas)
-    if chave in ATALHOS_PROIBIDOS:
-        raise DesktopErro(f"Passo {idx}: atalho '{'+'.join(teclas)}' bloqueado por segurança.")
-    for mod in teclas[:-1]:
-        if mod.lower() not in MODIFICADORES:
-            raise DesktopErro(f"Passo {idx}: modificador '{mod}' inválido no atalho.")
-    final = teclas[-1]
-    if final not in TECLAS_SEGURAS and not (len(final) == 1 and final.isalnum()):
-        raise DesktopErro(f"Passo {idx}: tecla final '{final}' não permitida no atalho.")
-    return teclas
-
-
-def normalizar_passos(brutos: Any) -> list[dict[str, Any]]:
-    """Valida e normaliza até `MAX_PASSOS` passos para execução em lote no PC."""
-    if not isinstance(brutos, list) or not brutos:
-        raise DesktopErro("Envie uma lista com pelo menos 1 passo.")
-    if len(brutos) > MAX_PASSOS:
-        raise DesktopErro(f"No máximo {MAX_PASSOS} passos por chamada.")
-    saida: list[dict[str, Any]] = []
-    for idx, item in enumerate(brutos, 1):
-        if not isinstance(item, dict):
-            raise DesktopErro(f"Passo {idx} inválido.")
-        acao = str(item.get("acao") or "").strip().lower()
-        if acao not in ACOES_PERMITIDAS:
-            raise DesktopErro(f"Passo {idx}: ação '{acao}' não permitida.")
-        if acao == "abrir_app":
-            app = str(item.get("app") or item.get("alvo") or "").strip()
-            if not APP_NOME.fullmatch(app):
-                raise DesktopErro(f"Passo {idx}: nome de app inválido '{app}'.")
-            if APPS_SENSIVEIS.search(app):
-                raise DesktopErro(f"Passo {idx}: aplicativo sensível '{app}' bloqueado.")
-            saida.append({"acao": "abrir_app", "app": app})
-        elif acao == "focar":
-            alvo = str(item.get("alvo") or item.get("app") or "").strip()
-            if not alvo:
-                raise DesktopErro(f"Passo {idx}: informe 'alvo' (título ou app) para focar.")
-            if APPS_SENSIVEIS.search(alvo) or TITULOS_SENSIVEIS.search(alvo):
-                raise DesktopErro(f"Passo {idx}: janela sensível '{alvo}' bloqueada.")
-            saida.append({"acao": "focar", "alvo": alvo})
-        elif acao == "workspace":
-            alvo = str(item.get("alvo") or item.get("numero") or "").strip()
-            if not re.fullmatch(r"([1-9]\d?|\+1|-1|previous)", alvo):
-                raise DesktopErro(f"Passo {idx}: workspace deve ser número (1..9), '+1' ou '-1'.")
-            saida.append({"acao": "workspace", "alvo": alvo})
-        elif acao == "clicar":
-            x = _coord(item.get("x"), "x", idx)
-            y = _coord(item.get("y"), "y", idx)
-            botao = str(item.get("botao") or "esquerdo").strip().lower()
-            if botao not in ("esquerdo", "direito", "meio"):
-                raise DesktopErro(f"Passo {idx}: botão deve ser esquerdo, direito ou meio.")
-            passo_c: dict[str, Any] = {
-                "acao": "clicar",
-                "x": x,
-                "y": y,
-                "botao": botao,
-                "duplo": bool(item.get("duplo")),
-            }
-            if esc_p := _escala_passo(item):
-                passo_c["escala"] = esc_p
-            saida.append(passo_c)
-        elif acao == "mover":
-            passo_m: dict[str, Any] = {
-                "acao": "mover",
-                "x": _coord(item.get("x"), "x", idx),
-                "y": _coord(item.get("y"), "y", idx),
-            }
-            if esc_p := _escala_passo(item):
-                passo_m["escala"] = esc_p
-            saida.append(passo_m)
-        elif acao == "rolar":
-            dx = max(-20, min(int(item.get("dx") or 0), 20))
-            dy = max(-20, min(int(item.get("dy") or -3), 20))
-            passo: dict[str, Any] = {"acao": "rolar", "dx": dx, "dy": dy}
-            if "x" in item and "y" in item:
-                passo["x"] = _coord(item.get("x"), "x", idx)
-                passo["y"] = _coord(item.get("y"), "y", idx)
-                if esc_p := _escala_passo(item):
-                    passo["escala"] = esc_p
-            saida.append(passo)
-        elif acao in ("digitar", "clipboard_escrever"):
-            texto = str(item.get("texto") or "")
-            if not texto:
-                raise DesktopErro(f"Passo {idx}: informe 'texto'.")
-            if len(texto) > 2000:
-                raise DesktopErro(f"Passo {idx}: texto longo demais (máximo 2000 caracteres).")
-            if navegador.mascarar(texto) != texto:
-                raise DesktopErro(f"Passo {idx}: segredo, senha ou cartão bloqueado por segurança.")
-            saida.append({"acao": acao, "texto": texto})
-        elif acao == "tecla":
-            tecla = str(item.get("tecla") or "").strip()
-            if tecla not in TECLAS_SEGURAS and not (len(tecla) == 1 and tecla.isalnum()):
-                raise DesktopErro(f"Passo {idx}: tecla '{tecla}' não permitida.")
-            saida.append({"acao": "tecla", "tecla": tecla})
-        elif acao == "atalho":
-            saida.append({"acao": "atalho", "teclas": _normalizar_atalho(item.get("teclas"), idx)})
-        elif acao == "esperar":
-            try:
-                ms = int(item.get("ms") or 200)
-            except (TypeError, ValueError):
-                raise DesktopErro(f"Passo {idx}: 'ms' inválido.") from None
-            saida.append({"acao": "esperar", "ms": max(10, min(ms, MAX_ESPERA_MS))})
-        elif acao == "clipboard_ler":
-            saida.append({"acao": "clipboard_ler"})
-    return saida
 
 
 class ControladorDesktop:
@@ -640,6 +453,7 @@ class ControladorDesktop:
         saidas: list[str] = []
         feitos = 0
         motivo_parada = ""
+        ultimo_cursor: tuple[int, int] | None = None
         with self._trava:
             for idx, p in enumerate(passos, 1):
                 if not self.permissao.valida():
@@ -668,13 +482,38 @@ class ControladorDesktop:
                         self._checar_janela_ativa()
                         esc_p = str(p.get("escala") or escala)
                         if acao == "clicar":
-                            rx, ry = self._resolver_coord(p["x"], p["y"], esc_p)
-                            self._deslizar_cursor(rx, ry)
+                            if "x" in p and "y" in p:
+                                rx, ry = self._resolver_coord(p["x"], p["y"], esc_p)
+                                self._deslizar_cursor(rx, ry)
+                            else:
+                                pos = ultimo_cursor or self.driver.posicao_cursor()
+                                if pos is None:
+                                    raise DesktopErro("Não foi possível ler a posição do cursor.")
+                                rx, ry = pos
                             self._dormir(desktop_visao.PAUSA_ANTES_CLIQUE_S)
                             self.driver.clicar(rx, ry, botao=p["botao"], duplo=bool(p.get("duplo")))
+                            ultimo_cursor = (rx, ry)
+                        elif acao == "arrastar":
+                            if "x" in p and "y" in p:
+                                ox, oy = self._resolver_coord(p["x"], p["y"], esc_p)
+                                self._deslizar_cursor(ox, oy)
+                                ultimo_cursor = (ox, oy)
+                            dx, dy = self._resolver_coord(p["destino_x"], p["destino_y"], esc_p)
+                            btn_fn = getattr(self.driver, "botao_mouse", None)
+                            if not callable(btn_fn):
+                                raise DesktopErro("Driver desta máquina não suporta arrastar.")
+                            btn_fn(p["botao"], pressionar=True)
+                            try:
+                                self._dormir(desktop_visao.PAUSA_ANTES_CLIQUE_S)
+                                self._deslizar_cursor(dx, dy)
+                                self._dormir(desktop_visao.PAUSA_ANTES_CLIQUE_S)
+                            finally:
+                                btn_fn(p["botao"], pressionar=False)
+                            ultimo_cursor = (dx, dy)
                         elif acao == "mover":
                             rx, ry = self._resolver_coord(p["x"], p["y"], esc_p)
                             self._deslizar_cursor(rx, ry)
+                            ultimo_cursor = (rx, ry)
                         elif acao == "rolar":
                             rx_opt, ry_opt = p.get("x"), p.get("y")
                             if rx_opt is not None and ry_opt is not None:
