@@ -208,8 +208,8 @@ def test_skydive_roteamento_e_schema_enxuto(tmp_path: Path) -> None:
     assert skydive.eh_pedido_pc("como está a sessão de código?", ctrl) is False
     assert rapido.precisa_do_completo("[Controle do PC ATIVO — restam 5 min]\n\nclica ali") is True
 
-    # Schema enxuto: apenas 4 ferramentas e persona curta (< 1200 chars)
-    assert len(skydive.FERRAMENTAS_SKYDIVE) == 4
+    # Schema enxuto: apenas 5 ferramentas e persona curta (< 1200 chars)
+    assert len(skydive.FERRAMENTAS_SKYDIVE) == 5
     assert len(skydive.PERSONA_SKYDIVE) < 1200
 
 

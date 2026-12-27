@@ -75,21 +75,61 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
             return _erro(erro)
 
     @tool(
-        "pc_tela",
-        "Captura a tela atual e envia a IMAGEM real (visão) já otimizada junto com a escala, a "
-        "mira vermelha indicando onde o ponteiro do mouse está e a lista de janelas abertas. Em "
-        "pc_agir, prefira escala='norm' com coordenadas normalizadas 0..1000 (x: 0 esquerda até "
-        "1000 direita; y: 0 topo até 1000 base) para precisão máxima em qualquer monitor.",
+        "pc_arquivos_recentes",
+        "Lista em milissegundos os arquivos mais recentes das pastas do usuário (videos, "
+        "downloads, imagens, desktop, documentos) com o caminho completo, sem precisar abrir "
+        "gerenciador de arquivos. Aceita filtro opcional `pasta` e `extensao` (ex.: 'video', "
+        "'mp4', 'imagem', 'pdf').",
         {
             "type": "object",
-            "properties": {"rotulo": {"type": "string"}},
+            "properties": {
+                "pasta": {"type": "string"},
+                "extensao": {"type": "string"},
+                "limite": {"type": "integer"},
+            },
+        },
+    )
+    async def pc_arquivos_recentes(args: dict[str, Any]) -> dict[str, Any]:
+        pasta = str(args.get("pasta") or "")
+        extensao = str(args.get("extensao") or "")
+        try:
+            limite = int(args.get("limite") or 10)
+            return _texto(await asyncio.to_thread(ctrl.arquivos_recentes, pasta, extensao, limite))
+        except (DesktopErro, DriverErro, ValueError) as erro:
+            return _erro(erro)
+
+    @tool(
+        "pc_tela",
+        "Captura a tela atual e envia a IMAGEM real (visão) otimizada com mira vermelha e "
+        "escala 0..1000. Para ícones pequenos, timeline ou texto miúdo, passe `regiao: [x, y]` "
+        "(coordenadas norm 0..1000 do centro) para receber uma LUPA 1:1 em resolução nativa "
+        "com régua 0..1000 nas bordas.",
+        {
+            "type": "object",
+            "properties": {
+                "rotulo": {"type": "string"},
+                "regiao": {
+                    "type": "array",
+                    "items": {"type": "integer"},
+                    "description": "[x, y] (norm 0..1000) para zoom 1:1 nativo ao redor do ponto.",
+                },
+            },
         },
     )
     async def pc_tela(args: dict[str, Any]) -> dict[str, Any]:
         rotulo = str(args.get("rotulo") or "pc")
+        regiao = args.get("regiao")
         try:
-            meta, quadro = await asyncio.to_thread(ctrl.tela_com_visao, rotulo)
-        except (DesktopErro, DriverErro) as erro:
+            if isinstance(regiao, list) and len(regiao) >= 2:
+                rx, ry = int(regiao[0]), int(regiao[1])
+                larg = int(regiao[2]) if len(regiao) >= 3 else 512
+                alt = int(regiao[3]) if len(regiao) >= 4 else 288
+                meta, quadro = await asyncio.to_thread(
+                    ctrl.tela_zoom, rx, ry, largura=larg, altura=alt
+                )
+            else:
+                meta, quadro = await asyncio.to_thread(ctrl.tela_com_visao, rotulo)
+        except (DesktopErro, DriverErro, ValueError, TypeError) as erro:
             return _erro(erro)
         return {
             "content": [
@@ -236,6 +276,7 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
         pc_estado,
         pc_janelas,
         pc_arvore,
+        pc_arquivos_recentes,
         pc_tela,
         pc_controle_iniciar,
         pc_controle_parar,

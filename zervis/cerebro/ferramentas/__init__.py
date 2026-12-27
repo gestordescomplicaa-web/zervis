@@ -87,6 +87,7 @@ LEITURA = [
     "pc_estado",
     "pc_janelas",
     "pc_arvore",
+    "pc_arquivos_recentes",
     "pc_tela",
     "pc_controle_parar",  # kill switch instantâneo: parar nunca pede permissão
     "automacao_lembrete",  # o usuário pediu o lembrete; perguntar "posso?" de novo seria ruído
@@ -182,6 +183,7 @@ DE_FORA = {
     "navegador_ver_front": "uma página local do navegador",
     "pc_janelas": "os títulos das janelas do computador",
     "pc_arvore": "os elementos da janela do computador",
+    "pc_arquivos_recentes": "os nomes de arquivos locais do computador",
     "pc_tela": "uma captura da tela do computador",
     "pesquisa_guardada": "uma pesquisa guardada",
     "instagram_perfil": "o Instagram",
