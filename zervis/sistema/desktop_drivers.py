@@ -485,6 +485,35 @@ class DriverLinux:
             if isinstance(i, dict) and i.get("nome")
         ]
 
+    def dimensoes_logicas(self) -> tuple[int, int] | None:
+        """Dimensões lógicas (px / scale) do monitor ativo no Hyprland (suporte HiDPI)."""
+        if not self._tem("hyprctl"):
+            return None
+        try:
+            res = self._rodar(["hyprctl", "monitors", "-j"], timeout=1.5)
+        except DriverErro:
+            return None
+        if res.returncode != 0 or not res.stdout.strip():
+            return None
+        try:
+            itens = json.loads(res.stdout)
+        except ValueError:
+            return None
+        if not isinstance(itens, list) or not itens:
+            return None
+        ativos = [m for m in itens if isinstance(m, dict) and not m.get("disabled")]
+        alvo = next((m for m in ativos if m.get("focused")), ativos[0] if ativos else None)
+        if not alvo:
+            return None
+        w = int(alvo.get("width") or 0)
+        h = int(alvo.get("height") or 0)
+        escala = float(alvo.get("scale") or 1.0)
+        if w <= 0 or h <= 0 or escala <= 0:
+            return None
+        if int(alvo.get("transform") or 0) in (1, 3, 5, 7):
+            w, h = h, w
+        return round(w / escala), round(h / escala)
+
     def posicao_cursor(self) -> tuple[int, int] | None:
         if self._tem("hyprctl"):
             try:

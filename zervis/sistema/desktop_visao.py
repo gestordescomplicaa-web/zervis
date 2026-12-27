@@ -21,6 +21,7 @@ from typing import Any
 
 MAX_LARGURA_MODELO = 1024
 QUALIDADE_JPEG = 64
+ESCALA_NORM = 1000
 PASSOS_DESLIZE = 14
 INTERVALO_DESLIZE_S = 0.014
 PAUSA_ANTES_CLIQUE_S = 0.045
@@ -50,6 +51,25 @@ class EscalaTela:
         mx = round(x * self.largura_modelo / self.largura_real)
         my = round(y * self.altura_modelo / self.altura_real)
         return mx, my
+
+    def para_real_norm(self, x: int, y: int) -> tuple[int, int]:
+        """Converte coordenada normalizada 0..1000 (padrão Gemini/Computer-Use) para pixel real."""
+        if self.largura_real <= 0 or self.altura_real <= 0:
+            return x, y
+        rx = round(x * self.largura_real / ESCALA_NORM)
+        ry = round(y * self.altura_real / ESCALA_NORM)
+        return max(0, min(rx, max(self.largura_real - 1, 0))), max(
+            0, min(ry, max(self.altura_real - 1, 0))
+        )
+
+    def para_norm(self, x: int, y: int) -> tuple[int, int]:
+        """Converte pixel real do monitor para coordenada normalizada 0..1000."""
+        if self.largura_real <= 0 or self.altura_real <= 0:
+            return x, y
+        return (
+            max(0, min(round(x * ESCALA_NORM / self.largura_real), ESCALA_NORM)),
+            max(0, min(round(y * ESCALA_NORM / self.altura_real), ESCALA_NORM)),
+        )
 
     def para_dict(self) -> dict[str, int]:
         return {
@@ -94,6 +114,7 @@ def preparar_quadro(
     max_largura: int = MAX_LARGURA_MODELO,
     qualidade: int = QUALIDADE_JPEG,
     cursor: tuple[int, int] | None = None,
+    tamanho_logico: tuple[int, int] | None = None,
 ) -> QuadroTela:
     """Gera a cópia leve da tela para visão do modelo (JPEG redimensionado + escala exata)."""
     bruto = caminho.read_bytes()
@@ -101,10 +122,15 @@ def preparar_quadro(
         from PIL import Image
 
         with Image.open(io.BytesIO(bruto)) as original:
-            largura_real, altura_real = original.size
+            largura_px, altura_px = original.size
+            largura_real, altura_real = (
+                tamanho_logico
+                if tamanho_logico and tamanho_logico[0] > 0 and tamanho_logico[1] > 0
+                else (largura_px, altura_px)
+            )
             img = original.convert("RGB")
-            if largura_real > max_largura > 0:
-                nova_altura = max(1, round(altura_real * max_largura / largura_real))
+            if largura_px > max_largura > 0:
+                nova_altura = max(1, round(altura_px * max_largura / largura_px))
                 img = img.resize((max_largura, nova_altura), Image.Resampling.LANCZOS)
             largura_modelo, altura_modelo = img.size
             escala = EscalaTela(largura_real, altura_real, largura_modelo, altura_modelo)

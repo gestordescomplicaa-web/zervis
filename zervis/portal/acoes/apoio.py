@@ -54,7 +54,7 @@ MOTORES = [
         "id": "gemini",
         "nome": "Gemini API",
         "detalhe": "Chave de API do Google AI Studio.",
-        "modelo": "gemini-2.5-flash",
+        "modelo": "gemini-3-flash-preview",
     },
     {
         "id": "openai",

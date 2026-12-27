@@ -106,7 +106,7 @@ PADRAO: dict[str, dict[str, Any]] = {
         "modelo_antigravity": "",  # vazio: o padrão da conta Google do agy (ADR 0152)
         "modelo_opencode": "",  # vazio: o padrão do OpenCode (75+ provedores)
         "modelo_anthropic_api": "claude-sonnet-4-5",
-        "modelo_gemini_api": "gemini-2.5-flash",
+        "modelo_gemini_api": "gemini-3-flash-preview",
         "modelo_openrouter": "google/gemini-2.5-flash",
         "modelo_openai": "gpt-4o",
         "ferramentas": ["WebSearch", "WebFetch"],

@@ -40,8 +40,8 @@ FERRAMENTAS_SKYDIVE = frozenset({"pc_tela", "pc_janelas", "pc_agir", "pc_control
 # APIs diretas preferidas no Modo Skydive: HTTP puro sem thinking pesado (~1-2 s/passo) e poda
 # automática de imagens (`max_imagens=1`). Só usadas se houver chave e orçamento mensal livre.
 APIS_SKYDIVE: tuple[tuple[str, str, str], ...] = (
-    ("gemini_api", "gemini-2.5-flash", "none"),
-    ("openrouter", "google/gemini-2.5-flash", "none"),
+    ("gemini_api", "gemini-3-flash-preview", "minimal"),
+    ("openrouter", "google/gemini-2.5-flash", ""),
     ("openai", "gpt-4o-mini", ""),
     ("anthropic_api", "claude-haiku-4-5-20251001", ""),
 )
@@ -53,7 +53,9 @@ PERSONA_SKYDIVE = (
     "na tela, chame `pc_tela` (traz a imagem real com mira vermelha no cursor e escala exata).\n"
     "2. Agrupe o máximo de ações (até 12 passos) num único `pc_agir` (`focar`, `workspace`, "
     "`clicar`, `mover`, `digitar`, `tecla`, `atalho`, `rolar`, `esperar`, `abrir_app`). Evite "
-    "fazer vários turnos pequenos; use coordenadas (x, y) diretamente da imagem de `pc_tela`.\n"
+    "fazer vários turnos pequenos. Para clicar ou mover, passe SEMPRE `escala: 'norm'` com "
+    "coordenadas normalizadas de 0 a 1000 (x: 0 esquerda até 1000 direita; y: 0 topo até 1000 "
+    "base da imagem de `pc_tela`).\n"
     "3. Para o último passo simples ou quando não precisar conferir a tela depois, passe "
     "`ver_depois: false`.\n"
     "4. Se o pedido envolver enviar WhatsApp, gravar memória, sessões de código, automações, "
@@ -159,7 +161,7 @@ def criar_executor_enxuto(
     """Cria o cérebro visual mais rápido disponível para o Skydive.
 
     Ordem de prioridade:
-    1. **API direta ultrarrápida** (`gemini-2.5-flash` sem thinking, `gpt-4o-mini`, `claude-haiku`)
+    1. **API direta ultrarrápida** (`gemini-3-flash-preview` minimal, `gpt-4o-mini`, `claude-haiku`)
        quando houver chave configurada, fora de cooldown e dentro do orçamento mensal de API:
        responde em ~1-2 s/passo e poda imagens antigas automaticamente (`max_imagens=1`).
     2. **Antigravity (`agy` da assinatura)** em modo enxuto (4 ferramentas, `gemini` low) como

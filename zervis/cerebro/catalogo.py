@@ -161,6 +161,8 @@ def criar(
         if not chave_api:
             raise Indisponivel(f"falta a chave de API do {info.nome}")
         modelo_api = str(c.get(CHAVE_DO_MODELO[id_]) or info.modelo_padrao)
+        if id_ == "gemini_api":
+            modelo_api = api_brain.MIGRACAO_GEMINI.get(modelo_api, modelo_api)
         return api_brain.ApiBrain(id_, modelo_api, pasta / id_, chave=chave_api, **comum)
     if opcao.rota is None:
         if id_ == "codex":
@@ -234,7 +236,12 @@ def ler_modelos(arquivo: Path) -> dict[str, str]:
         return {}
     if not isinstance(dados, dict):
         return {}
-    return {k: str(v) for k, v in dados.items() if k in CHAVE_DO_MODELO and v}
+    saida = {k: str(v) for k, v in dados.items() if k in CHAVE_DO_MODELO and v}
+    if "gemini_api" in saida:
+        saida["gemini_api"] = api_brain.MIGRACAO_GEMINI.get(
+            saida["gemini_api"], saida["gemini_api"]
+        )
+    return saida
 
 
 def gravar_modelos(arquivo: Path, modelos: dict[str, str]) -> None:

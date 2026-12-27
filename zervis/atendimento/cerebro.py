@@ -31,7 +31,11 @@ API = {
         ("claude-sonnet-5-5", "Sonnet 5.5"),
     ],
     "openai": [("gpt-5.4-mini", "GPT-5.4 mini"), ("gpt-4o-mini", "GPT-4o mini")],
-    "gemini": [("gemini-2.5-flash", "Gemini 2.5 Flash"), ("gemini-2.5-pro", "Gemini 2.5 Pro")],
+    "gemini": [
+        ("gemini-3-flash-preview", "Gemini 3 Flash"),
+        ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite"),
+        ("gemini-3.1-pro-preview", "Gemini 3.1 Pro"),
+    ],
     "openrouter": [
         ("openai/gpt-5.4-mini", "GPT-5.4 mini"),
         ("google/gemini-2.5-flash", "Gemini 2.5 Flash"),

@@ -436,8 +436,8 @@ def test_skydive_prefere_api_direta_sem_thinking_e_cai_para_agy(
     ex = skydive.criar_executor_enxuto(cfg, tmp_path / "sky", ctrl)
     assert isinstance(ex, api_brain.ApiBrain)
     assert ex.provedor_api == "gemini_api"
-    assert ex.modelo == "gemini-2.5-flash"
-    assert ex.raciocinio == "none"
+    assert ex.modelo == "gemini-3-flash-preview"
+    assert ex.raciocinio == "minimal"
     assert ex.max_imagens == 1
 
     # Com orçamento estourado, cai limpo pro Antigravity enxuto
@@ -471,10 +471,10 @@ def test_api_brain_envia_imagem_de_ferramenta_poda_e_passa_reasoning_effort(
     mcp = {"jarvis": create_sdk_mcp_server(name="jarvis", tools=[pc_tela])}
     brain = api_brain.ApiBrain(
         "gemini_api",
-        "gemini-2.5-flash",
+        "gemini-3-flash-preview",
         tmp_path,
         chave="sk-gem",
-        raciocinio="none",
+        raciocinio="minimal",
         max_imagens=1,
         mcp=mcp,
         livres=["mcp__jarvis__pc_tela"],
@@ -491,6 +491,9 @@ def test_api_brain_envia_imagem_de_ferramenta_poda_e_passa_reasoning_effort(
                                 {
                                     "index": 0,
                                     "id": "c1",
+                                    "extra_content": {
+                                        "google": {"thought_signature": "SIG_ROUND_1"}
+                                    },
                                     "function": {"name": "pc_tela", "arguments": "{}"},
                                 }
                             ]
@@ -538,9 +541,18 @@ def test_api_brain_envia_imagem_de_ferramenta_poda_e_passa_reasoning_effort(
         return txt
 
     assert asyncio.run(rodar()) == "Vi a segunda tela."
-    assert corpos[0]["reasoning_effort"] == "none"
-    # Na 2ª rodada recebeu a 1ª imagem como image_url
+    assert corpos[0]["reasoning_effort"] == "minimal"
+    # Na 2ª rodada preservou extra_content.google.thought_signature (obrigatório no Gemini 3)
     msgs_r2 = corpos[1]["messages"]
+    assert any(
+        m.get("role") == "assistant"
+        and any(
+            tc.get("extra_content") == {"google": {"thought_signature": "SIG_ROUND_1"}}
+            for tc in m.get("tool_calls") or []
+        )
+        for m in msgs_r2
+    )
+    # Na 2ª rodada recebeu a 1ª imagem como image_url
     assert any(
         isinstance(m.get("content"), list)
         and any(
@@ -629,3 +641,49 @@ def test_com_skydive_forca_reset_em_cli_com_muitas_ferramentas_e_preserva_plugin
     with pytest.raises(RuntimeError, match="pare"):
         asyncio.run(brain_agy._conectar_codex())
     assert flags_visto == [False]
+
+
+def test_escala_normalizada_0_a_1000_e_hidpi_hyprland(tmp_path: Path) -> None:
+    from PIL import Image
+
+    from zervis.sistema import desktop_visao
+
+    img_path = tmp_path / "fullhd.png"
+    Image.new("RGB", (1920, 1080), color=(10, 20, 30)).save(img_path, format="PNG")
+    quadro = desktop_visao.preparar_quadro(img_path, cursor=(960, 540))
+    assert quadro.escala.para_real_norm(74, 673) == (142, 727)
+    assert quadro.escala.para_real_norm(74, 836) == (142, 903)
+    assert quadro.escala.para_real_norm(956, 65) == (1836, 70)
+    assert quadro.escala.para_norm(960, 540) == (500, 500)
+
+    # Controlador com escala='norm' e rede de segurança em 'auto' para y > altura_modelo
+    class _DriverFullHD(_DriverMinimo):
+        def capturar_tela(self, destino: Path) -> Path:
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            Image.new("RGB", (1920, 1080), color=(10, 20, 30)).save(destino, format="PNG")
+            return destino
+
+    drv = _DriverFullHD()
+    ctrl = ControladorDesktop(drv, pasta_prints=tmp_path, dormir=lambda _s: None)
+    ctrl.iniciar_controle(duracao_s=300)
+    meta, _ = ctrl.tela_com_visao("norm")
+    assert meta["cursor_norm"] == [333, 333]
+    ctrl.executar_lote([{"acao": "clicar", "x": 74, "y": 836}], escala="norm")
+    assert ("clicar", (142, 903)) in drv.eventos
+    drv.eventos.clear()
+    # Mesmo se o modelo esquecer escala='norm' e mandar y=836 (> 576) em 'auto', converte 0..1000
+    ctrl.executar_lote([{"acao": "clicar", "x": 74, "y": 836}], escala="auto")
+    assert ("clicar", (142, 903)) in drv.eventos
+
+    # Hyprland com escala fracionada HiDPI (2560x1440 com scale=1.5 -> 1707x960 lógico)
+    drv_hidpi = DriverLinux(
+        rodar=lambda cmd, **kw: _ok(
+            '[{"width":2560,"height":1440,"scale":1.5,"transform":0,"focused":true,"disabled":false}]'
+            if cmd[:2] == ["hyprctl", "monitors"]
+            else ""
+        ),
+        achar_bin=lambda b: "/usr/bin/hyprctl" if b == "hyprctl" else None,
+    )
+    assert drv_hidpi.dimensoes_logicas() == (1707, 960)
+    quadro_hidpi = desktop_visao.preparar_quadro(img_path, tamanho_logico=(1707, 960))
+    assert quadro_hidpi.escala.para_real_norm(500, 500) == (854, 480)

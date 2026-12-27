@@ -7,7 +7,7 @@ import asyncio
 import json
 import os
 import stat
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
@@ -15,7 +15,6 @@ from unittest.mock import MagicMock
 import pytest
 
 from zervis.automacoes import parametros
-from zervis.automacoes.agenda import FUSO
 from zervis.automacoes.jobs import Jobs
 from zervis.cerebro import ferramentas, navegador
 from zervis.cerebro.ferramentas import navegador as g_navegador
@@ -387,8 +386,8 @@ def test_roteiro_agendar_e_servico_automacoes_executam_job(
     assert len(lista) == 1
     assert lista[0].tipo == "roteiro"
 
-    # Simula disparo e execução no ServicoAutomacoes
-    agora = datetime(2026, 12, 27, 9, 5, tzinfo=FUSO)
+    # Simula disparo e execução no ServicoAutomacoes (sempre após a próxima execução agendada)
+    agora = datetime.fromisoformat(lista[0].proxima) + timedelta(minutes=5)
     disparadas = jobs.disparar(agora)
     assert len(disparadas) == 1
     execucao = jobs.iniciar(disparadas[0].id, agora)

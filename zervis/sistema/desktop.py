@@ -469,10 +469,15 @@ class ControladorDesktop:
         """Captura a tela, prepara imagem leve para a visão do cérebro e registra a escala."""
         base = self.tela(rotulo)
         cursor = self.driver.posicao_cursor()
-        quadro = desktop_visao.preparar_quadro(Path(base["print"]), cursor=cursor)
+        dim_fn = getattr(self.driver, "dimensoes_logicas", None)
+        logico = dim_fn() if callable(dim_fn) else None
+        quadro = desktop_visao.preparar_quadro(
+            Path(base["print"]), cursor=cursor, tamanho_logico=logico
+        )
         self._ultima_escala = quadro.escala
         escala = quadro.escala
         cursor_modelo = list(escala.para_modelo(*cursor)) if cursor is not None else None
+        cursor_norm = list(escala.para_norm(*cursor)) if cursor is not None else None
         janelas_meta: list[dict[str, Any]] = []
         try:
             for j in self.driver.listar_janelas()[:12]:
@@ -494,11 +499,13 @@ class ControladorDesktop:
             **base,
             "escala": escala.para_dict(),
             "cursor_imagem": cursor_modelo,
+            "cursor_norm": cursor_norm,
             "janelas": janelas_meta,
             "instrucao_coordenadas": (
-                f"Use coordenadas (x, y) diretamente desta imagem "
-                f"({escala.largura_modelo}x{escala.altura_modelo}); pc_agir remapeia "
-                "automaticamente para o monitor real."
+                "Em pc_agir, prefira escala='norm' com coordenadas normalizadas 0..1000 "
+                "(x: 0 esquerda até 1000 direita; y: 0 topo até 1000 base da imagem) para máxima "
+                f"precisão, ou escala='imagem' em pixels ({escala.largura_modelo}x"
+                f"{escala.altura_modelo})."
             ),
         }
         return meta, quadro
@@ -509,10 +516,19 @@ class ControladorDesktop:
         esc = self._ultima_escala
         if esc.largura_modelo <= 0 or esc.largura_real <= 0:
             return x, y
+        if escala_modo == "norm":
+            return esc.para_real_norm(x, y)
         if escala_modo == "imagem" or (
             0 <= x <= esc.largura_modelo and 0 <= y <= esc.altura_modelo
         ):
             return esc.para_real(x, y)
+        # Rede de segurança: se o modelo devolveu y normalizado (altura_modelo < y <= 1000) em
+        # modo auto (ex.: Gemini 0..1000 numa tela 1024x576), converte como 0..1000.
+        if (
+            0 <= x <= desktop_visao.ESCALA_NORM
+            and esc.altura_modelo < y <= desktop_visao.ESCALA_NORM
+        ):
+            return esc.para_real_norm(x, y)
         return x, y
 
     def _deslizar_cursor(self, x: int, y: int) -> None:
