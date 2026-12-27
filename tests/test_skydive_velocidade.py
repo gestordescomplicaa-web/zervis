@@ -4,6 +4,7 @@ fallback sem reconexão em cooldown."""
 from __future__ import annotations
 
 import asyncio
+import json
 import subprocess
 import time
 from collections.abc import AsyncIterator
@@ -11,11 +12,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from claude_agent_sdk import create_sdk_mcp_server, tool
 
-from zervis.cerebro import rapido, reserva, roteamento, skydive
+from zervis.cerebro import agy, api_brain, local, rapido, reserva, roteamento, skydive
 from zervis.cerebro.base import Aprovar, EventoCerebro, Fim, Texto
+from zervis.config import carregar
 from zervis.sistema import desktop, desktop_rapido
-from zervis.sistema.desktop import ControladorDesktop
+from zervis.sistema.desktop import ControladorDesktop, DesktopErro
 from zervis.sistema.desktop_drivers import (
     CapacidadesDesktop,
     DriverErro,
@@ -50,6 +53,7 @@ class _BrainSimulado:
         self.fechado = 0
         self.uso: dict[str, Any] | None = {"input_tokens": 1200, "output_tokens": 25}
         self.ferramentas_usadas: list[str] = []
+        self.modelo_usado: str | None = None
 
     async def start(self, persona: str, aprovar: Aprovar | None = None) -> None:
         if self._falhar_ao_iniciar:
@@ -337,3 +341,291 @@ def test_driver_linux_adapta_automaticamente_para_hyprland_057_lua() -> None:
     assert ["hyprctl", "dispatch", 'hl.dsp.focus({workspace="r+1"})'] in cmds
     assert ["hyprctl", "dispatch", 'hl.dsp.focus({window="address:0x123"})'] in cmds
     assert ["hyprctl", "dispatch", 'hl.dsp.exec_cmd("firefox")'] in cmds
+
+
+# --- 5. Etapa A (Omarchy Turbo): tecla alfanumérica, API visual rápida, filtro e agy MCP --------
+
+
+def test_tecla_alfanumerica_simples_aceita_nas_tres_plataformas() -> None:
+    passos = desktop.normalizar_passos(
+        [
+            {"acao": "tecla", "tecla": "v"},
+            {"acao": "tecla", "tecla": "5"},
+        ]
+    )
+    assert passos == [{"acao": "tecla", "tecla": "v"}, {"acao": "tecla", "tecla": "5"}]
+    with pytest.raises(DesktopErro, match="não permitida"):
+        desktop.normalizar_passos([{"acao": "tecla", "tecla": "comando_falso"}])
+
+    cmds_lin: list[list[str]] = []
+
+    def _rodar_lin(cmd: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+        cmds_lin.append(cmd)
+        return _ok()
+
+    DriverLinux(
+        rodar=_rodar_lin,
+        achar_bin=lambda b: "/usr/bin/wtype" if b == "wtype" else None,
+    ).tecla("v")
+    assert cmds_lin[-1] == ["wtype", "-k", "v"]
+
+    cmds_mac: list[list[str]] = []
+
+    def _rodar_mac(cmd: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+        cmds_mac.append(cmd)
+        return _ok()
+
+    DriverMacOS(
+        rodar=_rodar_mac,
+        achar_bin=lambda b: "/usr/bin/osascript",
+    ).tecla("v")
+    assert cmds_mac[-1][-1] == "v"
+
+    envs_win: list[dict[str, str] | None] = []
+
+    def _rodar_win(cmd: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+        envs_win.append(kw.get("env"))
+        return _ok()
+
+    DriverWindows(
+        rodar=_rodar_win,
+        achar_bin=lambda b: "pwsh.exe" if b == "pwsh" else None,
+    ).tecla("v")
+    assert (envs_win[-1] or {}).get("Z_KEY") == "v"
+
+
+def test_skydive_nao_vaza_por_prefixos_de_memoria_ou_cliques_em_ui(tmp_path: Path) -> None:
+    ctrl = ControladorDesktop(_DriverMinimo(), pasta_prints=tmp_path, dormir=lambda _s: None)
+    ctrl.iniciar_controle(duracao_s=300)
+
+    pedido_com_memoria = (
+        "[Memória e skills atualizadas agora: valem no lugar da foto]\n"
+        "- prefere café\n\n"
+        "[Controle do PC ATIVO — restam 9 min]\n\n"
+        "[16:56] clica em Atividade"
+    )
+    assert skydive.eh_pedido_pc(pedido_com_memoria, ctrl) is True
+    assert skydive._extrair_pedido_limpo(pedido_com_memoria) == "clica em Atividade"
+
+    pedido_com_historico = (
+        "(Antes disto, na mesma conversa: pessoa: «oi whatsapp» Zé: «oi»)\n"
+        "[Controle do PC ATIVO — restam 8 min]\n\n"
+        "clica na aba Memória do painel"
+    )
+    assert skydive.eh_pedido_pc(pedido_com_historico, ctrl) is True
+    assert skydive.eh_pedido_pc("abre o WhatsApp na tela", ctrl) is True
+
+    # Pedidos reais fora do controle do PC continuam indo pro cérebro completo
+    assert skydive.eh_pedido_pc("manda mensagem no WhatsApp pra Ana", ctrl) is False
+    assert skydive.eh_pedido_pc("lembra que eu prefiro café", ctrl) is False
+    assert skydive.eh_pedido_pc("como está a sessão de código?", ctrl) is False
+
+
+def test_skydive_prefere_api_direta_sem_thinking_e_cai_para_agy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = carregar(tmp_path / "nao-existe.toml")
+    ctrl = ControladorDesktop(_DriverMinimo(), pasta_prints=tmp_path, dormir=lambda _s: None)
+    roteamento.SAUDE.limpar()
+    monkeypatch.setattr(roteamento, "_orcamento_api_atingido", lambda: False)
+    monkeypatch.setattr(
+        api_brain,
+        "ler_chave",
+        lambda pid, pasta=None: "sk-gem-test" if pid == "gemini_api" else None,
+    )
+    ex = skydive.criar_executor_enxuto(cfg, tmp_path / "sky", ctrl)
+    assert isinstance(ex, api_brain.ApiBrain)
+    assert ex.provedor_api == "gemini_api"
+    assert ex.modelo == "gemini-2.5-flash"
+    assert ex.raciocinio == "none"
+    assert ex.max_imagens == 1
+
+    # Com orçamento estourado, cai limpo pro Antigravity enxuto
+    monkeypatch.setattr(roteamento, "_orcamento_api_atingido", lambda: True)
+    monkeypatch.setattr(agy, "instalado", lambda: True)
+    monkeypatch.setattr(agy, "modelo_da_familia", lambda fam, esf="": "gemini-4-neon-low")
+    ex_fallback = skydive.criar_executor_enxuto(cfg, tmp_path / "sky2", ctrl)
+    assert isinstance(ex_fallback, agy.AntigravityBrain)
+    assert ex_fallback.modelo == "gemini-4-neon-low"
+
+
+def test_api_brain_envia_imagem_de_ferramenta_poda_e_passa_reasoning_effort(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _sse(*objs: dict[str, Any]) -> list[str]:
+        return [*(f"data: {json.dumps(o)}" for o in objs), "data: [DONE]"]
+
+    chamadas_tela = 0
+
+    @tool("pc_tela", "Captura tela", {})
+    async def pc_tela(_args: dict[str, Any]) -> dict[str, Any]:
+        nonlocal chamadas_tela
+        chamadas_tela += 1
+        return {
+            "content": [
+                {"type": "text", "text": f'{{"quadro": {chamadas_tela}}}'},
+                {"type": "image", "data": f"BASE64IMG{chamadas_tela}", "mimeType": "image/jpeg"},
+            ]
+        }
+
+    mcp = {"jarvis": create_sdk_mcp_server(name="jarvis", tools=[pc_tela])}
+    brain = api_brain.ApiBrain(
+        "gemini_api",
+        "gemini-2.5-flash",
+        tmp_path,
+        chave="sk-gem",
+        raciocinio="none",
+        max_imagens=1,
+        mcp=mcp,
+        livres=["mcp__jarvis__pc_tela"],
+    )
+
+    corpos: list[dict[str, Any]] = []
+    respostas = [
+        _sse(
+            {
+                "choices": [
+                    {
+                        "delta": {
+                            "tool_calls": [
+                                {
+                                    "index": 0,
+                                    "id": "c1",
+                                    "function": {"name": "pc_tela", "arguments": "{}"},
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+        ),
+        _sse(
+            {
+                "choices": [
+                    {
+                        "delta": {
+                            "tool_calls": [
+                                {
+                                    "index": 0,
+                                    "id": "c2",
+                                    "function": {"name": "pc_tela", "arguments": "{}"},
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+        ),
+        _sse({"choices": [{"delta": {"content": "Vi a segunda tela."}}]}),
+    ]
+
+    async def fake_linhas(
+        _caminho: str, corpo: dict[str, Any], _cab: dict[str, str]
+    ) -> AsyncIterator[str]:
+        corpos.append(json.loads(json.dumps(corpo)))
+        for linha in respostas[len(corpos) - 1]:
+            yield linha
+
+    monkeypatch.setattr(brain.http, "linhas", fake_linhas)
+
+    async def rodar() -> str:
+        await brain.start("Persona Skydive")
+        txt = ""
+        async for ev in brain.ask("veja a tela duas vezes"):
+            if isinstance(ev, Texto):
+                txt += ev.texto
+        await brain.close()
+        return txt
+
+    assert asyncio.run(rodar()) == "Vi a segunda tela."
+    assert corpos[0]["reasoning_effort"] == "none"
+    # Na 2ª rodada recebeu a 1ª imagem como image_url
+    msgs_r2 = corpos[1]["messages"]
+    assert any(
+        isinstance(m.get("content"), list)
+        and any(
+            b.get("type") == "image_url"
+            and b["image_url"]["url"] == "data:image/jpeg;base64,BASE64IMG1"
+            for b in m["content"]
+        )
+        for m in msgs_r2
+    )
+    # Na 3ª rodada (max_imagens=1): a 1ª imagem foi podada e só a 2ª permaneceu!
+    msgs_r3 = corpos[2]["messages"]
+    serial_r3 = json.dumps(msgs_r3)
+    assert "BASE64IMG2" in serial_r3
+    assert "BASE64IMG1" not in serial_r3
+    assert "captura anterior omitida" in serial_r3
+
+    # Formato Anthropic: converte _imagens em bloco image dentro de tool_result e poda antigas
+    msgs_ant: list[dict[str, Any]] = [
+        {"role": "system", "content": "sys"},
+        {"role": "tool", "tool_call_id": "t1", "content": "q1", "_imagens": [("image/jpeg", "A1")]},
+        {"role": "tool", "tool_call_id": "t2", "content": "q2", "_imagens": [("image/jpeg", "A2")]},
+    ]
+    podadas = local.podar_imagens(msgs_ant, manter=1)
+    _, traduzidas = api_brain._mensagens_anthropic(podadas)
+    blocos_t = traduzidas[0]["content"]
+    assert isinstance(blocos_t[0]["content"], str) and "omitida" in blocos_t[0]["content"]
+    assert isinstance(blocos_t[1]["content"], list)
+    assert blocos_t[1]["content"][1]["source"]["data"] == "A2"
+
+
+def test_com_skydive_forca_reset_em_cli_com_muitas_ferramentas_e_preserva_plugin_agy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ctrl = ControladorDesktop(_DriverMinimo(), pasta_prints=tmp_path, dormir=lambda _s: None)
+    ctrl.iniciar_controle(duracao_s=300)
+
+    completo = _BrainSimulado([("Completo.", None)])
+    enxuto = _BrainSimulado([("Passo 1.", None), ("Passo 2.", None)])
+    enxuto.ferramentas_usadas = [
+        "mcp__jarvis__pc_tela",
+        "mcp__jarvis__pc_agir",
+        "mcp__jarvis__pc_agir",
+    ]
+    enxuto.modelo_usado = "gemini-4-neon-low"
+    wrapper = skydive.ComSkydive(completo, lambda: enxuto, controlador=ctrl, max_turnos=4)
+
+    async def _rodar() -> None:
+        await wrapper.start("persona")
+        async for _ in wrapper.ask("clica 3 vezes"):
+            pass
+        assert wrapper.modelo_usado == "gemini-4-neon-low"
+        # Turno com 3+ ferramentas em executor CLI força reset antes do próximo turno
+        async for _ in wrapper.ask("agora clica ali"):
+            pass
+
+    asyncio.run(_rodar())
+    assert enxuto.resets == 1
+
+    # AntigravityBrain com MCP + enxuto=True não passa --include-default-customizations=false
+    flags_visto: list[bool] = []
+
+    class _FakeCliente:
+        def __init__(self, _c: Any, _amb: Any, *, enxuto: bool = False) -> None:
+            flags_visto.append(enxuto)
+
+        async def iniciar(self) -> None:
+            raise RuntimeError("pare")
+
+        async def fechar(self) -> None:
+            pass
+
+    monkeypatch.setattr(agy, "ClienteAgy", _FakeCliente)
+    monkeypatch.setattr(agy, "instalar_plugin", lambda *_a, **_k: None)
+
+    @tool("pc_tela", "Tela", {})
+    async def _t(_a: dict[str, Any]) -> dict[str, Any]:
+        return {"content": [{"type": "text", "text": "ok"}]}
+
+    brain_agy = agy.AntigravityBrain(
+        "gemini-4-neon-low",
+        [],
+        tmp_path,
+        mcp={"jarvis": create_sdk_mcp_server(name="jarvis", tools=[_t])},
+        enxuto=True,
+    )
+    with pytest.raises(RuntimeError, match="pare"):
+        asyncio.run(brain_agy._conectar_codex())
+    assert flags_visto == [False]

@@ -2,11 +2,11 @@
 
 Resolve os dois maiores gargalos de agentes de controle de desktop:
 1. **Visão leve com escala exata**: redimensiona prints 1080p/1440p/4K/Retina para no máximo
-   `1280px` de largura em JPEG (~70-100 KB em vez de 3 MB PNG), marca a posição atual do ponteiro
+   `1024px` de largura em JPEG (~40-60 KB em vez de 3 MB PNG), marca a posição atual do ponteiro
    na cópia enviada ao modelo e guarda `EscalaTela` para remapear `(x, y)` de volta aos pixels
    nativos sem erro de escala.
 2. **Movimento visível do cursor**: gera trajetória cúbica *ease-out* de `(x0, y0)` até `(x1, y1)`
-   em ~130 ms para quem usa acompanhar o ponteiro deslizando até cada botão ao vivo.
+   em ~200 ms para quem usa acompanhar o ponteiro deslizando até cada botão ao vivo.
 """
 
 from __future__ import annotations
@@ -19,11 +19,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-MAX_LARGURA_MODELO = 1280
-QUALIDADE_JPEG = 72
-PASSOS_DESLIZE = 10
-INTERVALO_DESLIZE_S = 0.012
-PAUSA_ANTES_CLIQUE_S = 0.035
+MAX_LARGURA_MODELO = 1024
+QUALIDADE_JPEG = 64
+PASSOS_DESLIZE = 14
+INTERVALO_DESLIZE_S = 0.014
+PAUSA_ANTES_CLIQUE_S = 0.045
 
 
 @dataclass(frozen=True)

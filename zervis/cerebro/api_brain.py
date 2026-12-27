@@ -27,7 +27,13 @@ from zervis.cerebro import rapido
 from zervis.cerebro.base import Aprovar, EventoCerebro, Fim, Texto
 from zervis.cerebro.claude import ClaudeBrain, carimbo
 from zervis.cerebro.codex_mcp import FerramentasCodex
-from zervis.cerebro.local import aparar, nome_curto, sem_carimbo
+from zervis.cerebro.local import (
+    MAX_IMAGENS_HISTORICO,
+    aparar,
+    nome_curto,
+    podar_imagens,
+    sem_carimbo,
+)
 from zervis.cerebro.motores import Http, MotorErro, _dados_sse
 
 log = logging.getLogger(__name__)
@@ -221,10 +227,25 @@ def _mensagens_anthropic(mensagens: list[dict[str, Any]]) -> tuple[str, list[dic
                 sistema_partes.append(texto)
             continue
         if papel == "tool":
+            texto_res = str(msg.get("content") or "")
+            imgs = msg.get("_imagens")
+            conteudo_res: Any = texto_res
+            if isinstance(imgs, list) and imgs:
+                blocos_res: list[dict[str, Any]] = []
+                if texto_res:
+                    blocos_res.append({"type": "text", "text": texto_res})
+                for mime, b64 in imgs:
+                    blocos_res.append(
+                        {
+                            "type": "image",
+                            "source": {"type": "base64", "media_type": mime, "data": b64},
+                        }
+                    )
+                conteudo_res = blocos_res
             bloco = {
                 "type": "tool_result",
                 "tool_use_id": str(msg.get("tool_call_id") or ""),
-                "content": str(msg.get("content") or ""),
+                "content": conteudo_res,
             }
             if (
                 saida
@@ -306,6 +327,9 @@ class ApiBrain(ClaudeBrain):
         pasta: Path,
         chave: str,
         endereco: str = "",
+        *,
+        raciocinio: str = "",
+        max_imagens: int = MAX_IMAGENS_HISTORICO,
         **kwargs: Any,
     ) -> None:
         info = PROVEDORES.get(provedor)
@@ -316,6 +340,8 @@ class ApiBrain(ClaudeBrain):
         self.formato = info.formato
         self.chave = chave
         self.endereco = (endereco or info.endereco).rstrip("/")
+        self.raciocinio = raciocinio.strip()
+        self.max_imagens = max(1, int(max_imagens))
         limite = max(float(self.tempo_limite_s), TEMPO_API_S)
         self.http = Http(self.endereco, tempo_limite_s=limite)
         self.ponte_mcp: FerramentasCodex | None = None
@@ -354,6 +380,8 @@ class ApiBrain(ClaudeBrain):
         }
         if self.ferramentas_openai:
             corpo["tools"] = self.ferramentas_openai
+        if self.raciocinio:
+            corpo["reasoning_effort"] = self.raciocinio
         return corpo
 
     def _corpo_anthropic(self, mensagens: list[dict[str, Any]]) -> dict[str, Any]:
@@ -460,7 +488,9 @@ class ApiBrain(ClaudeBrain):
                 raise MotorErro(str(erro)[:250])
             yield dados
 
-    async def _executar(self, chamada: dict[str, Any]) -> dict[str, Any]:
+    async def _executar(
+        self, chamada: dict[str, Any]
+    ) -> tuple[dict[str, Any], list[tuple[str, str]]]:
         call_id = str(chamada.get("id") or "")
         funcao = chamada.get("function") or {}
         curto = str(funcao.get("name") or "")
@@ -472,28 +502,41 @@ class ApiBrain(ClaudeBrain):
             try:
                 argumentos = json.loads(bruto_args)
             except ValueError:
-                return {
-                    "role": "tool",
-                    "tool_call_id": call_id,
-                    "content": f"[erro] Argumentos JSON inválidos para {curto!r}.",
-                }
+                return (
+                    {
+                        "role": "tool",
+                        "tool_call_id": call_id,
+                        "content": f"[erro] Argumentos JSON inválidos para {curto!r}.",
+                    },
+                    [],
+                )
         else:
             argumentos = {}
         nome = self.nomes.get(curto, "")
         if not nome or self.ponte_mcp is None or not isinstance(argumentos, dict):
-            return {
-                "role": "tool",
-                "tool_call_id": call_id,
-                "content": f"Ferramenta {curto!r} não existe. Use apenas as ferramentas da lista.",
-            }
+            return (
+                {
+                    "role": "tool",
+                    "tool_call_id": call_id,
+                    "content": (
+                        f"Ferramenta {curto!r} não existe. Use apenas as ferramentas da lista."
+                    ),
+                },
+                [],
+            )
         ok, blocos = await self.executar(nome, argumentos)
         textos = [str(b.get("text", "")) for b in blocos if b.get("type") == "text"]
-        if any(b.get("type") == "image" for b in blocos) and not textos:
+        imagens: list[tuple[str, str]] = [
+            (str(b.get("mimeType") or b.get("mime_type") or "image/jpeg"), str(b["data"]))
+            for b in blocos
+            if b.get("type") == "image" and b.get("data")
+        ]
+        if imagens and not textos:
             textos.append("Imagem capturada.")
         conteudo = _encurtar("\n".join(t for t in textos if t)) or ("Feito." if ok else "Falhou.")
         if not ok:
             conteudo = f"[erro] {conteudo}"
-        return {"role": "tool", "tool_call_id": call_id, "content": conteudo}
+        return {"role": "tool", "tool_call_id": call_id, "content": conteudo}, imagens
 
     async def ask(self, texto: str) -> AsyncIterator[EventoCerebro]:
         self.uso, self.ferramentas_usadas, self._parar = None, [], False
@@ -504,6 +547,7 @@ class ApiBrain(ClaudeBrain):
             self.mensagens = aparar(
                 [*self.mensagens, {"role": "user", "content": f"{carimbo()} {texto}"}],
                 HISTORICO,
+                max_imagens=self.max_imagens,
             )
             for rodada in range(RODADAS):
                 falado = inicio = ""
@@ -577,10 +621,43 @@ class ApiBrain(ClaudeBrain):
                 if not chamadas:
                     yield Fim(None)
                     return
+                imagens_rodada: list[tuple[str, str]] = []
+                teve_imagem = False
                 for chamada in chamadas:
                     if self._parar:
                         return
-                    self.mensagens.append(await self._executar(chamada))
+                    msg_tool, imgs = await self._executar(chamada)
+                    if imgs:
+                        teve_imagem = True
+                        if self.formato == "anthropic":
+                            msg_tool["_imagens"] = imgs
+                        else:
+                            imagens_rodada.extend(imgs)
+                    self.mensagens.append(msg_tool)
+                if imagens_rodada:
+                    self.mensagens.append(
+                        {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "[Captura da tela retornada pela ferramenta acima]",
+                                },
+                                *(
+                                    {
+                                        "type": "image_url",
+                                        "image_url": {
+                                            "url": f"data:{mime};base64,{b64}",
+                                            "detail": "high",
+                                        },
+                                    }
+                                    for mime, b64 in imagens_rodada
+                                ),
+                            ],
+                        }
+                    )
+                if teve_imagem:
+                    self.mensagens = podar_imagens(self.mensagens, manter=self.max_imagens)
             yield Fim("ferramentas_demais")
         except asyncio.CancelledError:
             self._parar = True

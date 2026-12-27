@@ -206,6 +206,10 @@ class DriverMacOS:
         codigos = {"Enter": 36, "Return": 36, "Tab": 48, "Escape": 53, "Backspace": 51, "Space": 49}
         codigo = codigos.get(nome)
         if codigo is None:
+            caractere = _CARACTERE_TECLA.get(nome.lower(), nome if len(nome) == 1 else "")
+            if len(caractere) == 1 and caractere.isprintable():
+                self.digitar(caractere)
+                return
             raise DriverErro(f"Tecla '{nome}' ainda não mapeada no driver macOS.")
         script = f'tell application "System Events" to key code {codigo}'
         res = self._rodar(["osascript", "-e", script])
@@ -481,7 +485,11 @@ class DriverWindows:
         }
         codigo = mapa.get(nome)
         if codigo is None:
-            raise DriverErro(f"Tecla '{nome}' não mapeada no driver Windows.")
+            caractere = _CARACTERE_TECLA.get(nome.lower(), nome if len(nome) == 1 else "")
+            if len(caractere) == 1 and caractere.isprintable():
+                codigo = re.sub(r"([+^%~(){}\[\]])", r"{\1}", caractere)
+            else:
+                raise DriverErro(f"Tecla '{nome}' não mapeada no driver Windows.")
         script = (
             "Add-Type -AssemblyName System.Windows.Forms; "
             "[System.Windows.Forms.SendKeys]::SendWait($env:Z_KEY)"
