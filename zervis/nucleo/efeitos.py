@@ -57,13 +57,20 @@ if TYPE_CHECKING:
     from zervis.nucleo.laco import Nucleo
 
 
+def _pode_registrar(n: "Nucleo") -> bool:
+    """Só registra quando há histórico (`conversas`) ou um dublê direto de `_registrar_turno`."""
+    return hasattr(n, "_registrar_turno") and (
+        hasattr(n, "conversas") or "_registrar_turno" in vars(n)
+    )
+
+
 def _registrar_local(
     n: "Nucleo", pessoa: str, resposta: str, *, ferramenta: str = "comando_local"
 ) -> None:
     """Registra interações locais ou instantâneas (0 tokens) no histórico do Início e Atividade."""
     pedido = pessoa.strip()
     fala = resposta.strip()
-    if not pedido or not fala or not hasattr(n, "_registrar_turno"):
+    if not pedido or not fala or not _pode_registrar(n):
         return
     turno = {"pessoa": pedido, "jarvis": fala}
     if hasattr(n, "turnos"):
@@ -148,7 +155,7 @@ def _executar(n: "Nucleo", efeito: e.Efeito) -> None:
                             "ferramentas": ["orcamento"],
                             "local": True,
                         }
-                        if hasattr(n, "_registrar_turno"):
+                        if _pode_registrar(n):
                             n._registrar_turno(n.turnos[-1])
                     n.eventos.put(e.Frase(aviso_teto))
                     n.eventos.put(e.RespostaFim())
