@@ -57,6 +57,27 @@ if TYPE_CHECKING:
     from zervis.nucleo.laco import Nucleo
 
 
+def _registrar_local(
+    n: "Nucleo", pessoa: str, resposta: str, *, ferramenta: str = "comando_local"
+) -> None:
+    """Registra interações locais ou instantâneas (0 tokens) no histórico do Início e Atividade."""
+    pedido = pessoa.strip()
+    fala = resposta.strip()
+    if not pedido or not fala or not hasattr(n, "_registrar_turno"):
+        return
+    turno = {"pessoa": pedido, "jarvis": fala}
+    if hasattr(n, "turnos"):
+        n.turnos.append(turno)
+    n._pedido_quando = datetime.now(FUSO)
+    n._gasto_do_turno = {
+        "provedor": "local",
+        "partes": [],
+        "ferramentas": [ferramenta],
+        "local": True,
+    }
+    n._registrar_turno(turno)
+
+
 def _executar(n: "Nucleo", efeito: e.Efeito) -> None:
     match efeito:
         case e.AbrirMicrofone():
@@ -83,8 +104,10 @@ def _executar(n: "Nucleo", efeito: e.Efeito) -> None:
             from zervis.sistema import desktop_rapido
 
             if (resposta_pc := desktop_rapido.tentar(texto)) is not None:
+                atividade.PADRAO.origem = n._origem()
                 n.consumo.somar_local()
                 n.marca += 1
+                _registrar_local(n, texto, resposta_pc, ferramenta="pc_rapido")
                 n.eventos.put(e.Frase(resposta_pc))
                 n.eventos.put(e.RespostaFim())
                 return
@@ -117,6 +140,16 @@ def _executar(n: "Nucleo", efeito: e.Efeito) -> None:
                     via_api=orcamento.usa_chave_api(n.provedor),
                 )
                 if not permitido:
+                    if n.turnos:
+                        n.turnos[-1]["jarvis"] = aviso_teto
+                        n._gasto_do_turno = {
+                            "provedor": "local",
+                            "partes": [],
+                            "ferramentas": ["orcamento"],
+                            "local": True,
+                        }
+                        if hasattr(n, "_registrar_turno"):
+                            n._registrar_turno(n.turnos[-1])
                     n.eventos.put(e.Frase(aviso_teto))
                     n.eventos.put(e.RespostaFim())
                     return
@@ -248,11 +281,14 @@ def _comando(n: "Nucleo", nome: str) -> None:
         return
     else:
         resposta = n._comando_especial(base, argumento)
+    pedido_usuario = str(getattr(n, "_ultimo_pedido_cru", "") or f"Comando: {nome}")
+    _registrar_local(n, pedido_usuario, resposta, ferramenta=f"local:{base}")
     n.eventos.put(e.Frase(resposta))
     n.eventos.put(e.RespostaFim())
 
 
 def _responder_depois(n: "Nucleo", nome: str, argumento: str) -> None:
+    pedido_usuario = str(getattr(n, "_ultimo_pedido_cru", "") or f"Comando: {nome}")
     m = n.manutencao
     try:
         if nome == "manutencao_entrar":
@@ -271,5 +307,6 @@ def _responder_depois(n: "Nucleo", nome: str, argumento: str) -> None:
     except (SessaoErro, OSError, subprocess.SubprocessError) as erro:
         log.warning("manutenção: %s", erro)
         resposta = "Não consegui falar com a sessão de manutenção agora."
+    _registrar_local(n, pedido_usuario, resposta, ferramenta=f"local:{nome}")
     n.eventos.put(e.Frase(resposta))
     n.eventos.put(e.RespostaFim())

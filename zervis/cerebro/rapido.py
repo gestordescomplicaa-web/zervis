@@ -402,6 +402,8 @@ class Roteado:
         self.uso: dict[str, Any] | None = None
         self.ferramentas_usadas: list[str] = []
         self.modelo_usado: str | None = None
+        self.provedor_usado: str | None = None
+        self.via_skydive: bool = False
         self.gastos: list[dict[str, Any]] = []
         self._uso_rapida: dict[str, Any] | None = None
         self._parando: asyncio.Future[None] | None = None
@@ -478,6 +480,7 @@ class Roteado:
 
     async def ask(self, texto: str) -> AsyncIterator[EventoCerebro]:
         self.uso, self.ferramentas_usadas, self.via = None, [], ""
+        self.provedor_usado, self.via_skydive = None, False
         inicio = time.monotonic()
         # Cada chamada desta mensagem, para a Conversa mostrar como o Zé gastou os tokens.
         self.gastos, self._uso_rapida = [], None
@@ -653,11 +656,14 @@ class Roteado:
         uso_completo = getattr(self.completo, "uso", None)
         self.ferramentas_usadas = list(getattr(self.completo, "ferramentas_usadas", []))
         self.modelo_usado = getattr(self.completo, "modelo_usado", None)
+        self.provedor_usado = getattr(self.completo, "provedor_usado", None)
+        self.via_skydive = bool(getattr(self.completo, "via_skydive", False))
         modelo = str(self.modelo_usado or getattr(self.completo, "modelo", "") or "")
         self.uso = somar_usos(self._uso_rapida, uso_completo)
-        if parte := gasto(uso_completo, "completo", modelo):
+        rotulo = "skydive" if self.via_skydive else "completo"
+        if parte := gasto(uso_completo, rotulo, modelo):
             self.gastos = [*self.gastos, parte]
-        self.via = "completo"
+        self.via = "skydive" if self.via_skydive else "completo"
         if not erro:
             self._guardar(texto, resposta, "completo")
         self.visto_completo = len(self.turnos)

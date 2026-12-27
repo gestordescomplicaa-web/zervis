@@ -41,6 +41,7 @@ FERRAMENTAS_SKYDIVE = frozenset({"pc_tela", "pc_janelas", "pc_agir", "pc_control
 # automática de imagens (`max_imagens=1`). Só usadas se houver chave e orçamento mensal livre.
 APIS_SKYDIVE: tuple[tuple[str, str, str], ...] = (
     ("gemini_api", "gemini-3-flash-preview", "minimal"),
+    ("gemini_api", "gemini-3.5-flash-lite", ""),
     ("openrouter", "google/gemini-2.5-flash", ""),
     ("openai", "gpt-4o-mini", ""),
     ("anthropic_api", "claude-haiku-4-5-20251001", ""),
@@ -153,6 +154,18 @@ def extras_skydive(controlador: ControladorDesktop | None = None) -> catalogo.Ex
     )
 
 
+def _chave_cooldown(provedor: str, modelo: str) -> str:
+    return f"skydive:{provedor}:{modelo}" if modelo else f"skydive:{provedor}"
+
+
+def _provedor_do_executor(ex: Any) -> str:
+    if prov := str(getattr(ex, "provedor_api", "") or "").strip():
+        return prov
+    if isinstance(ex, agy.AntigravityBrain):
+        return "antigravity"
+    return str(getattr(ex, "provedor_usado", "") or "").strip()
+
+
 def criar_executor_enxuto(
     cfg: Config,
     pasta: Path,
@@ -161,16 +174,20 @@ def criar_executor_enxuto(
     """Cria o cérebro visual mais rápido disponível para o Skydive.
 
     Ordem de prioridade:
-    1. **API direta ultrarrápida** (`gemini-3-flash-preview` minimal, `gpt-4o-mini`, `claude-haiku`)
-       quando houver chave configurada, fora de cooldown e dentro do orçamento mensal de API:
-       responde em ~1-2 s/passo e poda imagens antigas automaticamente (`max_imagens=1`).
+    1. **API direta ultrarrápida** (`gemini-3-flash-preview` minimal, `gemini-3.5-flash-lite`,
+       `gpt-4o-mini`, `claude-haiku`) quando houver chave configurada, fora de cooldown e dentro
+       do orçamento mensal de API: responde em ~1-2 s/passo e poda imagens (`max_imagens=1`).
     2. **Antigravity (`agy` da assinatura)** em modo enxuto (4 ferramentas, `gemini` low) como
        fallback zero-configuração sem precisar de chave de API.
     """
     extras = extras_skydive(controlador)
     if not roteamento._orcamento_api_atingido():
         for pid, modelo_rapido, raciocinio in APIS_SKYDIVE:
-            if pid not in api_brain.PROVEDORES or roteamento.SAUDE.em_cooldown(pid):
+            if (
+                pid not in api_brain.PROVEDORES
+                or roteamento.SAUDE.em_cooldown(pid)
+                or roteamento.SAUDE.em_cooldown(_chave_cooldown(pid, modelo_rapido))
+            ):
                 continue
             chave = api_brain.ler_chave(pid)
             if not chave:
@@ -184,7 +201,7 @@ def criar_executor_enxuto(
             return api_brain.ApiBrain(
                 pid,
                 modelo_rapido,
-                pasta / pid,
+                pasta / pid / modelo_rapido.replace("/", "_"),
                 chave=chave,
                 raciocinio=raciocinio,
                 max_imagens=1,
@@ -200,25 +217,26 @@ def criar_executor_enxuto(
             )
     if agy.instalado() and not roteamento.SAUDE.em_cooldown("antigravity"):
         modelo_leve = agy.modelo_da_familia("gemini", "low") or ""
-        log.info(
-            "skydive: usando Antigravity enxuto (modelo=%s)",
-            modelo_leve or "padrão",
-        )
-        return agy.AntigravityBrain(
-            modelo_leve,
-            [],
-            pasta,
-            tempo_limite_s=45.0,
-            mcp=extras.mcp,
-            livres=list(extras.livres),
-            prechecar=extras.prechecar,
-            descrever_extra=extras.descrever_extra,
-            autoaprovar=extras.autoaprovar,
-            autoaprovar_de_fora=extras.autoaprovar_de_fora,
-            de_fora=extras.de_fora,
-            com_efeito=extras.com_efeito,
-            enxuto=True,
-        )
+        if not roteamento.SAUDE.em_cooldown(_chave_cooldown("antigravity", modelo_leve)):
+            log.info(
+                "skydive: usando Antigravity enxuto (modelo=%s)",
+                modelo_leve or "padrão",
+            )
+            return agy.AntigravityBrain(
+                modelo_leve,
+                [],
+                pasta,
+                tempo_limite_s=45.0,
+                mcp=extras.mcp,
+                livres=list(extras.livres),
+                prechecar=extras.prechecar,
+                descrever_extra=extras.descrever_extra,
+                autoaprovar=extras.autoaprovar,
+                autoaprovar_de_fora=extras.autoaprovar_de_fora,
+                de_fora=extras.de_fora,
+                com_efeito=extras.com_efeito,
+                enxuto=True,
+            )
     return None
 
 
@@ -244,6 +262,8 @@ class ComSkydive:
         self.uso: dict[str, Any] | None = None
         self.ferramentas_usadas: list[str] = []
         self._ultimo_modelo: str | None = None
+        self.provedor_usado: str | None = None
+        self.via_skydive: bool = False
 
     @property
     def principal(self) -> Any:
@@ -282,8 +302,15 @@ class ComSkydive:
             self._iniciado = True
         return self._executor
 
+    async def _descartar_executor(self) -> None:
+        ex, self._executor, self._iniciado, self._turnos = self._executor, None, False, 0
+        if ex is not None:
+            with contextlib.suppress(Exception):
+                await ex.close()
+
     async def ask(self, texto: str) -> AsyncIterator[EventoCerebro]:
         self.uso, self.ferramentas_usadas, self._ultimo_modelo = None, [], None
+        self.provedor_usado, self.via_skydive = None, False
         if eh_pedido_pc(texto, self._ctrl):
             try:
                 ex = await self._garantir_executor()
@@ -318,6 +345,12 @@ class ComSkydive:
                 usadas = list(getattr(ex, "ferramentas_usadas", []))
                 acumulado = "".join(pendente).strip()
                 pediu_completo = acumulado == PASSAR
+                prov_ex = _provedor_do_executor(ex)
+                mod_ex = str(getattr(ex, "modelo_usado", None) or getattr(ex, "modelo", "") or "")
+                if erro_ex:
+                    if prov_ex:
+                        roteamento.SAUDE.registrar_falha(_chave_cooldown(prov_ex, mod_ex), erro_ex)
+                    await self._descartar_executor()
                 if not erro_ex and not pediu_completo:
                     if acumulado and not emitiu:
                         yield Texto(acumulado)
@@ -328,12 +361,13 @@ class ComSkydive:
                         self._turnos = self._max_turnos
                     self.uso = getattr(ex, "uso", None)
                     self.ferramentas_usadas = usadas
-                    self._ultimo_modelo = getattr(ex, "modelo_usado", None) or getattr(
-                        ex, "modelo", None
-                    )
+                    self._ultimo_modelo = mod_ex or None
+                    self.provedor_usado = prov_ex or None
+                    self.via_skydive = True
                     log.info(
-                        "skydive: turno atendido em %.2f s (modelo=%s, ferramentas=%d)",
+                        "skydive: turno em %.2f s (provedor=%s, modelo=%s, ferramentas=%d)",
                         time.monotonic() - inicio,
+                        self.provedor_usado or "padrão",
                         self._ultimo_modelo or "padrão",
                         len(usadas),
                     )
@@ -343,9 +377,27 @@ class ComSkydive:
                     self._turnos += 1
                     self.uso = getattr(ex, "uso", None)
                     self.ferramentas_usadas = usadas
-                    self._ultimo_modelo = getattr(ex, "modelo_usado", None) or getattr(
-                        ex, "modelo", None
-                    )
+                    self._ultimo_modelo = mod_ex or None
+                    self.provedor_usado = prov_ex or None
+                    self.via_skydive = True
+                    if (
+                        erro_ex == "limite_de_uso"
+                        and not emitiu
+                        and any("pc_agir" in u for u in usadas)
+                    ):
+                        # A ação no PC já executou; o 429 ocorreu só na confirmação pós-ação.
+                        # Confirma ao usuário e o próximo turno já vai pro próximo executor.
+                        log.info(
+                            "skydive: ação concluída antes do 429 (%s/%s); alternando no próximo",
+                            prov_ex or "api",
+                            mod_ex or "padrão",
+                        )
+                        yield Texto(
+                            "Ação executada no PC. O modelo rápido atingiu a cota momentânea; "
+                            "os próximos comandos vão usar o próximo modelo automaticamente."
+                        )
+                        yield Fim(None)
+                        return
                     yield Fim(erro_ex)
                     return
                 log.info("skydive: repassando ao cérebro completo (%s)", erro_ex or "completo")
@@ -355,6 +407,8 @@ class ComSkydive:
         self.uso = getattr(self.completo, "uso", None)
         self.ferramentas_usadas = list(getattr(self.completo, "ferramentas_usadas", []))
         self._ultimo_modelo = getattr(self.completo, "modelo_usado", None)
+        self.provedor_usado = getattr(self.completo, "provedor_usado", None)
+        self.via_skydive = False
 
     async def interrupt(self) -> None:
         if self._executor is not None:

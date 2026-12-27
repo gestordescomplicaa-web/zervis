@@ -86,6 +86,8 @@ def tratar(n: "Nucleo", evento: e.Evento) -> None:
         # A própria fala do Zé voltou pelo microfone, transcrita (ADR 0062): não é pedido.
         log.info("eco: a própria fala voltou transcrita (%d caracteres)", len(evento.texto))
         return
+    if isinstance(evento, e.FimDeFala | e.FalaAoVivo | e.Digitado) and evento.texto.strip():
+        n._ultimo_pedido_cru = evento.texto.strip()
     if isinstance(evento, e.FalaAoVivo):
         n._pedido_ao_vivo(evento)
     antes = n.maquina.estado
