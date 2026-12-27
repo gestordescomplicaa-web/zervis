@@ -564,15 +564,23 @@ class ComSkydive:
                         ex.apos_rodada = None
                         ex.narrar_rodada = None
                 usadas = list(getattr(ex, "ferramentas_usadas", []))
+                agiu = any(
+                    u.endswith(("__pc_agir", "__pc_controle_parar"))
+                    or u in ("pc_agir", "pc_controle_parar")
+                    for u in usadas
+                )
                 acumulado = "".join(pendente).strip()
                 pediu_completo = acumulado == PASSAR
+                vazio_sem_agir = (
+                    not erro_ex and not pediu_completo and not emitiu and not acumulado and not agiu
+                )
                 prov_ex = _provedor_do_executor(ex)
                 mod_ex = str(getattr(ex, "modelo_usado", None) or getattr(ex, "modelo", "") or "")
                 if erro_ex:
                     if prov_ex:
                         roteamento.SAUDE.registrar_falha(_chave_cooldown(prov_ex, mod_ex), erro_ex)
                     await self._descartar_executor()
-                if not erro_ex and not pediu_completo:
+                if not erro_ex and not pediu_completo and not vazio_sem_agir:
                     if acumulado and not emitiu:
                         yield Texto(acumulado)
                     self._turnos += 1
@@ -594,18 +602,14 @@ class ComSkydive:
                     )
                     yield Fim()
                     return
-                if emitiu or usadas:
+                if emitiu or agiu:
                     self._turnos += 1
                     self.uso = getattr(ex, "uso", None)
                     self.ferramentas_usadas = usadas
                     self._ultimo_modelo = mod_ex or None
                     self.provedor_usado = prov_ex or None
                     self.via_skydive = True
-                    if (
-                        erro_ex == "limite_de_uso"
-                        and not emitiu
-                        and any("pc_agir" in u for u in usadas)
-                    ):
+                    if erro_ex == "limite_de_uso" and not emitiu and agiu:
                         # A ação no PC já executou; o 429 ocorreu só na confirmação pós-ação.
                         # Confirma ao usuário e o próximo turno já vai pro próximo executor.
                         log.info(
@@ -621,7 +625,8 @@ class ComSkydive:
                         return
                     yield Fim(erro_ex)
                     return
-                log.info("skydive: repassando ao cérebro completo (%s)", erro_ex or "completo")
+                motivo_repasse = erro_ex or ("resposta_vazia" if vazio_sem_agir else "completo")
+                log.info("skydive: repassando ao cérebro completo (%s)", motivo_repasse)
 
         async for ev in self.completo.ask(texto):
             yield ev

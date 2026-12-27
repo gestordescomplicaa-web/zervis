@@ -211,7 +211,9 @@ def aparar(
     return sistema + podar_imagens(resto, manter=max_imagens)
 
 
-CARIMBO = re.compile(r"^\s*\[[^\]]{0,80}\]\s*")
+# Remove apenas carimbos de data/hora (com dígitos `HH:MM` ou `DD/MM`), sem engolir diretivas
+# como `[completo]` ou tags de emoção como `[alegria]`.
+CARIMBO = re.compile(r"^\s*\[[^\]]{0,80}\d{1,2}[:/]\d{2}[^\]]{0,40}\]\s*")
 
 
 def sem_carimbo(inicio: str) -> str | None:

@@ -1159,3 +1159,48 @@ def test_pc_agir_forca_conferencia_visual_em_envio_e_preserva_passo_simples(
     blocos_envio, blocos_simples = asyncio.run(_rodar())
     assert any(b.get("type") == "image" for b in blocos_envio)
     assert not any(b.get("type") == "image" for b in blocos_simples)
+
+
+def test_sem_carimbo_preserva_diretivas_e_skydive_repassa_429_pos_leitura_e_vazio(
+    tmp_path: Path,
+) -> None:
+    from zervis.cerebro.local import sem_carimbo
+
+    # 1. sem_carimbo remove data/hora mas preserva [completo] e tags de emoção.
+    assert sem_carimbo("[domingo, 27/12/2026, 12:19] Olá") == "Olá"
+    assert sem_carimbo("[27/12 12:19] Pronto.") == "Pronto."
+    assert sem_carimbo("[completo]") == "[completo]"
+    assert sem_carimbo("[alegria] Deu certo!") == "[alegria] Deu certo!"
+
+    ctrl = ControladorDesktop(_DriverMinimo(), pasta_prints=tmp_path, dormir=lambda _s: None)
+    ctrl.iniciar_controle(duracao_s=300)
+    roteamento.SAUDE.limpar()
+
+    # 2. 429 após leitura pura (só pc_tela, sem pc_agir) repassa ao completo no mesmo turno.
+    class _Ex429Leitura(_BrainSimulado):
+        provedor_api = "gemini_api"
+        modelo = "gemini-3-flash-preview"
+
+    completo = _BrainSimulado(
+        [("Cliquei pelo completo.", None), ("Respondido pelo completo.", None)]
+    )
+    ex_leitura = _Ex429Leitura([("", "limite_de_uso")])
+    ex_leitura.ferramentas_usadas = ["mcp__jarvis__pc_tela"]
+    ex_vazio = _BrainSimulado([("", None)])
+    fila: list[Any] = [ex_leitura, ex_vazio]
+    wrapper = skydive.ComSkydive(completo, lambda: fila.pop(0) if fila else None, controlador=ctrl)
+
+    async def _rodar() -> tuple[list[EventoCerebro], list[EventoCerebro]]:
+        await wrapper.start("persona")
+        ev1 = [ev async for ev in wrapper.ask("clique em autodesenvolvimento")]
+        ev2 = [ev async for ev in wrapper.ask("clique em modelos")]
+        return ev1, ev2
+
+    ev1, ev2 = asyncio.run(_rodar())
+    assert any(isinstance(ev, Texto) and "Cliquei pelo completo." in ev.texto for ev in ev1)
+    assert ev1[-1] == Fim(None)
+    assert roteamento.SAUDE.em_cooldown("skydive:gemini_api:gemini-3-flash-preview") is not None
+    # 3. Resposta vazia sem ação também repassa ao completo (nunca fica mudo).
+    assert any(isinstance(ev, Texto) and "Respondido pelo completo." in ev.texto for ev in ev2)
+    assert ev2[-1] == Fim(None)
+    roteamento.SAUDE.limpar()
