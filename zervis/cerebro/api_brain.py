@@ -341,6 +341,8 @@ class ApiBrain(ClaudeBrain):
         max_rodadas: int = RODADAS,
         apos_rodada: Callable[[int, list[dict[str, Any]], list[dict[str, Any]]], str | None]
         | None = None,
+        narrar_rodada: Callable[[int, list[dict[str, Any]], list[dict[str, Any]]], str | None]
+        | None = None,
         **kwargs: Any,
     ) -> None:
         info = PROVEDORES.get(provedor)
@@ -355,6 +357,7 @@ class ApiBrain(ClaudeBrain):
         self.max_imagens = max(1, int(max_imagens))
         self.max_rodadas = max(1, int(max_rodadas))
         self.apos_rodada = apos_rodada
+        self.narrar_rodada = narrar_rodada
         limite = max(float(self.tempo_limite_s), TEMPO_API_S)
         self.http = Http(self.endereco, tempo_limite_s=limite)
         self.ponte_mcp: FerramentasCodex | None = None
@@ -686,6 +689,10 @@ class ApiBrain(ClaudeBrain):
                     yield Texto(aviso)
                     yield Fim(None)
                     return
+                if self.narrar_rodada is not None and (
+                    progresso := self.narrar_rodada(rodada, chamadas, respostas_rodada)
+                ):
+                    yield Texto(progresso.strip() + " ")
             yield Fim("ferramentas_demais")
         except asyncio.CancelledError:
             self._parar = True
