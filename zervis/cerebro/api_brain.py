@@ -18,7 +18,7 @@ import json
 import logging
 import urllib.error
 import urllib.request
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -338,6 +338,9 @@ class ApiBrain(ClaudeBrain):
         *,
         raciocinio: str = "",
         max_imagens: int = MAX_IMAGENS_HISTORICO,
+        max_rodadas: int = RODADAS,
+        apos_rodada: Callable[[int, list[dict[str, Any]], list[dict[str, Any]]], str | None]
+        | None = None,
         **kwargs: Any,
     ) -> None:
         info = PROVEDORES.get(provedor)
@@ -350,6 +353,8 @@ class ApiBrain(ClaudeBrain):
         self.endereco = (endereco or info.endereco).rstrip("/")
         self.raciocinio = raciocinio.strip()
         self.max_imagens = max(1, int(max_imagens))
+        self.max_rodadas = max(1, int(max_rodadas))
+        self.apos_rodada = apos_rodada
         limite = max(float(self.tempo_limite_s), TEMPO_API_S)
         self.http = Http(self.endereco, tempo_limite_s=limite)
         self.ponte_mcp: FerramentasCodex | None = None
@@ -550,6 +555,7 @@ class ApiBrain(ClaudeBrain):
         self.uso, self.ferramentas_usadas, self._parar = None, [], False
         self.fonte_de_fora = ""
         entrada = cache_lido = saida = 0
+        inicio_turno = len(self.mensagens)
         try:
             await self._preparar()
             self.mensagens = aparar(
@@ -557,7 +563,8 @@ class ApiBrain(ClaudeBrain):
                 HISTORICO,
                 max_imagens=self.max_imagens,
             )
-            for rodada in range(RODADAS):
+            inicio_turno = max(0, len(self.mensagens) - 1)
+            for rodada in range(self.max_rodadas):
                 falado = inicio = ""
                 falou = False
                 chamadas_idx: dict[int, dict[str, Any]] = {}
@@ -601,6 +608,7 @@ class ApiBrain(ClaudeBrain):
                             if fn.get("arguments"):
                                 item["function"]["arguments"] += str(fn["arguments"])
                 if self._parar:
+                    self.mensagens = self.mensagens[:inicio_turno]
                     return
                 if uso_rodada:
                     cache = int(
@@ -632,9 +640,11 @@ class ApiBrain(ClaudeBrain):
                     yield Fim(None)
                     return
                 imagens_rodada: list[tuple[str, str]] = []
+                respostas_rodada: list[dict[str, Any]] = []
                 teve_imagem = False
                 for chamada in chamadas:
                     if self._parar:
+                        self.mensagens = self.mensagens[:inicio_turno]
                         return
                     msg_tool, imgs = await self._executar(chamada)
                     if imgs:
@@ -643,6 +653,7 @@ class ApiBrain(ClaudeBrain):
                             msg_tool["_imagens"] = imgs
                         else:
                             imagens_rodada.extend(imgs)
+                    respostas_rodada.append(msg_tool)
                     self.mensagens.append(msg_tool)
                 if imagens_rodada:
                     self.mensagens.append(
@@ -668,9 +679,17 @@ class ApiBrain(ClaudeBrain):
                     )
                 if teve_imagem:
                     self.mensagens = podar_imagens(self.mensagens, manter=self.max_imagens)
+                if self.apos_rodada is not None and (
+                    aviso := self.apos_rodada(rodada, chamadas, respostas_rodada)
+                ):
+                    self.mensagens.append({"role": "assistant", "content": aviso})
+                    yield Texto(aviso)
+                    yield Fim(None)
+                    return
             yield Fim("ferramentas_demais")
         except asyncio.CancelledError:
             self._parar = True
+            self.mensagens = self.mensagens[:inicio_turno]
             raise
         except (MotorErro, OSError) as erro:
             codigo = _classificar_erro(erro)
