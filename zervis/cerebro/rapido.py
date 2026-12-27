@@ -266,6 +266,8 @@ def validar_escolha(dados: dict[str, Any]) -> dict[str, Any]:
         raise MotorErro(f"motor desconhecido: {escolha['motor']}")
     if "raciocinio" in escolha and escolha["raciocinio"] not in RACIOCINIOS:
         raise MotorErro("raciocínio deve ser minimal, low, medium ou high")
+    if "motor" in escolha and escolha["motor"] not in ("ponte", "local"):
+        escolha["endereco"] = ""
     if escolha.get("endereco"):
         partes = urlsplit(escolha["endereco"])
         local = partes.hostname in ("127.0.0.1", "localhost", "::1")
