@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from zervis import atividade
+from zervis.cerebro import skydive_config
 from zervis.portal.acoes.pagina import Pagina
 from zervis.portal.servidor import PedidoInvalido
 from zervis.sistema import desktop
@@ -20,6 +21,13 @@ class AcoesDesktop(Pagina):
     def _pc(self) -> ControladorDesktop:
         return desktop.PADRAO
 
+    def _skydive_resumo(self) -> dict[str, Any]:
+        nucleo = getattr(self, "n", None)
+        prov = str(getattr(nucleo, "provedor", "") or "")
+        cerebro = getattr(nucleo, "cerebro", None)
+        mod = str(getattr(cerebro, "modelo_usado", None) or getattr(cerebro, "modelo", "") or "")
+        return skydive_config.resumo_painel(cerebro_principal=prov, modelo_principal=mod)
+
     def pc_dados(self) -> dict[str, Any]:
         ctrl = self._pc()
         estado = ctrl.estado()
@@ -31,9 +39,27 @@ class AcoesDesktop(Pagina):
             erro_janelas = str(erro)
         return {
             **estado,
+            "skydive": self._skydive_resumo(),
             "janelas": janelas,
             "erro_janelas": erro_janelas,
             "historico": list(reversed(ctrl.historico[-12:])),
+        }
+
+    def pc_cerebro(self, dados: dict[str, Any]) -> dict[str, Any]:
+        modo_raw = str(dados.get("modo") or "").strip()
+        try:
+            modo = skydive_config.gravar_modo(modo_raw)
+        except ValueError as erro:
+            raise PedidoInvalido(str(erro)) from None
+        info = skydive_config.MODOS_POR_ID[modo]
+        atividade.PADRAO.registrar(
+            "execucao",
+            f"Cérebro do Skydive alterado para {info.titulo}",
+            origem="desktop",
+        )
+        return {
+            **self.pc_dados(),
+            "aviso": f"Cérebro do Skydive agora é: {info.titulo}. Vale já no próximo comando.",
         }
 
     def pc_iniciar(self, dados: dict[str, Any]) -> dict[str, Any]:

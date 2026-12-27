@@ -243,6 +243,7 @@ class Acoes:
             "pc/parar": self.pc_parar,
             "pc/focar": self.pc_focar,
             "pc/tela": self.pc_capturar,
+            "pc/cerebro": self.pc_cerebro,
             "marketing/site": self.guardar_site,
             "marketing/pedir": self.pedir_marketing,
             "marketing/pr": self.pr_marketing,

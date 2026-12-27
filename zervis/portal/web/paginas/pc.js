@@ -1,4 +1,4 @@
-import { ACOES } from "../modulos/acoes.js";
+import { ACOES, MUDAR } from "../modulos/acoes.js";
 import { PAGINAS, $, api, botao, cabeca, cartao, esc, mostrar, ocupado, sub } from "../painel.js";
 
 // Caixa dedicada "Controle do PC" (Modo Skydive): ativa/desativa o controle direto do computador
@@ -27,6 +27,21 @@ function selosCapacidades(c) {
     .join("")}</div>`;
 }
 
+/** @param {any} s */
+function campoCerebroSkydive(s) {
+  if (!s || !Array.isArray(s.opcoes) || !s.opcoes.length) return "";
+  const opcoes = s.opcoes
+    .map(
+      (/** @type {any} */ o) =>
+        `<option value="${esc(o.id)}" ${o.id === s.modo ? "selected" : ""}>${esc(o.titulo)}</option>`
+    )
+    .join("");
+  return `<label>Cérebro do Skydive
+      <select id="pc-cerebro" data-mudar="pc-cerebro">${opcoes}</select>
+    </label>
+    <p class="sub" style="margin-top:4px"><strong>Em uso agora:</strong> ${esc(s.em_uso || "")} — ${esc(s.detalhe || "")}</p>`;
+}
+
 /** @param {any} d */
 function cartaoControle(d) {
   const ativo = !!d.controle_ativo;
@@ -39,6 +54,7 @@ function cartaoControle(d) {
     `Modo Skydive ${etiqueta}`,
     `${sub("Quando ligado, o Zé já sabe que pode operar janelas, mouse, teclado e atalhos pelos seus comandos de voz ou chat, sem pedir permissão a cada passo.")}
     <div class="campos">
+      ${campoCerebroSkydive(d.skydive)}
       <label>Duração da sessão
         <select id="pc-duracao">
           <option value="300">5 minutos</option>
@@ -158,6 +174,18 @@ Object.assign(ACOES, {
     try {
       redesenhar(await ocupado(b, () => api("pc/tela", {})));
     } catch (erro) {
+      mostrar("resultado-pc", false, erro.message);
+    }
+  },
+});
+
+Object.assign(MUDAR, {
+  "pc-cerebro": async (/** @type {HTMLSelectElement} */ el) => {
+    el.disabled = true;
+    try {
+      redesenhar(await api("pc/cerebro", { modo: el.value }));
+    } catch (erro) {
+      el.disabled = false;
       mostrar("resultado-pc", false, erro.message);
     }
   },

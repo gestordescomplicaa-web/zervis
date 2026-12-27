@@ -32,6 +32,7 @@ from zervis.cerebro import (
     espera_fala,
     ferramentas,
     roteamento,
+    skydive_config,
     skydive_live,
     skydive_missoes,
 )
@@ -402,24 +403,31 @@ def criar_executor_enxuto(
     *,
     permitir_agy: bool = True,
     permitir_live: bool = False,
+    modo: str | None = None,
 ) -> Brain | None:
-    """Cria o cérebro visual mais rápido e confiável disponível para o Skydive.
+    """Cria o cérebro visual configurado para o Skydive (`skydive_config.ler_modo()`).
 
-    Ordem de prioridade:
-    1. **Skydive Live WebSocket** (`gemini-3.1-flash-live-preview` via `BidiGenerateContent`) com
-       stream de tela em memória por frame-diff, auto-hibernação em 15 s e orçamento livre.
-    2. **API direta rápida confiável** (`gemini-3-flash-preview` minimal, `claude-haiku`,
-       `gemini-2.5-flash`, `gpt-4o-mini`) com visão instantânea em memória na 1ª rodada.
-    3. **Antigravity (`agy` da assinatura)** em modo enxuto (4 ferramentas, `gemini` low), apenas
-       quando o cérebro principal NÃO é Antigravity (evita dois `agy acp` disputando o mesmo
-       plugin global `zervis`).
-    4. **Reserva lite (`gemini-3.5-flash-lite`)** com `VigiaDeriva` ativo e `MAX_RODADAS_LITE`
-       rodadas por turno (HTTP puro com MCP em memória, sem conflito de plugin).
+    Modos disponíveis na página Controle do PC:
+    - `rapido` (padrão): `gemini-3-flash-preview` (`low`) + fallbacks `APIS_SKYDIVE` / `agy` / lite;
+    - `inteligente`: `gemini-3-flash-preview` (`medium`) antes dos fallbacks;
+    - `pro`: `gemini-3.1-pro-preview` antes dos fallbacks;
+    - `live`: `GeminiLiveBrain` (`gemini-3.1-flash-live-preview` WebSocket) antes dos fallbacks;
+    - `principal`: retorna `None` para o próprio cérebro principal (assinatura) operar o PC.
     """
+    modo_efetivo = modo if modo is not None else skydive_config.ler_modo()
+    if modo_efetivo == "principal":
+        return None
     extras = extras_skydive(controlador)
-    if permitir_live and (live := _criar_live_skydive(pasta, extras, controlador)):
+    if (permitir_live or modo_efetivo == "live") and (
+        live := _criar_live_skydive(pasta, extras, controlador)
+    ):
         return live
-    if api := _criar_api_skydive(APIS_SKYDIVE, pasta, extras):
+    candidatos = APIS_SKYDIVE
+    if modo_efetivo == "inteligente":
+        candidatos = (("gemini_api", "gemini-3-flash-preview", "medium"), *APIS_SKYDIVE)
+    elif modo_efetivo == "pro":
+        candidatos = (("gemini_api", "gemini-3.1-pro-preview", ""), *APIS_SKYDIVE)
+    if api := _criar_api_skydive(candidatos, pasta, extras):
         return api
     if permitir_agy and agy.instalado() and not roteamento.SAUDE.em_cooldown("antigravity"):
         modelo_leve = agy.modelo_da_familia("gemini", "low") or ""
@@ -456,11 +464,14 @@ class ComSkydive:
         *,
         controlador: ControladorDesktop | None = None,
         max_turnos: int = MAX_TURNOS_SESSAO,
+        ler_modo: Callable[[], str] = skydive_config.ler_modo,
     ) -> None:
         self.completo = completo
         self._criar_executor = criar_executor
         self._ctrl = controlador or desktop_pc.PADRAO
         self._max_turnos = max(1, max_turnos)
+        self._ler_modo = ler_modo
+        self._modo_executor = ""
         self._executor: Brain | None = None
         self._iniciado = False
         self._turnos = 0
@@ -505,6 +516,14 @@ class ComSkydive:
         )
 
     async def _garantir_executor(self) -> Brain | None:
+        modo_atual = self._ler_modo()
+        if modo_atual == "principal":
+            if self._executor is not None:
+                await self._descartar_executor()
+            self._modo_executor = modo_atual
+            return None
+        if self._executor is not None and self._modo_executor and modo_atual != self._modo_executor:
+            await self._descartar_executor()
         if self._executor is not None and self._turnos >= self._max_turnos:
             with contextlib.suppress(Exception):
                 await self._executor.reset()
@@ -513,6 +532,7 @@ class ComSkydive:
             if self._executor is None:
                 self._executor = await asyncio.to_thread(self._criar_executor)
                 self._iniciado = False
+                self._modo_executor = modo_atual
             if self._executor is None:
                 return None
             if not self._iniciado:
