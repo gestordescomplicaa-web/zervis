@@ -319,7 +319,7 @@ def normalizar_passos(brutos: Any) -> list[dict[str, Any]]:
             saida.append({"acao": acao, "texto": texto})
         elif acao == "tecla":
             tecla = str(item.get("tecla") or "").strip()
-            if tecla not in TECLAS_SEGURAS:
+            if tecla not in TECLAS_SEGURAS and not (len(tecla) == 1 and tecla.isalnum()):
                 raise DesktopErro(f"Passo {idx}: tecla '{tecla}' não permitida.")
             saida.append({"acao": "tecla", "tecla": tecla})
         elif acao == "atalho":

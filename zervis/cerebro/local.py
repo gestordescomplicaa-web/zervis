@@ -166,26 +166,27 @@ def podar_imagens(
     saida: list[dict[str, Any]] = []
     for msg in reversed(mensagens):
         tem_imgs = bool(msg.get("images"))
+        tem_imgs_api = bool(msg.get("_imagens"))
         conteudo = msg.get("content")
         tem_blocos = isinstance(conteudo, list) and any(
-            isinstance(b, dict) and b.get("type") == "image" for b in conteudo
+            isinstance(b, dict) and b.get("type") in ("image", "image_url") for b in conteudo
         )
-        if not tem_imgs and not tem_blocos:
+        if not tem_imgs and not tem_imgs_api and not tem_blocos:
             saida.append(msg)
             continue
         vistas += 1
         if vistas <= manter:
             saida.append(msg)
             continue
-        copia = {k: v for k, v in msg.items() if k != "images"}
+        copia = {k: v for k, v in msg.items() if k not in ("images", "_imagens")}
         if tem_blocos and isinstance(conteudo, list):
             copia["content"] = [
                 {"type": "text", "text": "[captura anterior omitida]"}
-                if isinstance(b, dict) and b.get("type") == "image"
+                if isinstance(b, dict) and b.get("type") in ("image", "image_url")
                 else b
                 for b in conteudo
             ]
-        elif tem_imgs:
+        elif tem_imgs or tem_imgs_api:
             txt = str(copia.get("content") or "").strip()
             copia["content"] = f"{txt} [captura anterior omitida]".strip()
         saida.append(copia)
@@ -193,7 +194,12 @@ def podar_imagens(
     return saida
 
 
-def aparar(mensagens: list[dict[str, Any]], maximo: int = HISTORICO) -> list[dict[str, Any]]:
+def aparar(
+    mensagens: list[dict[str, Any]],
+    maximo: int = HISTORICO,
+    *,
+    max_imagens: int = MAX_IMAGENS_HISTORICO,
+) -> list[dict[str, Any]]:
     """A persona e as últimas mensagens, cortando sempre num pedido do usuário (nunca entre um
     pedido de ferramenta e o resultado dela) e podando imagens antigas."""
     sistema, resto = mensagens[:1], mensagens[1:]
@@ -202,7 +208,7 @@ def aparar(mensagens: list[dict[str, Any]], maximo: int = HISTORICO) -> list[dic
         if proximo is None:
             break
         resto = resto[proximo:]
-    return sistema + podar_imagens(resto)
+    return sistema + podar_imagens(resto, manter=max_imagens)
 
 
 CARIMBO = re.compile(r"^\s*\[[^\]]{0,80}\]\s*")

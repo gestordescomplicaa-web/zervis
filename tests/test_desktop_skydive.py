@@ -487,9 +487,9 @@ def test_visao_escala_4k_e_trajetoria_suave(tmp_path: Path) -> None:
     quadro = desktop_visao.preparar_quadro(img_path, cursor=(1280, 720))
     assert quadro.mime == "image/jpeg"
     assert quadro.escala.largura_real == 2560 and quadro.escala.altura_real == 1440
-    assert quadro.escala.largura_modelo == 1280 and quadro.escala.altura_modelo == 720
-    assert quadro.escala.para_real(640, 360) == (1280, 720)
-    assert quadro.escala.para_modelo(1280, 720) == (640, 360)
+    assert quadro.escala.largura_modelo == 1024 and quadro.escala.altura_modelo == 576
+    assert quadro.escala.para_real(512, 288) == (1280, 720)
+    assert quadro.escala.para_modelo(1280, 720) == (512, 288)
     assert quadro.bytes_modelo > 0
 
     pontos = desktop_visao.trajetoria_suave((100, 100), (1100, 600), passos=10)
@@ -506,7 +506,7 @@ def test_pc_tela_visao_real_deslize_suave_e_ver_depois(tmp_path: Path) -> None:
     ctrl = ControladorDesktop(drv, pasta_prints=tmp_path, dormir=lambda _s: None)
     tools = {t.name: t for t in g_desktop.ferramentas(ctrl)}
 
-    # pc_tela devolve texto + imagem JPEG real na escala 1280x720
+    # pc_tela devolve texto + imagem JPEG real na escala 1024x576
     res_tela = _chamar_tool(tools["pc_tela"], {"rotulo": "visao"})
     assert not res_tela.get("is_error")
     assert len(res_tela["content"]) == 2
@@ -514,15 +514,15 @@ def test_pc_tela_visao_real_deslize_suave_e_ver_depois(tmp_path: Path) -> None:
     assert res_tela["content"][1]["mimeType"] == "image/jpeg"
     meta = json.loads(res_tela["content"][0]["text"])
     assert meta["escala"]["largura_real"] == 2560
-    assert meta["escala"]["largura_modelo"] == 1280
+    assert meta["escala"]["largura_modelo"] == 1024
 
-    # Ativa e clica usando coordenada da imagem (640, 360) -> remapeia para (1280, 720)
+    # Ativa e clica usando coordenada da imagem (512, 288) -> remapeia para (1280, 720)
     # e desliza o cursor suavemente em múltiplos passos antes do clique + devolve imagem depois!
     ctrl.iniciar_controle(duracao_s=300)
     drv.eventos.clear()
     res_agir = _chamar_tool(
         tools["pc_agir"],
-        {"passos": [{"acao": "clicar", "x": 640, "y": 360}]},
+        {"passos": [{"acao": "clicar", "x": 512, "y": 288}]},
     )
     assert not res_agir.get("is_error")
     assert len(res_agir["content"]) == 2

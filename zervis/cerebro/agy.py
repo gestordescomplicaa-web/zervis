@@ -311,7 +311,7 @@ class AntigravityBrain(CodexBrain):
                 porta = self.servidor.sockets[0].getsockname()[1]
                 ambiente[agy_ferramentas.VARIAVEL] = f"{porta}:{self.chave}"
                 await asyncio.to_thread(instalar_plugin, self.plugin)
-            rpc = ClienteAgy(self, ambiente, enxuto=self.enxuto)
+            rpc = ClienteAgy(self, ambiente, enxuto=self.enxuto and not self.mcp)
             self.rpc = rpc
             await rpc.iniciar()
             foto = "\n\n" + self.foto() if self.foto else ""

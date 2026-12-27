@@ -18,12 +18,13 @@ import asyncio
 import contextlib
 import logging
 import re
+import time
 import unicodedata
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Any
 
-from zervis.cerebro import agy, catalogo, ferramentas, roteamento
+from zervis.cerebro import agy, api_brain, catalogo, espera_fala, ferramentas, roteamento
 from zervis.cerebro.base import Aprovar, Brain, EventoCerebro, Fim, Texto
 from zervis.cerebro.ferramentas import desktop as g_desktop
 from zervis.config import Config
@@ -36,25 +37,47 @@ log = logging.getLogger(__name__)
 PASSAR = "[completo]"
 MAX_TURNOS_SESSAO = 4
 FERRAMENTAS_SKYDIVE = frozenset({"pc_tela", "pc_janelas", "pc_agir", "pc_controle_parar"})
+# APIs diretas preferidas no Modo Skydive: HTTP puro sem thinking pesado (~1-2 s/passo) e poda
+# automática de imagens (`max_imagens=1`). Só usadas se houver chave e orçamento mensal livre.
+APIS_SKYDIVE: tuple[tuple[str, str, str], ...] = (
+    ("gemini_api", "gemini-2.5-flash", "none"),
+    ("openrouter", "google/gemini-2.5-flash", "none"),
+    ("openai", "gpt-4o-mini", ""),
+    ("anthropic_api", "claude-haiku-4-5-20251001", ""),
+)
 PERSONA_SKYDIVE = (
     "Você é o Zérvis operando o computador em Modo Skydive (controle já autorizado).\n"
     "Responda sempre em português do Brasil, em 1 frase curta e direta.\n"
     "Regras:\n"
     "1. Você já recebe as janelas abertas no pedido. Se precisar ver botões, campos ou texto "
     "na tela, chame `pc_tela` (traz a imagem real com mira vermelha no cursor e escala exata).\n"
-    "2. Agrupe o máximo de ações num único lote de `pc_agir` (`focar`, `workspace`, `clicar`, "
-    "`mover`, `digitar`, `tecla`, `atalho`, `rolar`, `esperar`, `abrir_app`). Use coordenadas "
-    "(x, y) diretamente da imagem de `pc_tela`.\n"
-    "3. Para ações finais simples sem precisar conferir tela, passe `ver_depois: false`.\n"
-    "4. Se o pedido envolver WhatsApp, memória, sessões de código, automações, pesquisas web "
-    "ou qualquer coisa fora de operar o PC, responda SOMENTE: [completo]\n"
+    "2. Agrupe o máximo de ações (até 12 passos) num único `pc_agir` (`focar`, `workspace`, "
+    "`clicar`, `mover`, `digitar`, `tecla`, `atalho`, `rolar`, `esperar`, `abrir_app`). Evite "
+    "fazer vários turnos pequenos; use coordenadas (x, y) diretamente da imagem de `pc_tela`.\n"
+    "3. Para o último passo simples ou quando não precisar conferir a tela depois, passe "
+    "`ver_depois: false`.\n"
+    "4. Se o pedido envolver enviar WhatsApp, gravar memória, sessões de código, automações, "
+    "pesquisas web ou algo fora de operar o PC, responda SOMENTE: [completo]\n"
     "5. Nunca digite senhas, tokens ou cartões e nunca acesse cofres de senha."
 )
-_FORA_DO_PC = re.compile(
-    r"\b(whatsapp|zap|instagram|insta|sessao|sessoes|lembra|lembre|memoria|lembrete|automacao|"
-    r"automacoes|agenda|marketing|prospeccao|impressora|camera|projeto\s*3d|modelo\s*3d|"
-    r"cnpj|pesquisa\s+profunda|conector|conectores|skill|skills|bateria|atualizacao|"
-    r"ligacao|liga\s+para|manda\s+mensagem|responde\s+para|holograma|imersao)\b"
+_ANTES_DISTO = re.compile(r"\(Antes disto, na mesma conversa:[\s\S]*?\)\s*", re.IGNORECASE)
+_BLOCO_PC = re.compile(r"\[Controle do PC ATIVO[^\]]*\]\s*", re.IGNORECASE)
+_SEMPRE_FORA_DO_PC = re.compile(
+    r"\b(lembrete|automacao|automacoes|prospeccao|projeto\s*3d|modelo\s*3d|cnpj|"
+    r"pesquisa\s+profunda|conector|conectores|bateria|atualizacao|holograma|imersao|"
+    r"sessao\s+de\s+codigo|sessoes\s+de\s+codigo|ligacao|liga\s+para|"
+    r"manda\s+mensagem|mande\s+mensagem|envia\s+mensagem|envie\s+mensagem|"
+    r"responde\s+para|responde\s+pro|responde\s+pra)\b"
+)
+_FORA_SE_NAO_UI = re.compile(
+    r"\b(whatsapp|zap|instagram|insta|sessao|sessoes|lembra|lembre|memoria|agenda|"
+    r"marketing|impressora|camera|skill|skills)\b"
+)
+_VERBO_UI = re.compile(
+    r"\b(clica|clique|clicar|aperta|aperte|pressiona|pressione|digita|digite|"
+    r"escreve|escreva|rola|role|desce|sobe|foca|foque|move|mova|arrasta|"
+    r"seleciona|selecione|minimiza|maximiza|alterna|troca|troque|muda|mude|"
+    r"volta|volte|vai|abre|abra|abrir|fecha|feche)\b"
 )
 
 
@@ -64,8 +87,11 @@ def _normalizar(texto: str) -> str:
 
 
 def _extrair_pedido_limpo(texto: str) -> str:
-    """Remove o bloco `[Controle do PC ATIVO ...]` para avaliar o pedido real do usuário."""
-    return re.sub(r"\[Controle do PC ATIVO[^\]]*\]\s*", "", texto).strip()
+    """Extrai apenas a fala do usuário, sem memória, lembranças, histórico nem bloco do PC."""
+    limpo = _ANTES_DISTO.sub("", texto or "")
+    limpo = _BLOCO_PC.sub("", limpo)
+    limpo = espera_fala.texto_do_usuario(limpo)
+    return _BLOCO_PC.sub("", limpo).strip()
 
 
 def eh_pedido_pc(texto: str, controlador: ControladorDesktop | None = None) -> bool:
@@ -77,7 +103,9 @@ def eh_pedido_pc(texto: str, controlador: ControladorDesktop | None = None) -> b
     if not limpo:
         return False
     norm = _normalizar(limpo)
-    return not _FORA_DO_PC.search(norm)
+    if _SEMPRE_FORA_DO_PC.search(norm):
+        return False
+    return not (_FORA_SE_NAO_UI.search(norm) and not _VERBO_UI.search(norm))
 
 
 def resumo_janelas_para_prompt(controlador: ControladorDesktop | None = None) -> str:
@@ -128,11 +156,52 @@ def criar_executor_enxuto(
     pasta: Path,
     controlador: ControladorDesktop | None = None,
 ) -> Brain | None:
-    """Cria o cérebro enxuto mais rápido disponível (preferindo modelos leves/Flash com visão)."""
+    """Cria o cérebro visual mais rápido disponível para o Skydive.
+
+    Ordem de prioridade:
+    1. **API direta ultrarrápida** (`gemini-2.5-flash` sem thinking, `gpt-4o-mini`, `claude-haiku`)
+       quando houver chave configurada, fora de cooldown e dentro do orçamento mensal de API:
+       responde em ~1-2 s/passo e poda imagens antigas automaticamente (`max_imagens=1`).
+    2. **Antigravity (`agy` da assinatura)** em modo enxuto (4 ferramentas, `gemini` low) como
+       fallback zero-configuração sem precisar de chave de API.
+    """
     extras = extras_skydive(controlador)
-    # 1. Antigravity (conta Google): usa o Gemini mais leve/rápido (sem thinking pesado)
+    if not roteamento._orcamento_api_atingido():
+        for pid, modelo_rapido, raciocinio in APIS_SKYDIVE:
+            if pid not in api_brain.PROVEDORES or roteamento.SAUDE.em_cooldown(pid):
+                continue
+            chave = api_brain.ler_chave(pid)
+            if not chave:
+                continue
+            log.info(
+                "skydive: usando API direta rápida (%s, modelo=%s, raciocínio=%s)",
+                pid,
+                modelo_rapido,
+                raciocinio or "padrão",
+            )
+            return api_brain.ApiBrain(
+                pid,
+                modelo_rapido,
+                pasta / pid,
+                chave=chave,
+                raciocinio=raciocinio,
+                max_imagens=1,
+                tempo_limite_s=35.0,
+                mcp=extras.mcp,
+                livres=list(extras.livres),
+                prechecar=extras.prechecar,
+                descrever_extra=extras.descrever_extra,
+                autoaprovar=extras.autoaprovar,
+                autoaprovar_de_fora=extras.autoaprovar_de_fora,
+                de_fora=extras.de_fora,
+                com_efeito=extras.com_efeito,
+            )
     if agy.instalado() and not roteamento.SAUDE.em_cooldown("antigravity"):
         modelo_leve = agy.modelo_da_familia("gemini", "low") or ""
+        log.info(
+            "skydive: usando Antigravity enxuto (modelo=%s)",
+            modelo_leve or "padrão",
+        )
         return agy.AntigravityBrain(
             modelo_leve,
             [],
@@ -145,16 +214,9 @@ def criar_executor_enxuto(
             autoaprovar=extras.autoaprovar,
             autoaprovar_de_fora=extras.autoaprovar_de_fora,
             de_fora=extras.de_fora,
+            com_efeito=extras.com_efeito,
             enxuto=True,
         )
-    # 2. APIs rápidas com visão (se configuradas e fora de cooldown)
-    for pid in ("gemini_api", "openai", "openrouter", "anthropic_api"):
-        if pid not in catalogo.OPCOES or roteamento.SAUDE.em_cooldown(pid):
-            continue
-        try:
-            return catalogo.criar(pid, cfg, pasta, extras)
-        except catalogo.Indisponivel:
-            continue
     return None
 
 
@@ -179,6 +241,7 @@ class ComSkydive:
         self.aprovar: Aprovar | None = None
         self.uso: dict[str, Any] | None = None
         self.ferramentas_usadas: list[str] = []
+        self._ultimo_modelo: str | None = None
 
     @property
     def principal(self) -> Any:
@@ -190,7 +253,7 @@ class ComSkydive:
 
     @property
     def modelo_usado(self) -> str | None:
-        return getattr(self.completo, "modelo_usado", None)
+        return self._ultimo_modelo or getattr(self.completo, "modelo_usado", None)
 
     @property
     def limite(self) -> dict[str, Any]:
@@ -218,7 +281,7 @@ class ComSkydive:
         return self._executor
 
     async def ask(self, texto: str) -> AsyncIterator[EventoCerebro]:
-        self.uso, self.ferramentas_usadas = None, []
+        self.uso, self.ferramentas_usadas, self._ultimo_modelo = None, [], None
         if eh_pedido_pc(texto, self._ctrl):
             try:
                 ex = await self._garantir_executor()
@@ -226,6 +289,7 @@ class ComSkydive:
                 log.warning("skydive: executor enxuto falhou ao iniciar: %s", erro)
                 ex = None
             if ex is not None:
+                inicio = time.monotonic()
                 prefixo = await asyncio.to_thread(resumo_janelas_para_prompt, self._ctrl)
                 pedido_enxuto = f"{prefixo}{_extrair_pedido_limpo(texto)}"
                 pendente: list[str] = []
@@ -256,14 +320,30 @@ class ComSkydive:
                     if acumulado and not emitiu:
                         yield Texto(acumulado)
                     self._turnos += 1
+                    if not isinstance(ex, api_brain.ApiBrain) and len(usadas) >= 3:
+                        # CLIs não podam prints antigos dentro da sessão: força reset no próximo
+                        # turno para nunca acumular centenas de milhares de tokens.
+                        self._turnos = self._max_turnos
                     self.uso = getattr(ex, "uso", None)
                     self.ferramentas_usadas = usadas
+                    self._ultimo_modelo = getattr(ex, "modelo_usado", None) or getattr(
+                        ex, "modelo", None
+                    )
+                    log.info(
+                        "skydive: turno atendido em %.2f s (modelo=%s, ferramentas=%d)",
+                        time.monotonic() - inicio,
+                        self._ultimo_modelo or "padrão",
+                        len(usadas),
+                    )
                     yield Fim()
                     return
                 if emitiu or usadas:
                     self._turnos += 1
                     self.uso = getattr(ex, "uso", None)
                     self.ferramentas_usadas = usadas
+                    self._ultimo_modelo = getattr(ex, "modelo_usado", None) or getattr(
+                        ex, "modelo", None
+                    )
                     yield Fim(erro_ex)
                     return
                 log.info("skydive: repassando ao cérebro completo (%s)", erro_ex or "completo")
@@ -272,6 +352,7 @@ class ComSkydive:
             yield ev
         self.uso = getattr(self.completo, "uso", None)
         self.ferramentas_usadas = list(getattr(self.completo, "ferramentas_usadas", []))
+        self._ultimo_modelo = getattr(self.completo, "modelo_usado", None)
 
     async def interrupt(self) -> None:
         if self._executor is not None:
