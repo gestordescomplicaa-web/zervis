@@ -255,12 +255,15 @@ def test_gemini_live_brain_executa_clique_em_memoria_e_transcreve_resposta(tmp_p
     assert wrapper.ferramentas_usadas == ["mcp__jarvis__pc_agir"]
     assert live.fonte_de_fora != ""
     assert live.uso == {"input_tokens": 710, "cache_read_input_tokens": 0, "output_tokens": 32}
-    # Sequência protocolar: setup -> realtimeInput.video -> realtimeInput.text -> toolResponse
+    # Sequência protocolar: setup -> clientContent (inlineData alta res + text) -> toolResponse
     assert "setup" in ws.enviados[0]
     assert ws.enviados[0]["setup"]["model"] == f"models/{skydive_live.MODELO_LIVE}"
-    assert "video" in ws.enviados[1]["realtimeInput"]
-    assert "text" in ws.enviados[2]["realtimeInput"]
-    assert ws.enviados[3]["toolResponse"]["functionResponses"][0]["id"] == "fc_1"
+    turno_usr = ws.enviados[1]["clientContent"]
+    assert turno_usr["turnComplete"] is True
+    partes_usr = turno_usr["turns"][0]["parts"]
+    assert partes_usr[0]["inlineData"]["mimeType"] == "image/jpeg"
+    assert "clica no meio da tela" in partes_usr[1]["text"]
+    assert ws.enviados[2]["toolResponse"]["functionResponses"][0]["id"] == "fc_1"
     assert live.video_fundo is False
     assert live._tarefa_video is None
     assert ws.fechado is True

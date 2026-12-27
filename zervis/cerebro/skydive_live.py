@@ -224,16 +224,22 @@ class GeminiLiveBrain(ClaudeBrain):
             return True
         return ativa is None or self._ctrl.permissao.app_autorizado(ativa.app, ativa.titulo)
 
-    async def _enviar_quadro_atual(self, *, forcar: bool = False) -> bool:
+    async def _capturar_quadro_atual(self) -> desktop_visao.QuadroTela | None:
         if self._ws is None or self._parar:
-            return False
+            return None
         if not await self._janela_autorizada():
-            return False
+            return None
         try:
             _, quadro = await asyncio.to_thread(self._ctrl.tela_rapida_em_memoria)
         except (DesktopErro, DriverErro, OSError):
-            return False
+            return None
         if quadro.escala.largura_modelo <= 0 or quadro.escala.altura_modelo <= 0:
+            return None
+        return quadro
+
+    async def _enviar_quadro_atual(self, *, forcar: bool = False) -> bool:
+        quadro = await self._capturar_quadro_atual()
+        if quadro is None:
             return False
         sig = desktop_visao.assinatura_visual(quadro.base64_dados)
         if not forcar and not desktop_visao.quadro_mudou(self._ultima_assinatura, sig):
@@ -329,8 +335,13 @@ class GeminiLiveBrain(ClaudeBrain):
         if not ok:
             conteudo = f"[erro] {conteudo}"
         saida_resp: dict[str, Any] = {"ok": ok, "output": conteudo}
+        item_resp: dict[str, Any] = {"id": call_id, "name": curto, "response": saida_resp}
+        if imagens:
+            mime_i, b64_i = imagens[-1]
+            self._ultima_assinatura = desktop_visao.assinatura_visual(b64_i)
+            item_resp["parts"] = [{"inlineData": {"mimeType": mime_i, "data": b64_i}}]
         return (
-            {"id": call_id, "name": curto, "response": saida_resp},
+            item_resp,
             chamada_padrao,
             {"role": "tool", "tool_call_id": call_id, "content": conteudo},
             imagens,
@@ -347,9 +358,26 @@ class GeminiLiveBrain(ClaudeBrain):
         try:
             await self._preparar_mcp()
             await self._conectar_ws()
-            if await self._enviar_quadro_atual(forcar=True) and self.de_fora is not None:
-                self.fonte_de_fora = self.de_fora("mcp__jarvis__pc_tela") or "tela"
-            await self._enviar({"realtimeInput": {"text": f"{carimbo()} {texto}"}})
+            # Envia o quadro em alta resolução via `clientContent.inlineData` (~1100 tokens,
+            # precisão de ±2 px em botões pequenos), evitando a compressão borrada de
+            # `realtimeInput.video` (258 tokens) que deslocava cliques em menus.
+            partes_usr: list[dict[str, Any]] = []
+            if quadro := await self._capturar_quadro_atual():
+                self._ultima_assinatura = desktop_visao.assinatura_visual(quadro.base64_dados)
+                partes_usr.append(
+                    {"inlineData": {"mimeType": quadro.mime, "data": quadro.base64_dados}}
+                )
+                if self.de_fora is not None:
+                    self.fonte_de_fora = self.de_fora("mcp__jarvis__pc_tela") or "tela"
+            partes_usr.append({"text": f"{carimbo()} {texto}"})
+            await self._enviar(
+                {
+                    "clientContent": {
+                        "turns": [{"role": "user", "parts": partes_usr}],
+                        "turnComplete": True,
+                    }
+                }
+            )
             limite = max(float(self.tempo_limite_s), TIMEOUT_RESPOSTA_S)
             while not self._parar:
                 ws = self._ws
@@ -382,20 +410,13 @@ class GeminiLiveBrain(ClaudeBrain):
                         resps_gemini: list[dict[str, Any]] = []
                         chamadas_padrao: list[dict[str, Any]] = []
                         respostas_padrao: list[dict[str, Any]] = []
-                        imagens_rodada: list[tuple[str, str]] = []
                         for fc in fcs:
                             if self._parar:
                                 return
-                            rg, cp, rp, imgs = await self._executar_chamada(fc)
+                            rg, cp, rp, _imgs = await self._executar_chamada(fc)
                             resps_gemini.append(rg)
                             chamadas_padrao.append(cp)
                             respostas_padrao.append(rp)
-                            imagens_rodada.extend(imgs)
-                        for mime_i, b64_i in imagens_rodada[-1:]:
-                            self._ultima_assinatura = desktop_visao.assinatura_visual(b64_i)
-                            await self._enviar(
-                                {"realtimeInput": {"video": {"mimeType": mime_i, "data": b64_i}}}
-                            )
                         await self._enviar({"toolResponse": {"functionResponses": resps_gemini}})
                         self._ultima_atividade = time.monotonic()
                         if self.apos_rodada is not None and (
