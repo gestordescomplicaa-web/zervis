@@ -44,7 +44,7 @@ URL_LIVE = (
     "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 )
 INTERVALO_VIDEO_S = 1.0
-IDLE_VIDEO_S = 15.0
+IDLE_VIDEO_S = 4.0
 TIMEOUT_SETUP_S = 10.0
 TIMEOUT_RESPOSTA_S = 25.0
 RODADAS_LIVE = 10
@@ -147,6 +147,7 @@ class GeminiLiveBrain(ClaudeBrain):
         modelo: str = MODELO_LIVE,
         controlador: ControladorDesktop | None = None,
         max_rodadas: int = RODADAS_LIVE,
+        video_fundo: bool = False,
         intervalo_video_s: float = INTERVALO_VIDEO_S,
         idle_video_s: float = IDLE_VIDEO_S,
         apos_rodada: Callable[[int, list[dict[str, Any]], list[dict[str, Any]]], str | None]
@@ -161,6 +162,7 @@ class GeminiLiveBrain(ClaudeBrain):
         self.chave = chave
         self._ctrl = controlador or desktop_pc.PADRAO
         self.max_rodadas = max(1, int(max_rodadas))
+        self.video_fundo = bool(video_fundo)
         self.intervalo_video_s = max(0.2, float(intervalo_video_s))
         self.idle_video_s = max(1.0, float(idle_video_s))
         self.apos_rodada = apos_rodada
@@ -290,7 +292,8 @@ class GeminiLiveBrain(ClaudeBrain):
             await self._fechar_ws()
             raise
         self._ultima_atividade = time.monotonic()
-        self._tarefa_video = asyncio.create_task(self._bomba_video())
+        if self.video_fundo:
+            self._tarefa_video = asyncio.create_task(self._bomba_video())
 
     async def _executar_chamada(
         self, fc: dict[str, Any]

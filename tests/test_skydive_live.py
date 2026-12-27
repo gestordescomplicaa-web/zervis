@@ -261,6 +261,8 @@ def test_gemini_live_brain_executa_clique_em_memoria_e_transcreve_resposta(tmp_p
     assert "video" in ws.enviados[1]["realtimeInput"]
     assert "text" in ws.enviados[2]["realtimeInput"]
     assert ws.enviados[3]["toolResponse"]["functionResponses"][0]["id"] == "fc_1"
+    assert live.video_fundo is False
+    assert live._tarefa_video is None
     assert ws.fechado is True
 
 
