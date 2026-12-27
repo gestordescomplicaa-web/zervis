@@ -135,16 +135,18 @@ class ServicoCerebro:
         """O que esta mensagem gastou, por parte: a via rápida, o cérebro e o que as ferramentas
         gastaram por fora (a pesquisa), para a Conversa (pedido de 27/10/2026)."""
         cerebro = self.n.cerebro
+        provedor_real = str(getattr(cerebro, "provedor_usado", None) or self.n.provedor)
         partes = list(getattr(cerebro, "gastos", None) or [])
         if not partes:
             modelo = str(getattr(cerebro, "modelo_usado", None) or getattr(cerebro, "modelo", ""))
-            if parte := gasto(getattr(cerebro, "uso", None), "completo", modelo):
+            rotulo = "skydive" if getattr(cerebro, "via_skydive", False) else "completo"
+            if parte := gasto(getattr(cerebro, "uso", None), rotulo, modelo):
                 partes = [parte]
         partes += getattr(self.n, "_gastos_extras", [])
-        if not partes:
-            return None
         ferramentas = [n.rsplit("__", 1)[-1] for n in getattr(cerebro, "ferramentas_usadas", [])]
-        return {"provedor": self.n.provedor, "partes": partes, "ferramentas": ferramentas}
+        if not partes and not ferramentas:
+            return None
+        return {"provedor": provedor_real, "partes": partes, "ferramentas": ferramentas}
 
     def _pedido_de_aprovacao(self, marca: int, descricao: str) -> None:
         if marca == self.n.marca:
@@ -158,6 +160,7 @@ class ServicoCerebro:
         from zervis.cerebro import orcamento
 
         uso = getattr(self.n.cerebro, "uso", None)
+        provedor_real = str(getattr(self.n.cerebro, "provedor_usado", None) or self.n.provedor)
         if isinstance(self.n.consumo, Consumo):
             modelo_usado = str(
                 getattr(self.n.cerebro, "modelo_usado", None)
@@ -166,12 +169,12 @@ class ServicoCerebro:
             )
             self.n.consumo.somar(
                 uso,
-                self.n.provedor,
+                provedor_real,
                 modelo=modelo_usado,
-                via_api=orcamento.usa_chave_api(self.n.provedor),
+                via_api=orcamento.usa_chave_api(provedor_real),
             )
         else:
-            self.n.consumo.somar(uso, self.n.provedor)
+            self.n.consumo.somar(uso, provedor_real)
         self.n.uso_ferramentas.somar(
             list(getattr(self.n.cerebro, "ferramentas_usadas", [])), time.time()
         )
@@ -190,21 +193,31 @@ class ServicoCerebro:
             self.n.latencias.contexto(turno, provedor=f"rapida:{motor.nome}", modelo=motor.modelo)
         self.n.latencias.marcar(turno, "fim_cerebro")
         self.n.latencias.contexto(turno, erro_cerebro=bool(erro))
-        if not erro and self.n.turnos and self.n.turnos[-1]["jarvis"]:
-            self.n._gasto_do_turno = self._gasto_do_turno()
-            self.n._registrar_turno(self.n.turnos[-1])
+        mensagem_erro = ""
+        if erro:
+            self.n._erro(f"cérebro: {erro}")
+            mensagem_erro = {
+                "limite_de_uso": "Limite de uso atingido. Troque a conta em Modelos.",
+                "acesso_invalido": "Acesso ao modelo inválido. Confira a conta em Modelos.",
+            }.get(erro, FALHA_NO_CEREBRO)
+        if self.n.turnos:
+            turno_atual = self.n.turnos[-1]
+            if erro and mensagem_erro and mensagem_erro not in turno_atual["jarvis"]:
+                turno_atual["jarvis"] = (
+                    f"{turno_atual['jarvis']} ({mensagem_erro})".strip()
+                    if turno_atual["jarvis"]
+                    else mensagem_erro
+                )
+            if turno_atual["jarvis"]:
+                self.n._gasto_do_turno = self._gasto_do_turno()
+                self.n._registrar_turno(turno_atual)
         if self.n._fontes[0] == marca and self.n._fontes[1]:
             corpo = "\n".join(self.n._fontes[1])
             threading.Thread(
                 target=self.n.quadro.apresentar, args=("Fontes", corpo, 120), daemon=True
             ).start()
         if erro:
-            self.n._erro(f"cérebro: {erro}")
-            mensagem = {
-                "limite_de_uso": "Limite de uso atingido. Troque a conta em Modelos.",
-                "acesso_invalido": "Acesso ao modelo inválido. Confira a conta em Modelos.",
-            }.get(erro, FALHA_NO_CEREBRO)
-            self.n.eventos.put(e.Frase(mensagem))
+            self.n.eventos.put(e.Frase(mensagem_erro))
         self.n.eventos.put(e.RespostaFim())
 
     def _com_via_rapida(self, cerebro: Brain) -> Brain:

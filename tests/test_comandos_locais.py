@@ -23,6 +23,7 @@ class Registro:
     janela_aberta: bool = True
     feito: list[tuple[str, Any]] = field(default_factory=list)
     provas: list[tuple[str, str]] = field(default_factory=list)  # evidências da rodada
+    turnos: list[dict[str, str]] = field(default_factory=list)
     pasta: Path = Path("/nao-existe")
 
     def registrar(self, tipo: str, detalhe: str = "") -> None:
@@ -114,6 +115,7 @@ def rodar(nome: str, janela_aberta: bool = True) -> tuple[str, list[tuple[str, A
     n.ligar_mensagens = lambda ativo: f"whatsapp {ativo}"  # type: ignore[method-assign]
     n.voz = SimpleNamespace(muda=False, parar=lambda: None)  # type: ignore[assignment]
     n._ligar_ativacao = lambda: None  # type: ignore[method-assign]
+    n._registrar_turno = lambda turno: r.turnos.append(dict(turno))  # type: ignore[method-assign]
     # "aprova" e "nega" (ADR 0039), sem nenhum pedido de sessão esperando.
     n.sessoes = SimpleNamespace(permissoes=Permissoes())  # type: ignore[assignment]
     n._permissao_falada, n._permissao_ate = None, 0.0
@@ -231,3 +233,31 @@ def test_item_do_nucleo_espera_a_busca_e_diz_se_achou(
     nome: str, fala: str, acao: dict[str, Any]
 ) -> None:
     assert rodar(nome) == (fala, [("agir", [acao])])
+
+
+def test_comando_local_registra_no_historico_e_tolera_nucleo_parcial() -> None:
+    r = Registro()
+    n = Nucleo.__new__(Nucleo)
+    n.hud = n.tela = n.ponte = n.eventos = n.consumo = r  # type: ignore[assignment]
+    n.marca = 0
+    n.maquina = e.Maquina(orbes={"orca": "Orca", "guia": "Guia"})
+    n.status = Status()
+    n.voz = SimpleNamespace(muda=False, parar=lambda: None)  # type: ignore[assignment]
+    n._ultimo_pedido_cru = "muda pro tema roxo"
+    # Sem `conversas` nem dublê de `_registrar_turno`: não quebra núcleo parcial.
+    n._comando("tema_roxo")
+    assert any(
+        tipo == "evento" and isinstance(ev, e.Frase) and ev.texto == "Pronto, tema roxo."
+        for tipo, ev in r.feito
+    )
+    # Com `_registrar_turno` ligado: grava o pedido real e a resposta local (0 tokens).
+    n.turnos = []
+    n._registrar_turno = lambda turno: r.turnos.append(dict(turno))  # type: ignore[method-assign]
+    n._comando("tema_roxo")
+    assert r.turnos == [{"pessoa": "muda pro tema roxo", "jarvis": "Pronto, tema roxo."}]
+    assert n._gasto_do_turno == {
+        "provedor": "local",
+        "partes": [],
+        "ferramentas": ["local:tema_roxo"],
+        "local": True,
+    }

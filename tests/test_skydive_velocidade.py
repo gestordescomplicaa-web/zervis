@@ -687,3 +687,135 @@ def test_escala_normalizada_0_a_1000_e_hidpi_hyprland(tmp_path: Path) -> None:
     assert drv_hidpi.dimensoes_logicas() == (1707, 960)
     quadro_hidpi = desktop_visao.preparar_quadro(img_path, tamanho_logico=(1707, 960))
     assert quadro_hidpi.escala.para_real_norm(500, 500) == (854, 480)
+
+
+# --- 6. Histórico completo no Início + contabilidade real + 429 resiliente no Skydive ------------
+
+
+def test_skydive_429_pos_acao_confirma_coloca_cooldown_e_troca_para_flash_lite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    roteamento.SAUDE.limpar()
+    ctrl = ControladorDesktop(_DriverMinimo(), pasta_prints=tmp_path, dormir=lambda _s: None)
+    ctrl.iniciar_controle(duracao_s=300)
+
+    class _BrainApi429(_BrainSimulado):
+        provedor_api = "gemini_api"
+        modelo = "gemini-3-flash-preview"
+
+    completo = _BrainSimulado([("Completo.", None)])
+    ex429 = _BrainApi429([("", "limite_de_uso")])
+    ex429.ferramentas_usadas = ["mcp__jarvis__pc_tela", "mcp__jarvis__pc_agir"]
+    ex429.modelo_usado = "gemini-3-flash-preview"
+    wrapper = skydive.ComSkydive(completo, lambda: ex429, controlador=ctrl)
+
+    async def _rodar() -> list[EventoCerebro]:
+        await wrapper.start("persona")
+        return [ev async for ev in wrapper.ask("clica em Memória")]
+
+    eventos = asyncio.run(_rodar())
+    textos = "".join(ev.texto for ev in eventos if isinstance(ev, Texto))
+    assert "Ação executada no PC" in textos
+    assert eventos[-1] == Fim(None)
+    assert wrapper.provedor_usado == "gemini_api"
+    assert wrapper.via_skydive is True
+    assert ex429.fechado == 1
+    assert roteamento.SAUDE.em_cooldown("skydive:gemini_api:gemini-3-flash-preview") is not None
+
+    # Próximo executor já pula gemini-3-flash-preview (em cooldown) e escolhe gemini-3.5-flash-lite
+    cfg = carregar(tmp_path / "nao-existe.toml")
+    monkeypatch.setattr(roteamento, "_orcamento_api_atingido", lambda: False)
+    monkeypatch.setattr(
+        api_brain,
+        "ler_chave",
+        lambda pid, pasta=None: "sk-gem-test" if pid == "gemini_api" else None,
+    )
+    proximo = skydive.criar_executor_enxuto(cfg, tmp_path / "sky-next", ctrl)
+    assert isinstance(proximo, api_brain.ApiBrain)
+    assert proximo.modelo == "gemini-3.5-flash-lite"
+    roteamento.SAUDE.limpar()
+
+
+def test_historico_registra_erros_desktop_rapido_e_atribui_provedor_skydive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import queue
+    from types import SimpleNamespace
+
+    from zervis.cerebro.consumo import Consumo
+    from zervis.nucleo import efeitos
+    from zervis.nucleo import estados as e
+    from zervis.nucleo.servicos.cerebro import ServicoCerebro
+
+    # 1. Turno com erro + provedor Skydive (gemini_api) ainda grava no Início e soma em gemini_api
+    registrados: list[tuple[dict[str, str], dict[str, Any] | None]] = []
+    consumo = Consumo(tmp_path / "consumo.db")
+    cerebro_fake = SimpleNamespace(
+        uso={"input_tokens": 3985, "output_tokens": 66},
+        provedor_usado="gemini_api",
+        modelo_usado="gemini-3-flash-preview",
+        modelo="gemini-4-hydrogen-low",
+        via_skydive=True,
+        via="skydive",
+        gastos=[],
+        ferramentas_usadas=["mcp__jarvis__pc_tela", "mcp__jarvis__pc_agir"],
+    )
+    ctx: Any = SimpleNamespace(
+        cerebro=cerebro_fake,
+        provedor="antigravity",
+        consumo=consumo,
+        uso_ferramentas=SimpleNamespace(somar=lambda *_a, **_k: None),
+        evidencias=SimpleNamespace(registrar=lambda *_a, **_k: None),
+        latencias=SimpleNamespace(
+            marcar=lambda *_a, **_k: None,
+            contexto=lambda *_a, **_k: None,
+        ),
+        marca=1,
+        _turno_cerebro=(1, "t1"),
+        _latencia_do_cerebro=lambda _m: "t1",
+        turnos=[{"pessoa": "clica em Memória", "jarvis": ""}],
+        _fontes=(0, []),
+        _gastos_extras=[],
+        _gasto_do_turno=None,
+        _erro=lambda *_a, **_k: None,
+        eventos=queue.Queue(),
+    )
+    ctx._registrar_turno = lambda t: registrados.append((dict(t), ctx._gasto_do_turno))
+    svc = ServicoCerebro(ctx)
+    svc._fim_do_cerebro(1, "limite_de_uso")
+
+    assert len(registrados) == 1
+    turno_salvo, gasto_salvo = registrados[0]
+    assert turno_salvo["pessoa"] == "clica em Memória"
+    assert "Limite de uso" in turno_salvo["jarvis"]
+    assert gasto_salvo is not None
+    assert gasto_salvo["provedor"] == "gemini_api"
+    assert gasto_salvo["partes"][0]["rotulo"] == "skydive"
+    assert gasto_salvo["ferramentas"] == ["pc_tela", "pc_agir"]
+    assert "gemini_api" in consumo.hoje["origens"]
+    assert "antigravity" not in consumo.hoje["origens"]
+
+    # 2. Comando instantâneo desktop_rapido (0 tokens) grava no histórico do Início
+    registrados.clear()
+    drv = _DriverMinimo()
+    ctrl = ControladorDesktop(drv, pasta_prints=tmp_path, dormir=lambda _s: None)
+    ctrl.iniciar_controle(duracao_s=300)
+    monkeypatch.setattr(desktop_rapido, "tentar", lambda txt: "Focado em chromium.")
+    n_fake: Any = SimpleNamespace(
+        consumo=SimpleNamespace(somar_local=lambda: None),
+        marca=0,
+        turnos=[],
+        _origem=lambda: "voz",
+        _gasto_do_turno=None,
+        eventos=queue.Queue(),
+    )
+    n_fake._registrar_turno = lambda t: registrados.append((dict(t), n_fake._gasto_do_turno))
+    efeitos._executar(n_fake, e.EnviarAoCerebro("muda pro navegador"))
+    assert len(registrados) == 1
+    assert registrados[0][0] == {"pessoa": "muda pro navegador", "jarvis": "Focado em chromium."}
+    assert registrados[0][1] == {
+        "provedor": "local",
+        "partes": [],
+        "ferramentas": ["pc_rapido"],
+        "local": True,
+    }

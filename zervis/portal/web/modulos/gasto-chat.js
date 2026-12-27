@@ -2,7 +2,7 @@
 // parte: a via rápida, o cérebro e a pesquisa; e o do dia, com o que rodou em segundo plano.
 import { esc } from "../painel.js";
 
-const ROTULOS_DO_GASTO = { rapida: "Respostas rápidas", completo: "Cérebro", pesquisa: "Pesquisa na internet" };
+const ROTULOS_DO_GASTO = { rapida: "Respostas rápidas", completo: "Cérebro", skydive: "Controle do PC (Skydive)", pesquisa: "Pesquisa na internet" };
 /** 840, "14,2 mil", "1,3 mi". */
 const tokens = (n) => n < 1000 ? String(n) : n < 1e6 ? `${(n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: n < 1e4 ? 1 : 0 })} mil` : `${(n / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi`;
 const lidos = (p) => (p.entrada || 0) + (p.cache_lido || 0) + (p.cache_criado || 0);
@@ -12,7 +12,13 @@ const resumo = (t) => `${tokens(t.lidos - t.cache)} novos + ${tokens(t.cache)} d
 
 /** A linha do gasto de uma resposta e, ao abrir, cada parte. */
 export function gastoDaResposta(g) {
-  if (!g?.partes?.length) return "";
+  if (!g?.partes?.length) {
+    if (g?.local) {
+      const pc = g.ferramentas?.includes("pc_rapido");
+      return `<span class="gasto">${pc ? "Controle do PC" : "Comando local"} · 0 tokens</span>`;
+    }
+    return "";
+  }
   const t = somaPartes(g.partes);
   const partes = g.partes.map((p) => `<li><b>${esc(ROTULOS_DO_GASTO[p.rotulo] || p.rotulo)}</b>${p.modelo ? ` · ${esc(p.modelo)}` : ""}<br>${tokens(lidos(p))} lidos (${tokens(p.cache_lido || 0)} em cache${p.cache_criado ? `, ${tokens(p.cache_criado)} gravados no cache` : ""}) · ${tokens(p.saida || 0)} gerados</li>`).join("");
   const ferramentas = g.ferramentas?.length ? `<li><b>Ferramentas</b><br>${esc(g.ferramentas.join(", "))}</li>` : "";

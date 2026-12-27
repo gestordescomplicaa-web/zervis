@@ -381,7 +381,7 @@ class Nucleo(
         self.livekit = servidor_livekit.ServidorLiveKit()  # a sala da voz remota
         self.remota: SalaRemota | None = None
         self._fonte: Any = None  # a voz remota em uso: o navegador ou a sala LiveKit
-        self._ouvido = ""  # a última transcrição
+        self._ouvido = self._ultimo_pedido_cru = ""  # última transcrição / pedido cru
         # A barra de carregamento (ADR 0064): o rótulo de cada ferramenta e quanto ela costuma
         # levar, das médias reais da Atividade e das latências (lidas em segundo plano).
         andamento.PADRAO.configurar(cfg.caminho("barehands", "pasta_estado"))
