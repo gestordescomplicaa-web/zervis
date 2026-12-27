@@ -433,7 +433,15 @@ def test_skydive_prefere_api_direta_sem_thinking_e_cai_para_agy(
         "ler_chave",
         lambda pid, pasta=None: "sk-gem-test" if pid == "gemini_api" else None,
     )
-    ex = skydive.criar_executor_enxuto(cfg, tmp_path / "sky", ctrl)
+    from zervis.cerebro import skydive_live
+
+    ex_live = skydive.criar_executor_enxuto(cfg, tmp_path / "sky-live", ctrl)
+    assert isinstance(ex_live, skydive_live.GeminiLiveBrain)
+    assert ex_live.provedor_api == "gemini_api"
+    assert ex_live.modelo == skydive_live.MODELO_LIVE
+
+    # Quando o Live entra em cooldown (ou permitir_live=False), cai na API HTTP rápida (Degrau 1)
+    ex = skydive.criar_executor_enxuto(cfg, tmp_path / "sky", ctrl, permitir_live=False)
     assert isinstance(ex, api_brain.ApiBrain)
     assert ex.provedor_api == "gemini_api"
     assert ex.modelo == "gemini-3-flash-preview"
@@ -722,8 +730,11 @@ def test_skydive_429_pos_acao_confirma_coloca_cooldown_e_troca_para_flash_lite(
     assert ex429.fechado == 1
     assert roteamento.SAUDE.em_cooldown("skydive:gemini_api:gemini-3-flash-preview") is not None
 
-    # Próximo executor já pula gemini-3-flash-preview (em cooldown) e escolhe gemini-3.5-flash-lite
+    # Próximo executor já pula Live e gemini-3-flash-preview (em cooldown) e escolhe flash-lite
     cfg = carregar(tmp_path / "nao-existe.toml")
+    roteamento.SAUDE.registrar_falha(
+        "skydive:gemini_api:gemini-3.1-flash-live-preview", "limite_de_uso"
+    )
     monkeypatch.setattr(roteamento, "_orcamento_api_atingido", lambda: False)
     monkeypatch.setattr(
         api_brain,
@@ -895,6 +906,9 @@ def test_skydive_fallback_prefere_antigravity_antes_do_flash_lite_e_limita_rodad
     ctrl = ControladorDesktop(_DriverMinimo(), pasta_prints=tmp_path, dormir=lambda _s: None)
     cfg = carregar(tmp_path / "nao-existe.toml")
     roteamento.SAUDE.limpar()
+    roteamento.SAUDE.registrar_falha(
+        "skydive:gemini_api:gemini-3.1-flash-live-preview", "limite_de_uso"
+    )
     roteamento.SAUDE.registrar_falha("skydive:gemini_api:gemini-3-flash-preview", "limite_de_uso")
     monkeypatch.setattr(roteamento, "_orcamento_api_atingido", lambda: False)
     monkeypatch.setattr(
@@ -1064,6 +1078,9 @@ def test_skydive_nao_duplica_agy_e_descarta_agy_sem_ferramentas(
     ctrl.iniciar_controle(duracao_s=300)
     cfg = carregar(tmp_path / "nao-existe.toml")
     roteamento.SAUDE.limpar()
+    roteamento.SAUDE.registrar_falha(
+        "skydive:gemini_api:gemini-3.1-flash-live-preview", "limite_de_uso"
+    )
     roteamento.SAUDE.registrar_falha("skydive:gemini_api:gemini-3-flash-preview", "limite_de_uso")
     monkeypatch.setattr(roteamento, "_orcamento_api_atingido", lambda: False)
     monkeypatch.setattr(

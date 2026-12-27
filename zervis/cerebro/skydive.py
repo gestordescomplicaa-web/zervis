@@ -32,6 +32,7 @@ from zervis.cerebro import (
     espera_fala,
     ferramentas,
     roteamento,
+    skydive_live,
     skydive_missoes,
 )
 from zervis.cerebro.base import Aprovar, Brain, EventoCerebro, Fim, Texto
@@ -363,25 +364,62 @@ def _criar_api_skydive(
     return None
 
 
+def _criar_live_skydive(
+    pasta: Path,
+    extras: catalogo.Extras,
+    controlador: ControladorDesktop | None = None,
+) -> skydive_live.GeminiLiveBrain | None:
+    if roteamento._orcamento_api_atingido():
+        return None
+    modelo = skydive_live.MODELO_LIVE
+    if roteamento.SAUDE.em_cooldown("gemini_api") or roteamento.SAUDE.em_cooldown(
+        _chave_cooldown("gemini_api", modelo)
+    ):
+        return None
+    chave = api_brain.ler_chave("gemini_api")
+    if not chave:
+        return None
+    log.info("skydive: usando Skydive Live WebSocket (gemini_api, modelo=%s)", modelo)
+    return skydive_live.GeminiLiveBrain(
+        chave,
+        pasta / "gemini_live",
+        modelo=modelo,
+        controlador=controlador,
+        mcp=extras.mcp,
+        livres=list(extras.livres),
+        prechecar=extras.prechecar,
+        descrever_extra=extras.descrever_extra,
+        autoaprovar=extras.autoaprovar,
+        autoaprovar_de_fora=extras.autoaprovar_de_fora,
+        de_fora=extras.de_fora,
+        com_efeito=extras.com_efeito,
+    )
+
+
 def criar_executor_enxuto(
     cfg: Config,
     pasta: Path,
     controlador: ControladorDesktop | None = None,
     *,
     permitir_agy: bool = True,
+    permitir_live: bool = True,
 ) -> Brain | None:
     """Cria o cérebro visual mais rápido e confiável disponível para o Skydive.
 
     Ordem de prioridade:
-    1. **API direta rápida confiável** (`gemini-3-flash-preview` minimal, `claude-haiku`,
-       `gemini-2.5-flash`, `gpt-4o-mini`) com orçamento mensal livre.
-    2. **Antigravity (`agy` da assinatura)** em modo enxuto (4 ferramentas, `gemini` low), apenas
+    1. **Skydive Live WebSocket** (`gemini-3.1-flash-live-preview` via `BidiGenerateContent`) com
+       stream de tela em memória por frame-diff, auto-hibernação em 15 s e orçamento livre.
+    2. **API direta rápida confiável** (`gemini-3-flash-preview` minimal, `claude-haiku`,
+       `gemini-2.5-flash`, `gpt-4o-mini`) com visão instantânea em memória na 1ª rodada.
+    3. **Antigravity (`agy` da assinatura)** em modo enxuto (4 ferramentas, `gemini` low), apenas
        quando o cérebro principal NÃO é Antigravity (evita dois `agy acp` disputando o mesmo
        plugin global `zervis`).
-    3. **Reserva lite (`gemini-3.5-flash-lite`)** com `VigiaDeriva` ativo e `MAX_RODADAS_LITE`
+    4. **Reserva lite (`gemini-3.5-flash-lite`)** com `VigiaDeriva` ativo e `MAX_RODADAS_LITE`
        rodadas por turno (HTTP puro com MCP em memória, sem conflito de plugin).
     """
     extras = extras_skydive(controlador)
+    if permitir_live and (live := _criar_live_skydive(pasta, extras, controlador)):
+        return live
     if api := _criar_api_skydive(APIS_SKYDIVE, pasta, extras):
         return api
     if permitir_agy and agy.instalado() and not roteamento.SAUDE.em_cooldown("antigravity"):
@@ -505,12 +543,14 @@ class ComSkydive:
         self.uso, self.ferramentas_usadas, self._ultimo_modelo = None, [], None
         self.provedor_usado, self.via_skydive = None, False
         if eh_pedido_pc(texto, self._ctrl):
-            try:
-                ex = await self._garantir_executor()
-            except Exception as erro:
-                log.warning("skydive: executor enxuto falhou ao iniciar: %s", erro)
-                ex = None
-            if ex is not None:
+            for _tentativa in range(2):
+                try:
+                    ex = await self._garantir_executor()
+                except Exception as erro:
+                    log.warning("skydive: executor enxuto falhou ao iniciar: %s", erro)
+                    ex = None
+                if ex is None:
+                    break
                 inicio = time.monotonic()
                 prefixo = await asyncio.to_thread(resumo_janelas_para_prompt, self._ctrl)
                 pedido_limpo = _extrair_pedido_limpo(texto)
@@ -553,12 +593,16 @@ class ComSkydive:
                     apps_extras=plano.apps_esperados if plano is not None else (),
                 )
                 narrador = skydive_missoes.NarradorSkydive(plano=plano)
+                eh_live = isinstance(ex, skydive_live.GeminiLiveBrain)
                 if isinstance(ex, api_brain.ApiBrain):
                     ex._imagem_proxima = (
                         (quadro_ini.mime, quadro_ini.base64_dados)
                         if quadro_ini is not None
                         else None
                     )
+                    ex.apos_rodada = vigia_deriva.verificar
+                    ex.narrar_rodada = narrador.narrar
+                elif isinstance(ex, skydive_live.GeminiLiveBrain):
                     ex.apos_rodada = vigia_deriva.verificar
                     ex.narrar_rodada = narrador.narrar
                 pendente: list[str] = []
@@ -587,6 +631,9 @@ class ComSkydive:
                         ex._imagem_proxima = None
                         ex.apos_rodada = None
                         ex.narrar_rodada = None
+                    elif isinstance(ex, skydive_live.GeminiLiveBrain):
+                        ex.apos_rodada = None
+                        ex.narrar_rodada = None
                 usadas = list(getattr(ex, "ferramentas_usadas", []))
                 agiu = any(
                     u.endswith(("__pc_agir", "__pc_controle_parar"))
@@ -608,7 +655,10 @@ class ComSkydive:
                     if acumulado and not emitiu:
                         yield Texto(acumulado)
                     self._turnos += 1
-                    if not isinstance(ex, api_brain.ApiBrain) and len(usadas) >= 3:
+                    if (
+                        not isinstance(ex, (api_brain.ApiBrain, skydive_live.GeminiLiveBrain))
+                        and len(usadas) >= 3
+                    ):
                         # CLIs não podam prints antigos dentro da sessão: força reset no próximo
                         # turno para nunca acumular centenas de milhares de tokens.
                         self._turnos = self._max_turnos
@@ -649,8 +699,21 @@ class ComSkydive:
                         return
                     yield Fim(erro_ex)
                     return
+                if eh_live and not pediu_completo and _tentativa == 0:
+                    if not erro_ex and prov_ex:
+                        roteamento.SAUDE.registrar_falha(
+                            _chave_cooldown(prov_ex, mod_ex), "resposta_vazia"
+                        )
+                        await self._descartar_executor()
+                    log.info(
+                        "skydive: Live (%s) falhou antes de agir (%s); alternando para API HTTP",
+                        mod_ex or "live",
+                        erro_ex or "resposta_vazia",
+                    )
+                    continue
                 motivo_repasse = erro_ex or ("resposta_vazia" if vazio_sem_agir else "completo")
                 log.info("skydive: repassando ao cérebro completo (%s)", motivo_repasse)
+                break
 
         async for ev in self.completo.ask(texto):
             yield ev

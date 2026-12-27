@@ -211,3 +211,30 @@ def trajetoria_suave(
     if pontos[-1] != (x1, y1):
         pontos.append((x1, y1))
     return pontos
+
+
+def assinatura_visual_bytes(dados: bytes) -> bytes | None:
+    """Miniatura 32x18 em tons de cinza (576 bytes, <1 ms) para detectar mudanças reais na tela."""
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(dados)) as img:
+            return img.convert("L").resize((32, 18), Image.Resampling.BILINEAR).tobytes()
+    except Exception:
+        return None
+
+
+def assinatura_visual(base64_dados: str) -> bytes | None:
+    """Calcula a assinatura visual de um quadro já codificado em base64."""
+    try:
+        return assinatura_visual_bytes(base64.b64decode(base64_dados))
+    except Exception:
+        return None
+
+
+def quadro_mudou(anterior: bytes | None, atual: bytes | None, *, limiar: float = 3.5) -> bool:
+    """True quando a diferença média de luminância (0..255) entre dois quadros atinge `limiar`."""
+    if anterior is None or atual is None or len(anterior) != len(atual) or not anterior:
+        return True
+    diff = sum(abs(a - b) for a, b in zip(anterior, atual, strict=True)) / len(anterior)
+    return diff >= limiar
