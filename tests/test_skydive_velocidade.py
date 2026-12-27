@@ -641,3 +641,49 @@ def test_com_skydive_forca_reset_em_cli_com_muitas_ferramentas_e_preserva_plugin
     with pytest.raises(RuntimeError, match="pare"):
         asyncio.run(brain_agy._conectar_codex())
     assert flags_visto == [False]
+
+
+def test_escala_normalizada_0_a_1000_e_hidpi_hyprland(tmp_path: Path) -> None:
+    from PIL import Image
+
+    from zervis.sistema import desktop_visao
+
+    img_path = tmp_path / "fullhd.png"
+    Image.new("RGB", (1920, 1080), color=(10, 20, 30)).save(img_path, format="PNG")
+    quadro = desktop_visao.preparar_quadro(img_path, cursor=(960, 540))
+    assert quadro.escala.para_real_norm(74, 673) == (142, 727)
+    assert quadro.escala.para_real_norm(74, 836) == (142, 903)
+    assert quadro.escala.para_real_norm(956, 65) == (1836, 70)
+    assert quadro.escala.para_norm(960, 540) == (500, 500)
+
+    # Controlador com escala='norm' e rede de segurança em 'auto' para y > altura_modelo
+    class _DriverFullHD(_DriverMinimo):
+        def capturar_tela(self, destino: Path) -> Path:
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            Image.new("RGB", (1920, 1080), color=(10, 20, 30)).save(destino, format="PNG")
+            return destino
+
+    drv = _DriverFullHD()
+    ctrl = ControladorDesktop(drv, pasta_prints=tmp_path, dormir=lambda _s: None)
+    ctrl.iniciar_controle(duracao_s=300)
+    meta, _ = ctrl.tela_com_visao("norm")
+    assert meta["cursor_norm"] == [333, 333]
+    ctrl.executar_lote([{"acao": "clicar", "x": 74, "y": 836}], escala="norm")
+    assert ("clicar", (142, 903)) in drv.eventos
+    drv.eventos.clear()
+    # Mesmo se o modelo esquecer escala='norm' e mandar y=836 (> 576) em 'auto', converte 0..1000
+    ctrl.executar_lote([{"acao": "clicar", "x": 74, "y": 836}], escala="auto")
+    assert ("clicar", (142, 903)) in drv.eventos
+
+    # Hyprland com escala fracionada HiDPI (2560x1440 com scale=1.5 -> 1707x960 lógico)
+    drv_hidpi = DriverLinux(
+        rodar=lambda cmd, **kw: _ok(
+            '[{"width":2560,"height":1440,"scale":1.5,"transform":0,"focused":true,"disabled":false}]'
+            if cmd[:2] == ["hyprctl", "monitors"]
+            else ""
+        ),
+        achar_bin=lambda b: "/usr/bin/hyprctl" if b == "hyprctl" else None,
+    )
+    assert drv_hidpi.dimensoes_logicas() == (1707, 960)
+    quadro_hidpi = desktop_visao.preparar_quadro(img_path, tamanho_logico=(1707, 960))
+    assert quadro_hidpi.escala.para_real_norm(500, 500) == (854, 480)
