@@ -128,8 +128,9 @@ def tentar(texto: str, controlador: ControladorDesktop | None = None) -> str | N
         return _ir_workspace(ctrl, "-1", "Workspace anterior.")
     if (
         m := re.fullmatch(
-            r"(?:vai para o |vai pro |muda para o |muda pro |ir para |troca pro )?"
-            r"(?:workspace|area de trabalho|area|tela)\s+(\w+)",
+            r"(?:(?:vai|va|ir|muda|mude|troca|troque|volta|volte)\s+"
+            r"(?:para\s+(?:o|a)\s+|para\s+|pro\s+|pra\s+)?)?"
+            r"(?:workspace|area de trabalho|area|tela)\s+(?:numero\s+)?(\w+)",
             frase,
         )
     ) and (num := _numero(m.group(1))):
