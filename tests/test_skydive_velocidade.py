@@ -819,3 +819,236 @@ def test_historico_registra_erros_desktop_rapido_e_atribui_provedor_skydive(
         "ferramentas": ["pc_rapido"],
         "local": True,
     }
+
+
+# --- 7. Disciplina do Skydive: fallback inteligente, deriva, auditoria e reset -------------------
+
+
+def test_vigia_deriva_para_ao_sair_do_contexto_e_permite_missao_longa() -> None:
+    def _chamada(x: int, y: int) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": f"c_{x}_{y}",
+                "type": "function",
+                "function": {
+                    "name": "pc_agir",
+                    "arguments": json.dumps({"passos": [{"acao": "clicar", "x": x, "y": y}]}),
+                },
+            }
+        ]
+
+    def _resp(janela: str) -> list[dict[str, Any]]:
+        return [
+            {
+                "role": "tool",
+                "content": json.dumps({"ok": True, "feitos": 1, "janela_final": janela}),
+            }
+        ]
+
+    # 1. Caso real: pediu e-mail no Gmail; passos dentro do Gmail seguem livres (mesmo vários).
+    vigia = skydive.VigiaDeriva(
+        "abre minha caixa de e-mail e manda uma mensagem para Gabriel",
+        "chromium: Inbox (1055) - Gmail",
+    )
+    for passo in range(6):
+        assert (
+            vigia.verificar(passo, _chamada(100 + passo * 20, 200), _resp("chromium: Gmail"))
+            is None
+        )
+
+    # Ao clicar num e-mail/aba do GitHub Actions sem o usuário pedir, pausa imediatamente!
+    aviso = vigia.verificar(
+        6,
+        _chamada(300, 250),
+        _resp("chromium: nucleo: histórico · Actions · GitHub"),
+    )
+    assert aviso is not None
+    assert "GitHub" in aviso
+
+    # 2. Se o usuário pediu explicitamente abrir o link, não dá falso positivo.
+    vigia_link = skydive.VigiaDeriva("abre o primeiro link da tela", "chromium: Inbox - Gmail")
+    assert vigia_link.verificar(0, _chamada(300, 250), _resp("chromium: Actions · GitHub")) is None
+
+    # 3. Missão longa legítima no Kdenlive (8 passos distintos) flui sem interrupção.
+    vigia_kden = skydive.VigiaDeriva("corta todos os silêncios do vídeo", "org.kde.kdenlive: Clip")
+    for passo in range(8):
+        assert (
+            vigia_kden.verificar(
+                passo, _chamada(100 + passo * 10, 400), _resp("org.kde.kdenlive: Clip")
+            )
+            is None
+        )
+
+    # 4. Loop repetitivo sem progresso (3 rodadas iguais) pausa e pergunta.
+    vigia_loop = skydive.VigiaDeriva("clica em salvar", "chromium: Editor")
+    assert vigia_loop.verificar(0, _chamada(500, 500), _resp("chromium: Editor")) is None
+    assert vigia_loop.verificar(1, _chamada(500, 500), _resp("chromium: Editor")) is None
+    aviso_loop = vigia_loop.verificar(2, _chamada(500, 500), _resp("chromium: Editor"))
+    assert aviso_loop is not None
+    assert "Repeti a mesma ação" in aviso_loop
+
+
+def test_skydive_fallback_prefere_antigravity_antes_do_flash_lite_e_limita_rodadas_lite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ctrl = ControladorDesktop(_DriverMinimo(), pasta_prints=tmp_path, dormir=lambda _s: None)
+    cfg = carregar(tmp_path / "nao-existe.toml")
+    roteamento.SAUDE.limpar()
+    roteamento.SAUDE.registrar_falha("skydive:gemini_api:gemini-3-flash-preview", "limite_de_uso")
+    monkeypatch.setattr(roteamento, "_orcamento_api_atingido", lambda: False)
+    monkeypatch.setattr(
+        api_brain,
+        "ler_chave",
+        lambda pid, pasta=None: "sk-gem-test" if pid == "gemini_api" else None,
+    )
+
+    from zervis.cerebro import agy
+
+    # Com Antigravity disponível, prefere Antigravity enxuto ao invés do flash-lite.
+    monkeypatch.setattr(agy, "instalado", lambda: True)
+    ex_agy = skydive.criar_executor_enxuto(cfg, tmp_path / "sky-agy", ctrl)
+    assert isinstance(ex_agy, agy.AntigravityBrain)
+    assert ex_agy.enxuto is True
+
+    # Sem Antigravity, cai no flash-lite mas com freio curto (MAX_RODADAS_LITE).
+    monkeypatch.setattr(agy, "instalado", lambda: False)
+    ex_lite = skydive.criar_executor_enxuto(cfg, tmp_path / "sky-lite", ctrl)
+    assert isinstance(ex_lite, api_brain.ApiBrain)
+    assert ex_lite.modelo == "gemini-3.5-flash-lite"
+    assert ex_lite.max_rodadas == skydive.MAX_RODADAS_LITE
+    roteamento.SAUDE.limpar()
+
+
+def test_skydive_audita_ferramentas_e_reseta_ao_interromper(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from zervis import atividade
+    from zervis.cerebro.codex_mcp import FerramentasCodex
+
+    reg_ativ = atividade.Atividade(tmp_path / "atividade.db")
+    monkeypatch.setattr(atividade, "PADRAO", reg_ativ)
+    ctrl = ControladorDesktop(_DriverMinimo(), pasta_prints=tmp_path, dormir=lambda _s: None)
+    ctrl.iniciar_controle(duracao_s=300)
+
+    extras = skydive.extras_skydive(ctrl)
+    ponte = FerramentasCodex(extras.mcp, [])
+
+    async def _chamar_pc_agir() -> None:
+        await ponte.iniciar()
+        try:
+            await ponte.chamar(
+                "mcp__jarvis__pc_agir",
+                {"passos": [{"acao": "clicar", "x": 500, "y": 500}], "ver_depois": False},
+            )
+        finally:
+            await ponte.fechar()
+
+    asyncio.run(_chamar_pc_agir())
+    recentes = reg_ativ.listar(5)
+    assert any(r.get("ferramenta") == "pc_agir" and r.get("tipo") == "execucao" for r in recentes)
+
+    # Interromper o ComSkydive força reset do executor no próximo turno.
+    completo = _BrainSimulado([("ok", None)])
+    enxuto = _BrainSimulado([("Feito 1.", None), ("Feito 2.", None)])
+    wrapper = skydive.ComSkydive(completo, lambda: enxuto, controlador=ctrl, max_turnos=4)
+
+    async def _rodar_interrupcao() -> None:
+        await wrapper.start("persona")
+        _ = [ev async for ev in wrapper.ask("clica no botão")]
+        assert enxuto.resets == 0
+        await wrapper.interrupt()
+        _ = [ev async for ev in wrapper.ask("clica em outro lugar")]
+        assert enxuto.resets == 1
+
+    asyncio.run(_rodar_interrupcao())
+
+
+def test_api_brain_apos_rodada_pausa_por_deriva_e_interrupcao_limpa_historico(
+    tmp_path: Path,
+) -> None:
+    ctrl = ControladorDesktop(_DriverMinimo(), pasta_prints=tmp_path, dormir=lambda _s: None)
+    ctrl.iniciar_controle(duracao_s=300)
+    extras = skydive.extras_skydive(ctrl)
+
+    chamadas_api = 0
+
+    async def _rodada_fake(self: Any) -> AsyncIterator[dict[str, Any]]:
+        nonlocal chamadas_api
+        chamadas_api += 1
+        yield {
+            "choices": [
+                {
+                    "delta": {
+                        "tool_calls": [
+                            {
+                                "index": 0,
+                                "id": f"call_{chamadas_api}",
+                                "function": {
+                                    "name": "pc_agir",
+                                    "arguments": json.dumps(
+                                        {
+                                            "passos": [{"acao": "clicar", "x": 100, "y": 100}],
+                                            "ver_depois": False,
+                                        }
+                                    ),
+                                },
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+
+    brain = api_brain.ApiBrain(
+        "gemini_api",
+        "gemini-3-flash-preview",
+        tmp_path / "api",
+        chave="sk-teste",
+        mcp=extras.mcp,
+        livres=list(extras.livres),
+        autoaprovar=extras.autoaprovar,
+        autoaprovar_de_fora=extras.autoaprovar_de_fora,
+        apos_rodada=lambda _r, _c, _res: "A tela mudou para GitHub. Parei aqui.",
+    )
+    brain._rodada = _rodada_fake.__get__(brain, api_brain.ApiBrain)  # type: ignore[method-assign]
+
+    async def _rodar() -> list[EventoCerebro]:
+        await brain.start("persona")
+        try:
+            return [ev async for ev in brain.ask("manda e-mail")]
+        finally:
+            await brain.close()
+
+    eventos = asyncio.run(_rodar())
+    assert chamadas_api == 1  # parou logo após a 1ª rodada por causa da deriva
+    assert any(isinstance(ev, Texto) and "GitHub" in ev.texto for ev in eventos)
+    assert eventos[-1] == Fim(None)
+
+    # Interrupção no meio de um turno remove a entrada incompleta sem deixar tool_calls órfãos.
+    brain_int = api_brain.ApiBrain(
+        "gemini_api",
+        "gemini-3-flash-preview",
+        tmp_path / "api-int",
+        chave="sk-teste",
+        mcp=extras.mcp,
+        livres=list(extras.livres),
+        autoaprovar=extras.autoaprovar,
+        autoaprovar_de_fora=extras.autoaprovar_de_fora,
+    )
+
+    async def _rodada_interrompida(self: Any) -> AsyncIterator[dict[str, Any]]:
+        self._parar = True
+        yield {"choices": [{"delta": {"content": "parcial"}}]}
+
+    brain_int._rodada = _rodada_interrompida.__get__(brain_int, api_brain.ApiBrain)  # type: ignore[method-assign]
+
+    async def _rodar_int() -> list[dict[str, Any]]:
+        await brain_int.start("persona")
+        try:
+            _ = [ev async for ev in brain_int.ask("clica no botão")]
+            return list(brain_int.mensagens)
+        finally:
+            await brain_int.close()
+
+    msgs = asyncio.run(_rodar_int())
+    assert len(msgs) == 1 and msgs[0]["role"] == "system"
