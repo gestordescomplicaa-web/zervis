@@ -17,6 +17,8 @@ ACOES_PERMITIDAS = frozenset(
     (
         "abrir_app",
         "focar",
+        "maximizar",
+        "redimensionar",
         "workspace",
         "clicar",
         "arrastar",
@@ -182,6 +184,14 @@ def normalizar_passos(brutos: Any) -> list[dict[str, Any]]:
             if APPS_SENSIVEIS.search(alvo) or TITULOS_SENSIVEIS.search(alvo):
                 raise DesktopErro(f"Passo {idx}: janela sensível '{alvo}' bloqueada.")
             saida.append({"acao": "focar", "alvo": alvo})
+        elif acao == "maximizar":
+            saida.append({"acao": "maximizar"})
+        elif acao == "redimensionar":
+            larg = _coord(item.get("largura", 1280), "largura", idx)
+            alt = _coord(item.get("altura", 800), "altura", idx)
+            saida.append(
+                {"acao": "redimensionar", "largura": max(320, larg), "altura": max(240, alt)}
+            )
         elif acao == "workspace":
             alvo = str(item.get("alvo") or item.get("numero") or "").strip()
             if not re.fullmatch(r"([1-9]\d?|\+1|-1|previous)", alvo):

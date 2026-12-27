@@ -141,11 +141,12 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
     @tool(
         "pc_agir",
         "Executa até 12 passos encadeados no computador (estilo Skydive): abrir_app, focar, "
-        "workspace, clicar (x/y opcionais após mover), arrastar (x/y -> destino_x/destino_y), "
-        "mover, rolar, digitar, tecla, atalho, esperar, clipboard_ler e clipboard_escrever. "
-        "Prefira escala='norm' (0..1000). Quando o lote inclui clicar, arrastar, digitar ou "
-        "abrir_app, ver_depois=true (padrão) devolve o print atualizado — continue encadeando "
-        "rodadas em silêncio até concluir toda a tarefa na tela.",
+        "maximizar, redimensionar (largura/altura em px, padrão 1280x800), workspace, clicar "
+        "(x/y opcionais após mover), arrastar (x/y -> destino_x/destino_y), mover, rolar, "
+        "digitar, tecla, atalho, esperar, clipboard_ler e clipboard_escrever. Prefira "
+        "escala='norm' (0..1000). Se uma janela ou diálogo abrir pequeno escondendo arquivos, "
+        "use maximizar ou redimensionar. Continue encadeando rodadas com ver_depois=true em "
+        "silêncio até concluir toda a tarefa na tela.",
         {
             "type": "object",
             "properties": {
@@ -167,6 +168,8 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
                             "y": {"type": "integer"},
                             "destino_x": {"type": "integer"},
                             "destino_y": {"type": "integer"},
+                            "largura": {"type": "integer"},
+                            "altura": {"type": "integer"},
                             "dx": {"type": "integer"},
                             "dy": {"type": "integer"},
                             "botao": {"type": "string"},
@@ -191,7 +194,14 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
         if "ver_depois" in args:
             ver_depois = bool(args.get("ver_depois")) or _precisa_conferencia(passos_raw)
         else:
-            acoes_visuais = {"clicar", "arrastar", "digitar", "abrir_app"}
+            acoes_visuais = {
+                "clicar",
+                "arrastar",
+                "maximizar",
+                "redimensionar",
+                "digitar",
+                "abrir_app",
+            }
             ver_depois = isinstance(passos_raw, list) and any(
                 isinstance(p, dict) and str(p.get("acao", "")).lower() in acoes_visuais
                 for p in passos_raw

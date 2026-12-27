@@ -403,6 +403,20 @@ class ControladorDesktop:
             return esc.para_real_norm(x, y)
         return x, y
 
+    def _deslizar_arraste(self, origem: tuple[int, int], destino: tuple[int, int]) -> None:
+        """Arrasta suavemente usando EV_REL (ydotool) quando disponível para Qt/Wayland."""
+        rel_fn = getattr(self.driver, "mover_relativo", None)
+        pontos = desktop_visao.trajetoria_suave(origem, destino)
+        prev_x, prev_y = origem
+        for idx, (px, py) in enumerate(pontos):
+            if not self.permissao.valida():
+                break
+            if not (callable(rel_fn) and rel_fn(px - prev_x, py - prev_y)):
+                self.driver.mover(px, py)
+            prev_x, prev_y = px, py
+            if idx + 1 < len(pontos):
+                self._dormir(desktop_visao.INTERVALO_DESLIZE_S)
+
     def _deslizar_cursor(self, x: int, y: int) -> None:
         """Move o ponteiro suavemente até (x, y) para quem usa acompanhar ao vivo."""
         origem = self.driver.posicao_cursor()
@@ -498,6 +512,11 @@ class ControladorDesktop:
                                 ox, oy = self._resolver_coord(p["x"], p["y"], esc_p)
                                 self._deslizar_cursor(ox, oy)
                                 ultimo_cursor = (ox, oy)
+                            else:
+                                pos_a = ultimo_cursor or self.driver.posicao_cursor()
+                                if pos_a is None:
+                                    raise DesktopErro("Não foi possível ler a posição do cursor.")
+                                ox, oy = pos_a
                             dx, dy = self._resolver_coord(p["destino_x"], p["destino_y"], esc_p)
                             btn_fn = getattr(self.driver, "botao_mouse", None)
                             if not callable(btn_fn):
@@ -505,11 +524,21 @@ class ControladorDesktop:
                             btn_fn(p["botao"], pressionar=True)
                             try:
                                 self._dormir(desktop_visao.PAUSA_ANTES_CLIQUE_S)
-                                self._deslizar_cursor(dx, dy)
+                                self._deslizar_arraste((ox, oy), (dx, dy))
                                 self._dormir(desktop_visao.PAUSA_ANTES_CLIQUE_S)
                             finally:
                                 btn_fn(p["botao"], pressionar=False)
                             ultimo_cursor = (dx, dy)
+                        elif acao == "maximizar":
+                            fn_max = getattr(self.driver, "maximizar_janela", None)
+                            if not callable(fn_max):
+                                raise DesktopErro("Driver desta máquina não suporta maximizar.")
+                            fn_max()
+                        elif acao == "redimensionar":
+                            fn_red = getattr(self.driver, "redimensionar_janela", None)
+                            if not callable(fn_red):
+                                raise DesktopErro("Driver desta máquina não suporta redimensionar.")
+                            fn_red(p["largura"], p["altura"])
                         elif acao == "mover":
                             rx, ry = self._resolver_coord(p["x"], p["y"], esc_p)
                             self._deslizar_cursor(rx, ry)

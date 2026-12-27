@@ -176,44 +176,22 @@ def _validar_app(nome: str) -> str:
 
 _TECLA_WTYPE = {
     "Enter": "Return",
-    "Return": "Return",
-    "Tab": "Tab",
-    "Escape": "Escape",
     "Backspace": "BackSpace",
-    "Delete": "Delete",
     "Space": "space",
     "PageUp": "Prior",
     "PageDown": "Next",
-    "Home": "Home",
-    "End": "End",
-    "Up": "Up",
-    "Down": "Down",
-    "Left": "Left",
-    "Right": "Right",
     "/": "slash",
-    "slash": "slash",
     "\\": "backslash",
-    "backslash": "backslash",
     "-": "minus",
-    "minus": "minus",
     "+": "plus",
-    "plus": "plus",
     "=": "equal",
-    "equal": "equal",
     ".": "period",
-    "period": "period",
     ",": "comma",
-    "comma": "comma",
     ";": "semicolon",
-    "semicolon": "semicolon",
     "'": "apostrophe",
-    "apostrophe": "apostrophe",
     "[": "bracketleft",
-    "bracketleft": "bracketleft",
     "]": "bracketright",
-    "bracketright": "bracketright",
     "`": "grave",
-    "grave": "grave",
 }
 _MOD_WTYPE = {
     "ctrl": "ctrl",
@@ -507,13 +485,8 @@ class DriverLinux:
         )
         try:
             res = self._rodar(["/usr/bin/python3", "-c", script], timeout=1.5)
-        except DriverErro:
-            return []
-        if res.returncode != 0 or not res.stdout.strip():
-            return []
-        try:
-            itens = json.loads(res.stdout)
-        except ValueError:
+            itens = json.loads(res.stdout) if res.returncode == 0 and res.stdout.strip() else []
+        except (DriverErro, ValueError):
             return []
         if not isinstance(itens, list):
             return []
@@ -536,13 +509,8 @@ class DriverLinux:
             return None
         try:
             res = self._rodar(["hyprctl", "monitors", "-j"], timeout=1.5)
-        except DriverErro:
-            return None
-        if res.returncode != 0 or not res.stdout.strip():
-            return None
-        try:
-            itens = json.loads(res.stdout)
-        except ValueError:
+            itens = json.loads(res.stdout) if res.returncode == 0 and res.stdout.strip() else []
+        except (DriverErro, ValueError):
             return None
         if not isinstance(itens, list) or not itens:
             return None
@@ -563,14 +531,11 @@ class DriverLinux:
         if self._tem("hyprctl"):
             try:
                 res = self._rodar(["hyprctl", "cursorpos"], timeout=1.5)
-            except DriverErro:
+                if res.returncode == 0 and "," in res.stdout:
+                    px, py = res.stdout.strip().split(",", 1)
+                    return int(px.strip()), int(py.strip())
+            except (DriverErro, ValueError):
                 return None
-            if res.returncode == 0 and "," in res.stdout:
-                partes = res.stdout.strip().split(",", 1)
-                try:
-                    return int(partes[0].strip()), int(partes[1].strip())
-                except ValueError:
-                    return None
         if self._tem("xdotool"):
             try:
                 res = self._rodar(["xdotool", "getmouselocation", "--shell"], timeout=1.5)
@@ -648,6 +613,46 @@ class DriverLinux:
             raise DriverErro("Arrastar requer ydotool (Wayland) ou xdotool (X11).")
         if res.returncode != 0:
             raise DriverErro(f"Falha no botão do mouse: {res.stderr.strip()}")
+
+    def mover_relativo(self, dx: int, dy: int) -> bool:
+        """Move o cursor por delta EV_REL via ydotool (necessário para drag-and-drop no Wayland)."""
+        if not self._ydotool_pronto() or (dx == 0 and dy == 0):
+            return False
+        res = self._rodar(["ydotool", "mousemove", "-x", str(int(dx)), "-y", str(int(dy))])
+        return res.returncode == 0
+
+    def maximizar_janela(self) -> None:
+        if self._tem("hyprctl"):
+            res = self._hypr_dispatch(
+                'hl.dsp.window.fullscreen({mode="maximized", action="toggle"})',
+                ["fullscreen", "1"],
+            )
+        elif self._tem("wmctrl"):
+            res = self._rodar(
+                ["wmctrl", "-r", ":ACTIVE:", "-b", "toggle,maximized_vert,maximized_horz"]
+            )
+        else:
+            raise DriverErro("Maximizar janela requer hyprctl (Hyprland) ou wmctrl (X11).")
+        if res.returncode != 0:
+            raise DriverErro(
+                f"Não consegui maximizar a janela: {(res.stderr or res.stdout).strip()}"
+            )
+
+    def redimensionar_janela(self, largura: int, altura: int) -> None:
+        w, h = max(320, min(int(largura), 3840)), max(240, min(int(altura), 2160))
+        if self._tem("hyprctl"):
+            res = self._hypr_dispatch(
+                f"hl.dsp.window.resize({{x={w}, y={h}, relative=false}})",
+                ["resizeactive", "exact", str(w), str(h)],
+            )
+            if res.returncode == 0:
+                self._hypr_dispatch("hl.dsp.window.center()", ["centerwindow"])
+        elif self._tem("wmctrl"):
+            res = self._rodar(["wmctrl", "-r", ":ACTIVE:", "-e", f"0,-1,-1,{w},{h}"])
+        else:
+            raise DriverErro("Redimensionar janela requer hyprctl (Hyprland) ou wmctrl (X11).")
+        if res.returncode != 0:
+            raise DriverErro(f"Não consegui redimensionar: {(res.stderr or res.stdout).strip()}")
 
     def rolar(self, dx: int, dy: int, *, x: int | None = None, y: int | None = None) -> None:
         if x is not None and y is not None:
