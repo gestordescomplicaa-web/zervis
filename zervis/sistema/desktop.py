@@ -220,6 +220,14 @@ class ResultadoDesktop:
         }
 
 
+ESCALAS_PERMITIDAS = frozenset({"norm", "auto", "imagem", "real"})
+
+
+def _escala_passo(item: dict[str, Any]) -> str | None:
+    bruta = str(item.get("escala") or "").strip().lower()
+    return bruta if bruta in ESCALAS_PERMITIDAS else None
+
+
 def _coord(valor: Any, nome: str, idx: int) -> int:
     try:
         num = int(valor)
@@ -289,17 +297,25 @@ def normalizar_passos(brutos: Any) -> list[dict[str, Any]]:
             botao = str(item.get("botao") or "esquerdo").strip().lower()
             if botao not in ("esquerdo", "direito", "meio"):
                 raise DesktopErro(f"Passo {idx}: botão deve ser esquerdo, direito ou meio.")
-            saida.append(
-                {"acao": "clicar", "x": x, "y": y, "botao": botao, "duplo": bool(item.get("duplo"))}
-            )
+            passo_c: dict[str, Any] = {
+                "acao": "clicar",
+                "x": x,
+                "y": y,
+                "botao": botao,
+                "duplo": bool(item.get("duplo")),
+            }
+            if esc_p := _escala_passo(item):
+                passo_c["escala"] = esc_p
+            saida.append(passo_c)
         elif acao == "mover":
-            saida.append(
-                {
-                    "acao": "mover",
-                    "x": _coord(item.get("x"), "x", idx),
-                    "y": _coord(item.get("y"), "y", idx),
-                }
-            )
+            passo_m: dict[str, Any] = {
+                "acao": "mover",
+                "x": _coord(item.get("x"), "x", idx),
+                "y": _coord(item.get("y"), "y", idx),
+            }
+            if esc_p := _escala_passo(item):
+                passo_m["escala"] = esc_p
+            saida.append(passo_m)
         elif acao == "rolar":
             dx = max(-20, min(int(item.get("dx") or 0), 20))
             dy = max(-20, min(int(item.get("dy") or -3), 20))
@@ -307,6 +323,8 @@ def normalizar_passos(brutos: Any) -> list[dict[str, Any]]:
             if "x" in item and "y" in item:
                 passo["x"] = _coord(item.get("x"), "x", idx)
                 passo["y"] = _coord(item.get("y"), "y", idx)
+                if esc_p := _escala_passo(item):
+                    passo["escala"] = esc_p
             saida.append(passo)
         elif acao in ("digitar", "clipboard_escrever"):
             texto = str(item.get("texto") or "")
@@ -648,18 +666,19 @@ class ControladorDesktop:
                         self._dormir(p["ms"] / 1000.0)
                     else:
                         self._checar_janela_ativa()
+                        esc_p = str(p.get("escala") or escala)
                         if acao == "clicar":
-                            rx, ry = self._resolver_coord(p["x"], p["y"], escala)
+                            rx, ry = self._resolver_coord(p["x"], p["y"], esc_p)
                             self._deslizar_cursor(rx, ry)
                             self._dormir(desktop_visao.PAUSA_ANTES_CLIQUE_S)
                             self.driver.clicar(rx, ry, botao=p["botao"], duplo=bool(p.get("duplo")))
                         elif acao == "mover":
-                            rx, ry = self._resolver_coord(p["x"], p["y"], escala)
+                            rx, ry = self._resolver_coord(p["x"], p["y"], esc_p)
                             self._deslizar_cursor(rx, ry)
                         elif acao == "rolar":
                             rx_opt, ry_opt = p.get("x"), p.get("y")
                             if rx_opt is not None and ry_opt is not None:
-                                rx, ry = self._resolver_coord(rx_opt, ry_opt, escala)
+                                rx, ry = self._resolver_coord(rx_opt, ry_opt, esc_p)
                                 self._deslizar_cursor(rx, ry)
                                 self.driver.rolar(p["dx"], p["dy"], x=rx, y=ry)
                             else:

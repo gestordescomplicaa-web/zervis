@@ -157,6 +157,10 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
                         "type": "object",
                         "properties": {
                             "acao": {"type": "string"},
+                            "escala": {
+                                "type": "string",
+                                "enum": ["norm", "auto", "imagem", "real"],
+                            },
                             "app": {"type": "string"},
                             "alvo": {"type": "string"},
                             "x": {"type": "integer"},
@@ -203,6 +207,7 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
                 saida["tela_depois"] = {
                     "print": meta.get("print"),
                     "escala": meta.get("escala"),
+                    "cursor_norm": meta.get("cursor_norm"),
                     "cursor_imagem": meta.get("cursor_imagem"),
                     "janela_ativa": meta.get("janela_ativa"),
                 }

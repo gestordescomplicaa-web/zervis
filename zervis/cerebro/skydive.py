@@ -537,9 +537,9 @@ class ComSkydive:
                         if q.escala.largura_modelo > 0 and q.escala.altura_modelo > 0:
                             quadro_ini = q
                 bloco_visao = (
-                    f"[Tela atual já anexada ({quadro_ini.escala.largura_modelo}x"
-                    f"{quadro_ini.escala.altura_modelo}, mira vermelha no cursor; "
-                    "aja direto com pc_agir em escala='norm' 0..1000 sem chamar pc_tela antes)]\n"
+                    "[Tela atual já anexada com mira vermelha no cursor; aja direto com "
+                    "pc_agir(escala='norm', ...) em coordenadas normalizadas 0..1000 sem chamar "
+                    "pc_tela antes]\n"
                     if quadro_ini is not None
                     else ""
                 )

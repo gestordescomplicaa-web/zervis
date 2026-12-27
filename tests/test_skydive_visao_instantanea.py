@@ -220,6 +220,23 @@ def test_tela_rapida_em_memoria_nao_toca_disco_e_sincroniza_escala(tmp_path: Pat
     assert drv.cliques == [(960, 270)]
 
 
+def test_escala_norm_dentro_do_passo_nao_cai_em_imagem_1024x576(tmp_path: Path) -> None:
+    """Regressão real: Gemini enviou `escala='norm'` dentro do passo `clicar` (sem `escala` no
+    topo). Antes, caía em `auto` e tratava y=512 (<=576) como pixel da imagem 1024x576, clicando
+    em y=960 (rodapé) em vez de y=553 (meio da tela 1920x1080)."""
+    drv = _DriverMemoria()
+    ctrl = ControladorDesktop(drv, pasta_prints=tmp_path, dormir=lambda _s: None)
+    ctrl.iniciar_controle(duracao_s=300)
+    ctrl.tela_rapida_em_memoria()
+
+    res = ctrl.executar_lote(
+        [{"acao": "clicar", "escala": "norm", "x": 77, "y": 512}],
+        escala="auto",
+    )
+    assert res.ok is True
+    assert drv.cliques == [(148, 553)]
+
+
 def test_tela_rapida_em_memoria_faz_fallback_para_disco_quando_indisponivel(tmp_path: Path) -> None:
     drv = _DriverMemoria(bytes_tela=b"")
     # Grava PNG/JPEG real no fallback de disco
