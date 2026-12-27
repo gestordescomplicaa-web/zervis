@@ -14,6 +14,24 @@ from zervis.sistema.desktop import ControladorDesktop, DesktopErro
 from zervis.sistema.desktop_drivers import DriverErro
 
 
+def _precisa_conferencia(passos_raw: Any) -> bool:
+    """Lotes com envio (digitar + Return/clicar) ou 4+ passos visuais exigem print de conferência
+    depois, para o modelo não afirmar que enviou/concluiu às cegas."""
+    if not isinstance(passos_raw, list) or not passos_raw:
+        return False
+    acoes = [str(p.get("acao", "")).lower() for p in passos_raw if isinstance(p, dict)]
+    tem_digitar = "digitar" in acoes
+    tem_envio = any(
+        isinstance(p, dict)
+        and str(p.get("acao", "")).lower() == "tecla"
+        and str(p.get("tecla", "")).lower() in ("return", "enter")
+        for p in passos_raw
+    )
+    if tem_digitar and (tem_envio or "clicar" in acoes):
+        return True
+    return len(acoes) >= 4 and any(a in ("clicar", "digitar", "abrir_app") for a in acoes)
+
+
 def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpTool[Any]]:
     ctrl = controlador or desktop_mod.PADRAO
 
@@ -125,8 +143,9 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
         "clipboard_escrever. O ponteiro desliza suavemente até o alvo. Prefira escala='norm' com "
         "coordenadas normalizadas 0..1000 (x: 0..1000 horizontal, y: 0..1000 vertical) ou "
         "escala='imagem' em pixels do print. Quando o lote inclui clicar, digitar ou abrir_app, "
-        "ver_depois=true (padrão) já devolve a nova imagem da tela; em ações rápidas (focar, "
-        "workspace, atalho, tecla) fica false para economizar tokens.",
+        "ver_depois=true (padrão) já devolve a nova imagem da tela; em lotes com envio "
+        "(digitar + Return) ou 4+ passos visuais a conferência é sempre retornada — só afirme "
+        "que enviou após confirmar na imagem.",
         {
             "type": "object",
             "properties": {
@@ -164,7 +183,7 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
             escala = "auto"
         passos_raw = args.get("passos")
         if "ver_depois" in args:
-            ver_depois = bool(args.get("ver_depois"))
+            ver_depois = bool(args.get("ver_depois")) or _precisa_conferencia(passos_raw)
         else:
             acoes_visuais = {"clicar", "digitar", "abrir_app"}
             ver_depois = isinstance(passos_raw, list) and any(

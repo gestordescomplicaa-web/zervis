@@ -879,11 +879,12 @@ def test_vigia_deriva_para_ao_sair_do_contexto_e_permite_missao_longa() -> None:
             is None
         )
 
-    # 4. Loop repetitivo sem progresso (3 rodadas iguais) pausa e pergunta.
+    # 4. Loop repetitivo sem progresso (4 rodadas iguais) pausa e pergunta.
     vigia_loop = skydive.VigiaDeriva("clica em salvar", "chromium: Editor")
     assert vigia_loop.verificar(0, _chamada(500, 500), _resp("chromium: Editor")) is None
     assert vigia_loop.verificar(1, _chamada(500, 500), _resp("chromium: Editor")) is None
-    aviso_loop = vigia_loop.verificar(2, _chamada(500, 500), _resp("chromium: Editor"))
+    assert vigia_loop.verificar(2, _chamada(500, 500), _resp("chromium: Editor")) is None
+    aviso_loop = vigia_loop.verificar(3, _chamada(500, 500), _resp("chromium: Editor"))
     assert aviso_loop is not None
     assert "Repeti a mesma ação" in aviso_loop
 
@@ -1052,3 +1053,109 @@ def test_api_brain_apos_rodada_pausa_por_deriva_e_interrupcao_limpa_historico(
 
     msgs = asyncio.run(_rodar_int())
     assert len(msgs) == 1 and msgs[0]["role"] == "system"
+
+
+def test_skydive_nao_duplica_agy_e_descarta_agy_sem_ferramentas(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from zervis.cerebro import agy
+
+    ctrl = ControladorDesktop(_DriverMinimo(), pasta_prints=tmp_path, dormir=lambda _s: None)
+    ctrl.iniciar_controle(duracao_s=300)
+    cfg = carregar(tmp_path / "nao-existe.toml")
+    roteamento.SAUDE.limpar()
+    roteamento.SAUDE.registrar_falha("skydive:gemini_api:gemini-3-flash-preview", "limite_de_uso")
+    monkeypatch.setattr(roteamento, "_orcamento_api_atingido", lambda: False)
+    monkeypatch.setattr(
+        api_brain,
+        "ler_chave",
+        lambda pid, pasta=None: "sk-gem-test" if pid == "gemini_api" else None,
+    )
+    monkeypatch.setattr(agy, "instalado", lambda: True)
+
+    # 1. Se o cérebro principal já é AntigravityBrain, envolver() não abre 2º agy acp (evita disputa
+    # pelo plugin global zervis) e vai direto para a API HTTP reserva com folga de 6 rodadas.
+    principal_agy = agy.AntigravityBrain("gemini-4-hydrogen-low", [], tmp_path / "main-agy")
+    envolvido = skydive.envolver(principal_agy, cfg, tmp_path / "sky-no-dup", controlador=ctrl)
+    assert isinstance(envolvido, skydive.ComSkydive)
+    ex = envolvido._criar_executor()
+    assert isinstance(ex, api_brain.ApiBrain)
+    assert ex.modelo == "gemini-3.5-flash-lite"
+    assert ex.max_rodadas == 6
+
+    # 2. Se um AntigravityBrain no Skydive subir sem ler as ferramentas do Zé (`listou` falso),
+    # _garantir_executor descarta na hora, coloca em cooldown e usa o próximo executor.
+    agy_quebrado = agy.AntigravityBrain("gemini-4-neon-low", [], tmp_path / "agy-broken")
+    agy_quebrado.servidor = object()  # type: ignore[assignment]
+    agy_quebrado.listou.clear()
+
+    async def _start_quebrado(_persona: str, _aprovar: Any = None) -> None:
+        pass
+
+    async def _close_quebrado() -> None:
+        pass
+
+    monkeypatch.setattr(agy_quebrado, "start", _start_quebrado)
+    monkeypatch.setattr(agy_quebrado, "close", _close_quebrado)
+
+    reserva = _BrainSimulado([("Feito pelo reserva.", None)])
+    fila: list[Any] = [agy_quebrado, reserva]
+    wrapper = skydive.ComSkydive(
+        _BrainSimulado([("ok", None)]),
+        lambda: fila.pop(0) if fila else None,
+        controlador=ctrl,
+    )
+
+    async def _garantir() -> Any:
+        await wrapper.start("persona")
+        return await wrapper._garantir_executor()
+
+    escolhido = asyncio.run(_garantir())
+    assert escolhido is reserva
+    assert roteamento.SAUDE.em_cooldown("skydive:antigravity:gemini-4-neon-low") is not None
+    roteamento.SAUDE.limpar()
+
+
+def test_pc_agir_forca_conferencia_visual_em_envio_e_preserva_passo_simples(
+    tmp_path: Path,
+) -> None:
+    from zervis.cerebro.codex_mcp import FerramentasCodex
+
+    ctrl = ControladorDesktop(_DriverMinimo(), pasta_prints=tmp_path, dormir=lambda _s: None)
+    ctrl.iniciar_controle(duracao_s=300)
+    extras = skydive.extras_skydive(ctrl)
+    ponte = FerramentasCodex(extras.mcp, [])
+
+    async def _rodar() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        await ponte.iniciar()
+        try:
+            # Lote com digitar + Return (envio): força print mesmo com ver_depois=False!
+            res_envio = await ponte.chamar(
+                "mcp__jarvis__pc_agir",
+                {
+                    "passos": [
+                        {"acao": "clicar", "x": 160, "y": 160},
+                        {"acao": "digitar", "texto": "Olá para todo mundo!"},
+                        {"acao": "tecla", "tecla": "Return"},
+                    ],
+                    "ver_depois": False,
+                },
+            )
+            # Passo único simples com ver_depois=False continua sem print (rápido).
+            res_simples = await ponte.chamar(
+                "mcp__jarvis__pc_agir",
+                {
+                    "passos": [{"acao": "clicar", "x": 500, "y": 500}],
+                    "ver_depois": False,
+                },
+            )
+            return (
+                list(res_envio.model_dump(mode="json", by_alias=True).get("content", [])),
+                list(res_simples.model_dump(mode="json", by_alias=True).get("content", [])),
+            )
+        finally:
+            await ponte.fechar()
+
+    blocos_envio, blocos_simples = asyncio.run(_rodar())
+    assert any(b.get("type") == "image" for b in blocos_envio)
+    assert not any(b.get("type") == "image" for b in blocos_simples)
