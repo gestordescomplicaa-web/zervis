@@ -352,6 +352,19 @@ def test_so_no_live_por_padrao(tmp_path: Path) -> None:
     assert rapido.envolver(completo, via, tmp_path, "P") is completo
     assert isinstance(rapido.envolver(completo, via, tmp_path, "P", live=True), rapido.Roteado)
     assert rapido.validar_escolha({"quando": "sempre"}) == {"quando": "sempre"}
+    # Autofill do navegador no campo oculto #endereco não pode bloquear salvar outros motores
+    assert (
+        rapido.validar_escolha(
+            {
+                "motor": "gemini",
+                "modelo": "gemini-flash-lite-latest",
+                "endereco": "usuario@exemplo.com",
+            }
+        )["endereco"]
+        == ""
+    )
+    with pytest.raises(rapido.MotorErro, match="o endereço precisa ser https"):
+        rapido.validar_escolha({"motor": "ponte", "modelo": "gpt-4o-mini", "endereco": "invalido"})
     with pytest.raises(rapido.MotorErro, match="quando"):
         rapido.validar_escolha({"quando": "as vezes"})
     with pytest.raises(config.ConfigInvalida, match=r"via_rapida\.quando"):

@@ -8,7 +8,10 @@ import { GRUPOS_CEREBRO, TIPO_CONTA, agruparProvedores, logoMarca } from "./logo
 export function desenharChave() {
   const area = $("area-chave");
   if (!area) return;
-  $("campo-endereco").hidden = compartilhado.modelo.motor !== "ponte";
+  const ponte = compartilhado.modelo.motor === "ponte";
+  $("campo-endereco").hidden = !ponte;
+  const campoEnd = /** @type {HTMLInputElement | null} */ ($("endereco"));
+  if (campoEnd) { campoEnd.disabled = !ponte; if (!ponte) campoEnd.value = ""; }
   const k = compartilhado.modelo.chaves[compartilhado.modelo.motor] || { usa: false };
   if (!k.usa) {
     area.innerHTML = compartilhado.modelo.motor === "contas" ? '<p class="nota">Usa as contas configuradas em Contas.</p>'
@@ -18,7 +21,7 @@ export function desenharChave() {
     return;
   }
   const estado = k.tem ? `<span class="etiqueta bom">chave guardada · …${esc(k.fim)}</span>` : '<span class="etiqueta alerta">sem chave</span>';
-  area.innerHTML = `<div class="linha">${estado}<input id="chave" type="password" class="mono" placeholder="colar chave" autocomplete="off" spellcheck="false">
+  area.innerHTML = `<div class="linha">${estado}<input id="chave" type="password" class="mono" placeholder="colar chave" autocomplete="new-password" spellcheck="false">
     ${botao("Guardar chave", "chave-guardar")}${k.tem && k.origem === "painel" ? xis("chave-apagar", "", "Apagar chave") : ""}</div>`;
 }
 
@@ -286,7 +289,7 @@ export function desenharEscuta() {
 /** O que "Só no Live" e "Sempre" querem dizer, e se as respostas rápidas estão em uso agora. */
 export const notaDoQuando = (quando, ativa) => ((quando || "live") === "live" ? "Responde na conversa em tempo real (o Live); no Normal e no teclado, vai tudo ao modelo principal." : "Responde a conversa simples em qualquer modo.") + (ativa ? " Em uso agora." : "");
 
-export const lerModelo = () => ({ ligada: /** @type {HTMLInputElement} */ (document.querySelector('[data-mudar="via-ligada"]')).checked, quando: compartilhado.modelo.quando || "live", motor: compartilhado.modelo.motor, modelo: valorCampo("modelo").value.trim(), endereco: valorCampo("endereco").value.trim() });
+export const lerModelo = () => ({ ligada: /** @type {HTMLInputElement} */ (document.querySelector('[data-mudar="via-ligada"]')).checked, quando: compartilhado.modelo.quando || "live", motor: compartilhado.modelo.motor, modelo: valorCampo("modelo").value.trim(), endereco: compartilhado.modelo.motor === "ponte" ? valorCampo("endereco").value.trim() : "" });
 
 Object.assign(ACOES, {
   "cerebro-escolher": async (b) => {
