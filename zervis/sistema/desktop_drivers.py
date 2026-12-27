@@ -86,6 +86,7 @@ class CapacidadesDesktop:
 
 
 ExecutorCmd = Callable[..., subprocess.CompletedProcess[str]]
+ExecutorBytes = Callable[..., subprocess.CompletedProcess[bytes]]
 
 
 class DriverDesktop(Protocol):
@@ -121,6 +122,26 @@ def _executar_padrao(
             input=entrada,
             capture_output=True,
             text=True,
+            timeout=timeout,
+            env=env,
+            check=False,
+        )
+    except FileNotFoundError as erro:
+        raise DriverErro(f"Binário '{cmd[0]}' não encontrado nesta máquina.") from erro
+    except subprocess.TimeoutExpired as erro:
+        raise DriverErro(f"Comando '{cmd[0]}' excedeu o tempo limite.") from erro
+
+
+def _executar_bytes(
+    cmd: list[str],
+    *,
+    timeout: float = TIMEOUT_CMD_S,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[bytes]:
+    try:
+        return subprocess.run(  # noqa: S603 (lista fixa de argumentos, shell=False)
+            cmd,
+            capture_output=True,
             timeout=timeout,
             env=env,
             check=False,
@@ -236,11 +257,17 @@ class DriverLinux:
         self,
         *,
         rodar: ExecutorCmd = _executar_padrao,
+        rodar_bytes: ExecutorBytes | None = None,
         achar_bin: Callable[[str], str | None] = shutil.which,
         ambiente_fn: Callable[[], dict[str, str]] | None = None,
         socket_ydotool_fn: Callable[[], bool] | None = None,
     ) -> None:
         self._rodar_base = rodar
+        self._rodar_bytes = (
+            rodar_bytes
+            if rodar_bytes is not None
+            else (_executar_bytes if rodar is _executar_padrao else None)
+        )
         self._which = achar_bin
         self._ambiente_fn = ambiente_fn or (
             _ambiente_grafico if rodar is _executar_padrao else (lambda: dict(os.environ))
@@ -423,6 +450,24 @@ class DriverLinux:
         if destino.exists():
             destino.chmod(0o600)
         return destino
+
+    def capturar_tela_bytes(self, *, qualidade: int = 75) -> bytes | None:
+        """Captura a tela direto em JPEG na memória via `grim` (stdout), sem tocar o disco."""
+        if self._rodar_bytes is None or not self._tem("grim"):
+            return None
+        q = max(10, min(int(qualidade), 100))
+        cmd = ["grim", "-t", "jpeg", "-q", str(q), "-"]
+        try:
+            res = (
+                self._rodar_bytes(cmd, timeout=TIMEOUT_CMD_S, env=self._ambiente_fn())
+                if self._rodar_bytes is _executar_bytes
+                else self._rodar_bytes(cmd, timeout=TIMEOUT_CMD_S)
+            )
+        except DriverErro:
+            return None
+        if res.returncode != 0 or not res.stdout:
+            return None
+        return bytes(res.stdout)
 
     def arvore_ativa(self, limite: int = 80) -> list[ElementoUI]:
         """Tenta ler elementos interativos da janela ativa via AT-SPI (quando disponível)."""

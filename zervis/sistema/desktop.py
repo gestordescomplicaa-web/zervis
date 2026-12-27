@@ -465,36 +465,36 @@ class ControladorDesktop:
             ),
         }
 
-    def tela_com_visao(self, rotulo: str = "pc") -> tuple[dict[str, Any], QuadroTela]:
-        """Captura a tela, prepara imagem leve para a visão do cérebro e registra a escala."""
-        base = self.tela(rotulo)
-        cursor = self.driver.posicao_cursor()
-        dim_fn = getattr(self.driver, "dimensoes_logicas", None)
-        logico = dim_fn() if callable(dim_fn) else None
-        quadro = desktop_visao.preparar_quadro(
-            Path(base["print"]), cursor=cursor, tamanho_logico=logico
-        )
+    def _montar_meta_visao(
+        self,
+        base: dict[str, Any],
+        quadro: QuadroTela,
+        cursor: tuple[int, int] | None,
+        *,
+        com_janelas: bool = True,
+    ) -> tuple[dict[str, Any], QuadroTela]:
         self._ultima_escala = quadro.escala
         escala = quadro.escala
         cursor_modelo = list(escala.para_modelo(*cursor)) if cursor is not None else None
         cursor_norm = list(escala.para_norm(*cursor)) if cursor is not None else None
         janelas_meta: list[dict[str, Any]] = []
-        try:
-            for j in self.driver.listar_janelas()[:12]:
-                mx, my = escala.para_modelo(j.x, j.y)
-                mw, mh = escala.para_modelo(j.largura, j.altura)
-                janelas_meta.append(
-                    {
-                        "id": j.id,
-                        "app": j.app,
-                        "titulo": navegador.mascarar(j.titulo)[:100],
-                        "ativa": j.ativa,
-                        "caixa_imagem": [mx, my, mw, mh],
-                        "sensivel": not self.permissao.app_autorizado(j.app, j.titulo),
-                    }
-                )
-        except (DesktopErro, DriverErro):
-            pass
+        if com_janelas:
+            try:
+                for j in self.driver.listar_janelas()[:12]:
+                    mx, my = escala.para_modelo(j.x, j.y)
+                    mw, mh = escala.para_modelo(j.largura, j.altura)
+                    janelas_meta.append(
+                        {
+                            "id": j.id,
+                            "app": j.app,
+                            "titulo": navegador.mascarar(j.titulo)[:100],
+                            "ativa": j.ativa,
+                            "caixa_imagem": [mx, my, mw, mh],
+                            "sensivel": not self.permissao.app_autorizado(j.app, j.titulo),
+                        }
+                    )
+            except (DesktopErro, DriverErro):
+                pass
         meta: dict[str, Any] = {
             **base,
             "escala": escala.para_dict(),
@@ -509,6 +509,47 @@ class ControladorDesktop:
             ),
         }
         return meta, quadro
+
+    def tela_com_visao(self, rotulo: str = "pc") -> tuple[dict[str, Any], QuadroTela]:
+        """Captura a tela, prepara imagem leve para a visão do cérebro e registra a escala."""
+        base = self.tela(rotulo)
+        cursor = self.driver.posicao_cursor()
+        dim_fn = getattr(self.driver, "dimensoes_logicas", None)
+        logico = dim_fn() if callable(dim_fn) else None
+        quadro = desktop_visao.preparar_quadro(
+            Path(base["print"]), cursor=cursor, tamanho_logico=logico
+        )
+        return self._montar_meta_visao(base, quadro, cursor)
+
+    def tela_rapida_em_memoria(
+        self,
+        *,
+        qualidade: int = desktop_visao.QUALIDADE_JPEG,
+        com_janelas: bool = False,
+    ) -> tuple[dict[str, Any], QuadroTela]:
+        """Captura a tela em memória (sem arquivo PNG em disco) para visão instantânea no Skydive.
+
+        Sincroniza `_ultima_escala` para `pc_agir` funcionar já na 1ª rodada em `escala='norm'`.
+        Quando o driver não suporta captura direta em bytes (X11/macOS/Windows), cai em
+        `tela_com_visao`.
+        """
+        capturar_mem = getattr(self.driver, "capturar_tela_bytes", None)
+        bruto = capturar_mem() if callable(capturar_mem) else None
+        if isinstance(bruto, (bytes, bytearray)) and bruto:
+            cursor = self.driver.posicao_cursor()
+            dim_fn = getattr(self.driver, "dimensoes_logicas", None)
+            logico = dim_fn() if callable(dim_fn) else None
+            quadro = desktop_visao.preparar_quadro_bytes(
+                bytes(bruto),
+                caminho="<mem>",
+                qualidade=qualidade,
+                cursor=cursor,
+                tamanho_logico=logico,
+                otimizar=False,
+            )
+            base: dict[str, Any] = {"print": "", "em_memoria": True}
+            return self._montar_meta_visao(base, quadro, cursor, com_janelas=com_janelas)
+        return self.tela_com_visao("skydive")
 
     def _resolver_coord(self, x: int, y: int, escala_modo: str) -> tuple[int, int]:
         if escala_modo == "real" or self._ultima_escala is None:
