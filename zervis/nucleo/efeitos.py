@@ -64,6 +64,34 @@ def _pode_registrar(n: "Nucleo") -> bool:
     )
 
 
+def _registrar_interrompido(n: "Nucleo") -> None:
+    """Preserva no histórico o pedido interrompido (e as ferramentas já usadas) sem ponto cego."""
+    turnos = getattr(n, "turnos", None)
+    if not turnos or not _pode_registrar(n):
+        return
+    atual = turnos[-1]
+    if atual is getattr(n, "_turno_gravado", None):
+        return
+    if not str(atual.get("pessoa") or "").strip():
+        return
+    parcial = str(atual.get("jarvis") or "").strip()
+    atual["jarvis"] = f"{parcial} (Interrompido.)" if parcial else "(Interrompido pelo usuário.)"
+    cerebro = getattr(n, "cerebro", None)
+    ferramentas_usadas = [
+        str(f).rsplit("__", 1)[-1] for f in (getattr(cerebro, "ferramentas_usadas", None) or [])
+    ]
+    provedor = str(
+        getattr(cerebro, "provedor_usado", None) or getattr(n, "provedor", None) or "local"
+    )
+    n._gasto_do_turno = {
+        "provedor": provedor,
+        "partes": [],
+        "ferramentas": ferramentas_usadas,
+        "interrompido": True,
+    }
+    n._registrar_turno(atual)
+
+
 def _registrar_local(
     n: "Nucleo", pessoa: str, resposta: str, *, ferramenta: str = "comando_local"
 ) -> None:
@@ -163,6 +191,7 @@ def _executar(n: "Nucleo", efeito: e.Efeito) -> None:
             n.ponte.perguntar(pedido, n.marca)
             n.motor_voz.aquecer()  # a conexão da voz abre enquanto o cérebro pensa
         case e.InterromperCerebro():
+            _registrar_interrompido(n)
             n.marca += 1
             n.ponte.interromper()
         case e.Falar(texto):

@@ -21,11 +21,19 @@ import logging
 import re
 import time
 import unicodedata
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-from zervis.cerebro import agy, api_brain, catalogo, espera_fala, ferramentas, roteamento
+from zervis.cerebro import (
+    agy,
+    api_brain,
+    catalogo,
+    espera_fala,
+    ferramentas,
+    roteamento,
+    skydive_missoes,
+)
 from zervis.cerebro.base import Aprovar, Brain, EventoCerebro, Fim, Texto
 from zervis.cerebro.ferramentas import desktop as g_desktop
 from zervis.config import Config
@@ -203,12 +211,19 @@ class VigiaDeriva:
     e-mail no Gmail e clicou num link do GitHub) ou se repetir a mesma ação sem progresso.
     """
 
-    def __init__(self, pedido: str, janela_inicial: str = "") -> None:
+    def __init__(
+        self,
+        pedido: str,
+        janela_inicial: str = "",
+        *,
+        apps_extras: Iterable[str] = (),
+    ) -> None:
         self.pedido_norm = _normalizar(pedido)
         self.navegacao_livre = bool(_NAVEGACAO_EXPLICITA.search(self.pedido_norm))
         self.servicos_permitidos: set[str] = set()
+        texto_permitido = " ".join([self.pedido_norm, *(_normalizar(a) for a in apps_extras)])
         for nome, termos in _SERVICOS_CONHECIDOS:
-            if any(termo in self.pedido_norm for termo in termos):
+            if any(termo in texto_permitido for termo in termos):
                 self.servicos_permitidos.add(nome)
         self._ultimo_servico = _detectar_servico(janela_inicial)
         if self._ultimo_servico:
@@ -497,17 +512,32 @@ class ComSkydive:
                 inicio = time.monotonic()
                 prefixo = await asyncio.to_thread(resumo_janelas_para_prompt, self._ctrl)
                 pedido_limpo = _extrair_pedido_limpo(texto)
+                plano: skydive_missoes.PlanoMissao | None = None
+                if skydive_missoes.eh_missao_composta(pedido_limpo):
+                    if isinstance(ex, api_brain.ApiBrain):
+                        plano = await skydive_missoes.planejar_missao_via_api(
+                            pedido_limpo, prefixo, ex
+                        )
+                    else:
+                        plano = skydive_missoes.plano_local_de_missao(pedido_limpo)
+                bloco_plano = f"{plano.formatar_prompt()}\n" if plano is not None else ""
                 pedido_enxuto = (
-                    f"{prefixo}Pedido atual (execute somente isto e pare ao concluir): "
-                    f"{pedido_limpo}"
+                    f"{prefixo}{bloco_plano}"
+                    f"Pedido atual (execute somente isto e pare ao concluir): {pedido_limpo}"
                 )
                 janela_ini = ""
                 with contextlib.suppress(DesktopErro, DriverErro):
                     if ativa := await asyncio.to_thread(self._ctrl.driver.janela_ativa):
                         janela_ini = f"{ativa.app}: {ativa.titulo}"
-                vigia_deriva = VigiaDeriva(pedido_limpo, janela_ini)
+                vigia_deriva = VigiaDeriva(
+                    pedido_limpo,
+                    janela_ini,
+                    apps_extras=plano.apps_esperados if plano is not None else (),
+                )
+                narrador = skydive_missoes.NarradorSkydive(plano=plano)
                 if isinstance(ex, api_brain.ApiBrain):
                     ex.apos_rodada = vigia_deriva.verificar
+                    ex.narrar_rodada = narrador.narrar
                 pendente: list[str] = []
                 emitiu = False
                 erro_ex: str | None = None
@@ -532,6 +562,7 @@ class ComSkydive:
                 finally:
                     if isinstance(ex, api_brain.ApiBrain):
                         ex.apos_rodada = None
+                        ex.narrar_rodada = None
                 usadas = list(getattr(ex, "ferramentas_usadas", []))
                 acumulado = "".join(pendente).strip()
                 pediu_completo = acumulado == PASSAR
