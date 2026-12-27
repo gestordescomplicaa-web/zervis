@@ -201,6 +201,7 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
             try:
                 meta, quadro = await asyncio.to_thread(ctrl.tela_com_visao, "apos-acao")
                 saida["tela_depois"] = {
+                    "print": meta.get("print"),
                     "escala": meta.get("escala"),
                     "cursor_imagem": meta.get("cursor_imagem"),
                     "janela_ativa": meta.get("janela_ativa"),
