@@ -24,20 +24,18 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from zervis import lugares
 from zervis.cerebro import navegador
-from zervis.sistema import desktop_visao
+from zervis.sistema import desktop_arquivos, desktop_remoto, desktop_visao
 from zervis.sistema.desktop_drivers import (
     DriverDesktop,
     DriverErro,
     ElementoUI,
     Janela,
     _achar_janela,
-    detectar_driver,
 )
 from zervis.sistema.desktop_passos import (
     ACOES_PERMITIDAS as ACOES_PERMITIDAS,
@@ -85,25 +83,6 @@ PAUSA_PASSO_S = 0.04
 
 FERRAMENTA_AGIR = "mcp__jarvis__pc_agir"
 FERRAMENTA_INICIAR = "mcp__jarvis__pc_controle_iniciar"
-
-_PASTAS_RECENTES: dict[str, tuple[str, ...]] = {
-    "videos": ("Videos", "Vídeos"),
-    "downloads": ("Downloads",),
-    "imagens": ("Pictures", "Imagens"),
-    "fotos": ("Pictures", "Imagens"),
-    "prints": ("Pictures", "Imagens"),
-    "desktop": ("Desktop", "Área de trabalho"),
-    "documentos": ("Documents", "Documentos"),
-}
-_EXTS_GRUPO: dict[str, tuple[str, ...]] = {
-    "video": (".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v"),
-    "videos": (".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v"),
-    "imagem": (".png", ".jpg", ".jpeg", ".webp", ".gif"),
-    "foto": (".png", ".jpg", ".jpeg", ".webp", ".gif"),
-    "audio": (".mp3", ".wav", ".m4a", ".ogg", ".flac"),
-    "documento": (".pdf", ".docx", ".xlsx", ".csv", ".txt", ".md", ".odt"),
-}
-_EXTS_BLOQUEADAS = frozenset({".key", ".pem", ".p12", ".pfx", ".kdbx", ".env", ".gpg"})
 
 
 @dataclass
@@ -207,11 +186,16 @@ class ControladorDesktop:
     @property
     def driver(self) -> DriverDesktop:
         if self._driver is None:
-            self._driver = detectar_driver()
+            self._driver = desktop_remoto.selecionar_driver()
         return self._driver
 
     def aviso_mouse(self) -> str:
         caps = self.driver.capacidades()
+        if caps.plataforma == "remoto" and not caps.tela:
+            return (
+                "Nenhum computador conectado. Gere um código nesta página e abra o "
+                "zervis-estacao no seu PC."
+            )
         if caps.plataforma == "linux" and not caps.mouse:
             parado = getattr(self.driver, "ydotool_instalado_mas_parado", None)
             if callable(parado) and parado():
@@ -380,93 +364,14 @@ class ControladorDesktop:
         *,
         base_home: Path | None = None,
     ) -> dict[str, Any]:
-        """Lista os arquivos mais recentes nas pastas padrão do usuário (fail-closed, <5 ms)."""
-        home = (base_home or Path.home()).resolve()
-        chave_pasta = pasta.strip().casefold()
-        if chave_pasta:
-            nomes_dir = _PASTAS_RECENTES.get(chave_pasta)
-            if nomes_dir is None:
-                validas = ", ".join(sorted(_PASTAS_RECENTES))
-                raise DesktopErro(f"Pasta '{pasta}' não permitida. Use: {validas} (ou vazio).")
-        else:
-            nomes_dir = (
-                "Videos",
-                "Vídeos",
-                "Downloads",
-                "Pictures",
-                "Imagens",
-                "Desktop",
-                "Área de trabalho",
-                "Documents",
-                "Documentos",
-            )
-        ext_limpa = extensao.strip().casefold()
-        if ext_limpa in _EXTS_GRUPO:
-            exts_filtro: tuple[str, ...] = _EXTS_GRUPO[ext_limpa]
-        elif ext_limpa:
-            exts_filtro = (ext_limpa if ext_limpa.startswith(".") else f".{ext_limpa}",)
-        else:
-            exts_filtro = ()
-
-        candidatos: list[tuple[float, Path, str]] = []
-        vistos: set[Path] = set()
-        varridos = 0
-        for nome_dir in nomes_dir:
-            raiz = (home / nome_dir).resolve()
-            if raiz in vistos or not raiz.is_dir():
-                continue
-            vistos.add(raiz)
-            try:
-                entradas = list(raiz.iterdir())
-            except OSError:
-                continue
-            fila: list[tuple[Path, int]] = [(e, 0) for e in entradas]
-            while fila and varridos < 2000:
-                item, prof = fila.pop()
-                varridos += 1
-                if item.name.startswith("."):
-                    continue
-                try:
-                    if item.is_symlink():
-                        continue
-                    if item.is_dir():
-                        if prof == 0:
-                            fila.extend((sub, 1) for sub in item.iterdir())
-                        continue
-                    if not item.is_file():
-                        continue
-                    suf = item.suffix.casefold()
-                    if suf in _EXTS_BLOQUEADAS:
-                        continue
-                    nome_chk = item.name.replace("_", " ").replace("-", " ")
-                    if APPS_SENSIVEIS.search(nome_chk) or TITULOS_SENSIVEIS.search(nome_chk):
-                        continue
-                    if exts_filtro and suf not in exts_filtro:
-                        continue
-                    st = item.stat()
-                except OSError:
-                    continue
-                candidatos.append((st.st_mtime, item, nome_dir))
-        candidatos.sort(key=lambda t: t[0], reverse=True)
-        lim = max(1, min(int(limite), 25))
-        saida = [
-            {
-                "nome": navegador.mascarar(arq.name)[:120],
-                "caminho": str(arq),
-                "pasta": nome_d,
-                "tamanho_kb": max(1, round(arq.stat().st_size / 1024)),
-                "modificado_em": datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M"),
-            }
-            for mtime, arq, nome_d in candidatos[:lim]
-        ]
-        return {
-            "arquivos": saida,
-            "total": len(saida),
-            "dica": (
-                "Para abrir ou importar num diálogo de arquivo, use Ctrl+L (ou clique no campo "
-                "Nome/Local), digite o caminho completo e pressione Return."
-            ),
-        }
+        """Lista os arquivos mais recentes nas pastas padrão do usuário (local ou estação)."""
+        if base_home is None:
+            fn_remota = getattr(self.driver, "arquivos_recentes", None)
+            if callable(fn_remota):
+                return dict(fn_remota(pasta=pasta, extensao=extensao, limite=limite))
+        return desktop_arquivos.listar_recentes(
+            pasta=pasta, extensao=extensao, limite=limite, base_home=base_home
+        )
 
     def tela_zoom(
         self,
@@ -578,7 +483,10 @@ class ControladorDesktop:
                 self._dormir(desktop_visao.INTERVALO_DESLIZE_S)
 
     def _deslizar_cursor(self, x: int, y: int) -> None:
-        """Move o ponteiro suavemente até (x, y) para quem usa acompanhar ao vivo."""
+        """Move o ponteiro suavemente até (x, y) localmente; em driver remoto envia 1 salto."""
+        if getattr(self.driver, "remoto", False):
+            self.driver.mover(x, y)
+            return
         origem = self.driver.posicao_cursor()
         if origem is None:
             self.driver.mover(x, y)
@@ -678,16 +586,20 @@ class ControladorDesktop:
                                     raise DesktopErro("Não foi possível ler a posição do cursor.")
                                 ox, oy = pos_a
                             dx, dy = self._resolver_coord(p["destino_x"], p["destino_y"], esc_p)
-                            btn_fn = getattr(self.driver, "botao_mouse", None)
-                            if not callable(btn_fn):
-                                raise DesktopErro("Driver desta máquina não suporta arrastar.")
-                            btn_fn(p["botao"], pressionar=True)
-                            try:
-                                self._dormir(desktop_visao.PAUSA_ANTES_CLIQUE_S)
-                                self._deslizar_arraste((ox, oy), (dx, dy))
-                                self._dormir(desktop_visao.PAUSA_ANTES_CLIQUE_S)
-                            finally:
-                                btn_fn(p["botao"], pressionar=False)
+                            arrastar_fn = getattr(self.driver, "arrastar", None)
+                            if callable(arrastar_fn):
+                                arrastar_fn(ox, oy, dx, dy, botao=p["botao"])
+                            else:
+                                btn_fn = getattr(self.driver, "botao_mouse", None)
+                                if not callable(btn_fn):
+                                    raise DesktopErro("Driver desta máquina não suporta arrastar.")
+                                btn_fn(p["botao"], pressionar=True)
+                                try:
+                                    self._dormir(desktop_visao.PAUSA_ANTES_CLIQUE_S)
+                                    self._deslizar_arraste((ox, oy), (dx, dy))
+                                    self._dormir(desktop_visao.PAUSA_ANTES_CLIQUE_S)
+                                finally:
+                                    btn_fn(p["botao"], pressionar=False)
                             ultimo_cursor = (dx, dy)
                         elif acao == "maximizar":
                             fn_max = getattr(self.driver, "maximizar_janela", None)
