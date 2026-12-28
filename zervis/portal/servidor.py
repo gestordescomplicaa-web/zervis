@@ -1,23 +1,8 @@
-"""O servidor do painel do Zé (docs/plano-painel.md, 09/10/2026).
+"""Servidor HTTP/WebSocket do painel do Zé (loopback, `Host` restrito e `X-Ze-Token`).
 
-HTTP da biblioteca padrão, só em loopback, numa thread do `jarvisd`. Duas proteções contra
-outros sites abertos no navegador, que também alcançam 127.0.0.1:
-- o `Host` precisa ser o endereço local (barra o DNS rebinding);
-- toda chamada REST leva o cabeçalho `X-Ze-Token`; os WebSockets conferem o mesmo segredo na
-  primeira mensagem. Ele só aparece dentro da própria página (outro site não consegue lê-lo).
-As respostas nunca trazem segredo: a chave colada no painel só entra.
-
-Outro aparelho (celular, outro computador) só chega por um nome permitido (o `tailscale serve`
-repassa o dele) e passa pela tela "Entrar": sem o cookie do aparelho (`zervis/portal/senha.py`),
-só a tela de entrada e o que ela usa ficam abertos.
-
-O app de voz do Android (`zervis/portal/voz_app.py`) também não usa o cookie: pareia em
-`/voz-app/parear` com o código de uso único que o painel mostra e abre a voz em `/voz-app/ws` com
-a chave que recebeu, no cabeçalho `Authorization`. A chave só abre a voz, nada do painel.
-
-A volta do login de um conector (`/oauth/retorno`, ADR 0037) também abre sem o cookie: ela vem
-de outro site, e o cookie `SameSite=Strict` não acompanha. Só serve a quem traz o `state` de um
-login que o próprio painel começou, e o código só vale com o verificador que fica no Zé.
+Outros aparelhos passam por `/entrar` (`zervis/portal/senha.py`); o app de voz pareia em
+`/voz-app/parear` e usa `/voz-app/ws` (Bearer); estações remotas usam `/estacao/parear` e
+`/estacao/ws` (ADR 0162); OAuth de conectores retorna em `/oauth/retorno` (ADR 0037).
 """
 
 import base64
@@ -40,8 +25,11 @@ from zervis import ambiente
 from zervis import imersivo as palco
 from zervis.oficina.permissoes import ChaveInvalida, Permissoes
 from zervis.portal import arquivos_web, imersao, publico
+from zervis.portal.estacao_http import conectar_ws as estacao_ws
+from zervis.portal.estacao_http import parear as estacao_parear
 from zervis.portal.senha import Acesso, SenhaErro
 from zervis.portal.voz_app import AparelhosDeVoz, PareamentoErro
+from zervis.sistema.estacao import EstacaoHub
 from zervis.transporte import websocket
 
 log = logging.getLogger(__name__)
@@ -100,6 +88,7 @@ class Portal:
         retorno_oauth: Callable[[str], tuple[bool, str]] | None = None,
         voz_app: VozApp | None = None,
         aparelhos_voz: AparelhosDeVoz | None = None,
+        estacoes: EstacaoHub | None = None,
         permissoes: Permissoes | None = None,
         conectores: Conectores | None = None,
         imersivo: int = palco.PORTA,
@@ -112,6 +101,7 @@ class Portal:
         self.conectores = conectores  # a ponte dos conectores das sessões (ADR 0076)
         self.voz_app = voz_app
         self.aparelhos_voz = aparelhos_voz
+        self.estacoes = estacoes
         self.retorno_oauth = retorno_oauth
         # Num servidor não há o "próprio PC": quem entrou com a senha e o código do autenticador
         # faz os ajustes de fora (menos desligar as proteções e o acesso pelo qual entrou).
@@ -358,7 +348,6 @@ class Portal:
                 portal.voz(conexao, taxa)
 
             def _parear_voz_app(self) -> None:
-                """O app troca o código do painel pela chave só de voz."""
                 if portal.aparelhos_voz is None:
                     self._json(404, {"erro": "não existe"})
                     return
@@ -657,6 +646,9 @@ class Portal:
                 if caminho == "/voz-app/ws":
                     self._voz_app()
                     return
+                if caminho == "/estacao/ws":
+                    estacao_ws(self, portal.estacoes)
+                    return
                 if publico.e_publico(caminho):  # o que a Meta busca ou avisa, sem entrar
                     publico.responder(self, "GET")
                     return
@@ -727,6 +719,9 @@ class Portal:
                     return
                 if caminho == "/voz-app/parear" and self._host_local():
                     self._parear_voz_app()
+                    return
+                if caminho == "/estacao/parear" and self._host_local():
+                    estacao_parear(self, portal.estacoes)
                     return
                 if caminho in ("/entrar", "/sair") and self._host_local():
                     if caminho == "/entrar":

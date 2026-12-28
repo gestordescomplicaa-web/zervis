@@ -133,6 +133,7 @@ from zervis.rosto.quadro import Quadro
 from zervis.rosto.teclado import Teclado
 from zervis.sistema import catalogo as catalogo_sistema
 from zervis.sistema import desktop as desktop_pc
+from zervis.sistema import estacao as estacao_pc
 from zervis.sistema import maquina as maquina_atual
 from zervis.sistema.midia import Midia
 from zervis.sistema.politica import Sistema
@@ -567,11 +568,9 @@ class Nucleo(
             self._primeiro_texto_do_cerebro,
         )
         self.ponte.ao_expirar_aprovacao = lambda: self.eventos.put(e.AprovacaoExpirou())
-        # Só depois da ponte: instalado em menos de um segundo, o navegador remontava o cérebro
-        # antes de ela existir e ficava desligado até o Zé reiniciar (01/12/2026).
+        # Navegador: prepara após a ponte e liga chat/roteiros (ADR 0145).
         navegador_ze.instalacao.preparar(ao_terminar=self.recarregar_conectores)
-        # O roteiro proposto de uma gravação chega ao chat como uma mensagem do Zé (ADR 0145).
-        navegador_ze.ligar(self.conversas, self.skills)  # o chat e os lotes dos roteiros
+        navegador_ze.ligar(self.conversas, self.skills)
         self.portal: Portal | None = None
         self.acesso = Acesso(ao_entrar=self._aparelho_entrou)  # quem entra de outro aparelho
         self.tunel = tunel.Tunel(self._tunel_pronto, self._tunel_caiu)  # acesso de qualquer lugar
@@ -599,6 +598,7 @@ class Nucleo(
                 voz=self.voz_pelo_navegador,
                 voz_app=self.voz_pelo_app,
                 aparelhos_voz=self.aparelhos_voz,
+                estacoes=estacao_pc.PADRAO,
                 entrada_terminal=escritas["terminal/escrever"],
                 saida_terminal=escritas["terminal/ler"],
                 so_no_pc=senha.SO_NO_PC,
