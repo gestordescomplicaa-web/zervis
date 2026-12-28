@@ -1,0 +1,77 @@
+# Binário portátil `zervis-estacao` (ADR 0162): compila sem dependências externas para
+# Linux, Windows e macOS e anexa na Release do GitHub quando uma etiqueta `v*` é publicada.
+name: estacao
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "zervis/estacao/**"
+      - ".github/workflows/estacao.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: estacao-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  construir:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: zervis/estacao/go.mod
+
+      - name: Testes e compilação cruzada (Linux, Windows e macOS)
+        working-directory: zervis/estacao
+        run: |
+          go vet ./...
+          go test -v ./...
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -ldflags="-s -w" -o dist/zervis-estacao-linux-amd64 ./cmd/zervis-estacao
+          CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -ldflags="-s -w" -o dist/zervis-estacao-linux-arm64 ./cmd/zervis-estacao
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o dist/zervis-estacao-windows-amd64.exe ./cmd/zervis-estacao
+          CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -ldflags="-s -w" -o dist/zervis-estacao-macos-arm64 ./cmd/zervis-estacao
+          CGO_ENABLED=0 GOOS=darwin  GOARCH=amd64 go build -ldflags="-s -w" -o dist/zervis-estacao-macos-amd64 ./cmd/zervis-estacao
+          (cd dist && sha256sum zervis-estacao-* > SHA256SUMS.txt)
+          ls -lh dist/
+
+  publicar:
+    needs: construir
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: zervis/estacao/go.mod
+
+      - name: Compilar e publicar binários na Release da etiqueta
+        working-directory: zervis/estacao
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -ldflags="-s -w" -o dist/zervis-estacao-linux-amd64 ./cmd/zervis-estacao
+          CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -ldflags="-s -w" -o dist/zervis-estacao-linux-arm64 ./cmd/zervis-estacao
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o dist/zervis-estacao-windows-amd64.exe ./cmd/zervis-estacao
+          CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -ldflags="-s -w" -o dist/zervis-estacao-macos-arm64 ./cmd/zervis-estacao
+          CGO_ENABLED=0 GOOS=darwin  GOARCH=amd64 go build -ldflags="-s -w" -o dist/zervis-estacao-macos-amd64 ./cmd/zervis-estacao
+          (cd dist && sha256sum zervis-estacao-* > SHA256SUMS.txt)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "Zérvis $TAG" --generate-notes
+          fi
