@@ -138,24 +138,3 @@ class AparelhosDeVoz:
             depois = [a for a in antes if a.get("id") != id_]
             _gravar(self.arquivo, {**dados, "aparelhos": depois})
             return len(depois) != len(antes)
-
-
-def parear_http(tratador: Any, aparelhos: AparelhosDeVoz | None) -> None:
-    """POST /voz-app/parear — troca o código do painel pela chave só de voz."""
-    if aparelhos is None:
-        tratador._json(404, {"erro": "não existe"})
-        return
-    tamanho = int(tratador.headers.get("Content-Length") or 0)
-    if tamanho > 4096:
-        tratador._json(413, {"erro": "grande demais"})
-        return
-    try:
-        dados = json.loads(tratador.rfile.read(tamanho) or b"{}")
-        chave = aparelhos.parear(str(dados.get("codigo", "")), str(dados.get("nome", "")))
-    except PareamentoErro as erro:
-        tratador._json(403, {"erro": str(erro)})
-        return
-    except (ValueError, AttributeError):
-        tratador._json(400, {"erro": "JSON inválido"})
-        return
-    tratador._json(200, {"chave": chave})
