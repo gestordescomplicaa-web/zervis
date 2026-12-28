@@ -29,7 +29,7 @@ testes:
 # O WaCalls (Go) do atendimento. O instalador prepara o Go no espaço do usuário; na CI,
 # ZE_SEM_PULOS=1 também garante que os testes não sejam ignorados.
 wacalls:
-	@if command -v go >/dev/null; then cd zervis/atendimento/wacalls && go vet ./... && go test ./...; \
+	@if command -v go >/dev/null; then (cd zervis/atendimento/wacalls && go vet ./... && go test ./...) && (cd zervis/estacao && go vet ./... && go test ./...); \
 	elif [ -n "$$ZE_SEM_PULOS" ]; then echo "wacalls: sem Go (ZE_SEM_PULOS=1)"; exit 1; \
 	else echo "wacalls: sem Go, testes do Go pulados"; fi
 
