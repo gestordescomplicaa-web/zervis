@@ -24,6 +24,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -84,6 +85,25 @@ PAUSA_PASSO_S = 0.04
 
 FERRAMENTA_AGIR = "mcp__jarvis__pc_agir"
 FERRAMENTA_INICIAR = "mcp__jarvis__pc_controle_iniciar"
+
+_PASTAS_RECENTES: dict[str, tuple[str, ...]] = {
+    "videos": ("Videos", "Vídeos"),
+    "downloads": ("Downloads",),
+    "imagens": ("Pictures", "Imagens"),
+    "fotos": ("Pictures", "Imagens"),
+    "prints": ("Pictures", "Imagens"),
+    "desktop": ("Desktop", "Área de trabalho"),
+    "documentos": ("Documents", "Documentos"),
+}
+_EXTS_GRUPO: dict[str, tuple[str, ...]] = {
+    "video": (".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v"),
+    "videos": (".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v"),
+    "imagem": (".png", ".jpg", ".jpeg", ".webp", ".gif"),
+    "foto": (".png", ".jpg", ".jpeg", ".webp", ".gif"),
+    "audio": (".mp3", ".wav", ".m4a", ".ogg", ".flac"),
+    "documento": (".pdf", ".docx", ".xlsx", ".csv", ".txt", ".md", ".odt"),
+}
+_EXTS_BLOQUEADAS = frozenset({".key", ".pem", ".p12", ".pfx", ".kdbx", ".env", ".gpg"})
 
 
 @dataclass
@@ -351,6 +371,146 @@ class ControladorDesktop:
             Path(base["print"]), cursor=cursor, tamanho_logico=logico
         )
         return self._montar_meta_visao(base, quadro, cursor)
+
+    def arquivos_recentes(
+        self,
+        pasta: str = "",
+        extensao: str = "",
+        limite: int = 10,
+        *,
+        base_home: Path | None = None,
+    ) -> dict[str, Any]:
+        """Lista os arquivos mais recentes nas pastas padrão do usuário (fail-closed, <5 ms)."""
+        home = (base_home or Path.home()).resolve()
+        chave_pasta = pasta.strip().casefold()
+        if chave_pasta:
+            nomes_dir = _PASTAS_RECENTES.get(chave_pasta)
+            if nomes_dir is None:
+                validas = ", ".join(sorted(_PASTAS_RECENTES))
+                raise DesktopErro(f"Pasta '{pasta}' não permitida. Use: {validas} (ou vazio).")
+        else:
+            nomes_dir = (
+                "Videos",
+                "Vídeos",
+                "Downloads",
+                "Pictures",
+                "Imagens",
+                "Desktop",
+                "Área de trabalho",
+                "Documents",
+                "Documentos",
+            )
+        ext_limpa = extensao.strip().casefold()
+        if ext_limpa in _EXTS_GRUPO:
+            exts_filtro: tuple[str, ...] = _EXTS_GRUPO[ext_limpa]
+        elif ext_limpa:
+            exts_filtro = (ext_limpa if ext_limpa.startswith(".") else f".{ext_limpa}",)
+        else:
+            exts_filtro = ()
+
+        candidatos: list[tuple[float, Path, str]] = []
+        vistos: set[Path] = set()
+        varridos = 0
+        for nome_dir in nomes_dir:
+            raiz = (home / nome_dir).resolve()
+            if raiz in vistos or not raiz.is_dir():
+                continue
+            vistos.add(raiz)
+            try:
+                entradas = list(raiz.iterdir())
+            except OSError:
+                continue
+            fila: list[tuple[Path, int]] = [(e, 0) for e in entradas]
+            while fila and varridos < 2000:
+                item, prof = fila.pop()
+                varridos += 1
+                if item.name.startswith("."):
+                    continue
+                try:
+                    if item.is_symlink():
+                        continue
+                    if item.is_dir():
+                        if prof == 0:
+                            fila.extend((sub, 1) for sub in item.iterdir())
+                        continue
+                    if not item.is_file():
+                        continue
+                    suf = item.suffix.casefold()
+                    if suf in _EXTS_BLOQUEADAS:
+                        continue
+                    nome_chk = item.name.replace("_", " ").replace("-", " ")
+                    if APPS_SENSIVEIS.search(nome_chk) or TITULOS_SENSIVEIS.search(nome_chk):
+                        continue
+                    if exts_filtro and suf not in exts_filtro:
+                        continue
+                    st = item.stat()
+                except OSError:
+                    continue
+                candidatos.append((st.st_mtime, item, nome_dir))
+        candidatos.sort(key=lambda t: t[0], reverse=True)
+        lim = max(1, min(int(limite), 25))
+        saida = [
+            {
+                "nome": navegador.mascarar(arq.name)[:120],
+                "caminho": str(arq),
+                "pasta": nome_d,
+                "tamanho_kb": max(1, round(arq.stat().st_size / 1024)),
+                "modificado_em": datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M"),
+            }
+            for mtime, arq, nome_d in candidatos[:lim]
+        ]
+        return {
+            "arquivos": saida,
+            "total": len(saida),
+            "dica": (
+                "Para abrir ou importar num diálogo de arquivo, use Ctrl+L (ou clique no campo "
+                "Nome/Local), digite o caminho completo e pressione Return."
+            ),
+        }
+
+    def tela_zoom(
+        self,
+        x_norm: int,
+        y_norm: int,
+        *,
+        largura: int = 512,
+        altura: int = 288,
+    ) -> tuple[dict[str, Any], QuadroTela]:
+        """Captura um zoom 1:1 em resolução nativa ao redor de `(x_norm, y_norm)` (0..1000)."""
+        capturar_mem = getattr(self.driver, "capturar_tela_bytes", None)
+        bruto = capturar_mem() if callable(capturar_mem) else None
+        caminho_str = "<zoom>"
+        if not (isinstance(bruto, (bytes, bytearray)) and bruto):
+            base = self.tela("zoom")
+            caminho_str = str(base["print"])
+            bruto = Path(caminho_str).read_bytes()
+        cursor = self.driver.posicao_cursor()
+        dim_fn = getattr(self.driver, "dimensoes_logicas", None)
+        logico = dim_fn() if callable(dim_fn) else None
+        quadro, recorte_norm = desktop_visao.preparar_zoom_bytes(
+            bytes(bruto),
+            (x_norm, y_norm),
+            largura_crop=largura,
+            altura_crop=altura,
+            cursor=cursor,
+            tamanho_logico=logico,
+            caminho=caminho_str,
+        )
+        self._ultima_escala = quadro.escala
+        meta: dict[str, Any] = {
+            "print": "" if caminho_str == "<zoom>" else caminho_str,
+            "zoom": True,
+            "recorte_norm": recorte_norm,
+            "escala": quadro.escala.para_dict(),
+            "cursor_norm": list(quadro.escala.para_norm(*cursor)) if cursor is not None else None,
+            "instrucao_coordenadas": (
+                f"Zoom 1:1 da região x={recorte_norm['x_min']}..{recorte_norm['x_max']}, "
+                f"y={recorte_norm['y_min']}..{recorte_norm['y_max']} (régua nas bordas em "
+                "coordenadas norm 0..1000 da tela inteira). Em pc_agir, use escala='norm' "
+                "com as coordenadas lidas diretamente dessa régua."
+            ),
+        }
+        return meta, quadro
 
     def tela_rapida_em_memoria(
         self,

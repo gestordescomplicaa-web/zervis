@@ -238,3 +238,92 @@ def quadro_mudou(anterior: bytes | None, atual: bytes | None, *, limiar: float =
         return True
     diff = sum(abs(a - b) for a, b in zip(anterior, atual, strict=True)) / len(anterior)
     return diff >= limiar
+
+
+def _desenhar_regua_norm(
+    img: Any,
+    x0: int,
+    y0: int,
+    largura_px: int,
+    altura_px: int,
+) -> None:
+    """Desenha marcas discretas de coordenadas 0..1000 da tela inteira nas bordas do zoom 1:1."""
+    from PIL import ImageDraw
+
+    w, h = img.size
+    desenho = ImageDraw.Draw(img)
+    cor_fundo = (16, 20, 28)
+    cor_texto = (255, 224, 102)
+    passo_x = max(1, w // 4)
+    for px in range(passo_x // 2, w - 24, passo_x):
+        nx = round((x0 + px) * ESCALA_NORM / max(largura_px, 1))
+        desenho.line((px, 0, px, 7), fill=cor_texto, width=1)
+        desenho.rectangle((px + 2, 1, px + 28, 13), fill=cor_fundo)
+        desenho.text((px + 4, 2), str(nx), fill=cor_texto)
+    passo_y = max(1, h // 4)
+    for py in range(passo_y // 2, h - 14, passo_y):
+        ny = round((y0 + py) * ESCALA_NORM / max(altura_px, 1))
+        desenho.line((0, py, 7, py), fill=cor_texto, width=1)
+        desenho.rectangle((1, py + 2, 27, py + 14), fill=cor_fundo)
+        desenho.text((3, py + 3), str(ny), fill=cor_texto)
+
+
+def preparar_zoom_bytes(
+    bruto: bytes,
+    centro_norm: tuple[int, int],
+    *,
+    largura_crop: int = 512,
+    altura_crop: int = 288,
+    qualidade: int = 82,
+    cursor: tuple[int, int] | None = None,
+    tamanho_logico: tuple[int, int] | None = None,
+    caminho: str = "<zoom>",
+) -> tuple[QuadroTela, dict[str, int]]:
+    """Recorta um trecho 1:1 em resolução nativa ao redor de `centro_norm` (0..1000).
+
+    Mantém `escala` referenciada à tela inteira para `pc_agir(escala='norm')` continuar
+    exato, e devolve `recorte_norm` + régua visual nas bordas com as coordenadas 0..1000.
+    """
+    from PIL import Image
+
+    with Image.open(io.BytesIO(bruto)) as original:
+        largura_px, altura_px = original.size
+        largura_real, altura_real = (
+            tamanho_logico
+            if tamanho_logico and tamanho_logico[0] > 0 and tamanho_logico[1] > 0
+            else (largura_px, altura_px)
+        )
+        cx_norm = max(0, min(int(centro_norm[0]), ESCALA_NORM))
+        cy_norm = max(0, min(int(centro_norm[1]), ESCALA_NORM))
+        cx = round(cx_norm * largura_px / ESCALA_NORM)
+        cy = round(cy_norm * altura_px / ESCALA_NORM)
+        cw = max(128, min(int(largura_crop), largura_px))
+        ch = max(96, min(int(altura_crop), altura_px))
+        x0 = max(0, min(cx - cw // 2, largura_px - cw))
+        y0 = max(0, min(cy - ch // 2, altura_px - ch))
+        x1, y1 = x0 + cw, y0 + ch
+        recorte = original.convert("RGB").crop((x0, y0, x1, y1))
+        if cursor is not None and largura_real > 0 and altura_real > 0:
+            cur_px = round(cursor[0] * largura_px / largura_real)
+            cur_py = round(cursor[1] * altura_px / altura_real)
+            if x0 <= cur_px < x1 and y0 <= cur_py < y1:
+                _marcar_cursor(recorte, cur_px - x0, cur_py - y0)
+        _desenhar_regua_norm(recorte, x0, y0, largura_px, altura_px)
+        buf = io.BytesIO()
+        recorte.save(buf, format="JPEG", quality=qualidade, optimize=False)
+        saida = buf.getvalue()
+        escala = EscalaTela(largura_real, altura_real, largura_px, altura_px)
+        recorte_norm = {
+            "x_min": round(x0 * ESCALA_NORM / max(largura_px, 1)),
+            "x_max": round(x1 * ESCALA_NORM / max(largura_px, 1)),
+            "y_min": round(y0 * ESCALA_NORM / max(altura_px, 1)),
+            "y_max": round(y1 * ESCALA_NORM / max(altura_px, 1)),
+        }
+        quadro = QuadroTela(
+            caminho=caminho,
+            mime="image/jpeg",
+            base64_dados=base64.b64encode(saida).decode("ascii"),
+            escala=escala,
+            bytes_modelo=len(saida),
+        )
+        return quadro, recorte_norm

@@ -50,7 +50,9 @@ PASSAR = "[completo]"
 MAX_TURNOS_SESSAO = 4
 MAX_RODADAS_LITE = 6
 MAX_REPETICOES_SEM_AVANCO = 4
-FERRAMENTAS_SKYDIVE = frozenset({"pc_tela", "pc_janelas", "pc_agir", "pc_controle_parar"})
+FERRAMENTAS_SKYDIVE = frozenset(
+    {"pc_tela", "pc_janelas", "pc_arquivos_recentes", "pc_agir", "pc_controle_parar"}
+)
 # APIs diretas preferidas no Modo Skydive: HTTP puro sem thinking pesado (~1-2 s/passo) e poda
 # automática de imagens (`max_imagens=1`). Só usadas se houver chave e orçamento mensal livre.
 APIS_SKYDIVE: tuple[tuple[str, str, str], ...] = (
@@ -68,8 +70,9 @@ PERSONA_SKYDIVE = (
     "Você é o Zérvis operando o PC em Modo Skydive (controle já autorizado).\n"
     "Responda em pt-BR, em 1 frase curta, SOMENTE ao concluir ou se travar.\n"
     "Regras:\n"
-    "1. Você já recebe janelas, cursor e a imagem atual (mira vermelha, escala 0..1000). "
-    "Aja direto com `pc_agir` sem chamar `pc_tela` antes.\n"
+    "1. Você já recebe janelas, cursor e a imagem atual (mira vermelha, escala 0..1000). Aja "
+    "direto com `pc_agir`; use `pc_tela(regiao=[x,y])` p/ lupa 1:1 e `pc_arquivos_recentes` p/ "
+    "achar o último vídeo/arquivo sem caçar pastas.\n"
     "2. Use `pc_agir` (`focar`, `maximizar`, `redimensionar`, `workspace`, `clicar`, `arrastar`, "
     "`mover`, `digitar`, `tecla`, `atalho`, `rolar`, `esperar`, `abrir_app`) em `escala: 'norm'`. "
     "Se uma janela abrir pequena, use `redimensionar`/`maximizar`. Encadeie rodadas com "
@@ -305,7 +308,8 @@ def extras_skydive(controlador: ControladorDesktop | None = None) -> catalogo.Ex
     todas = g_desktop.ferramentas(ctrl)
     enxutas = [ferramentas.auditada(f) for f in todas if f.name in FERRAMENTAS_SKYDIVE]
     livres = tuple(
-        f"mcp__{ferramentas.SERVIDOR}__{n}" for n in ("pc_tela", "pc_janelas", "pc_controle_parar")
+        f"mcp__{ferramentas.SERVIDOR}__{n}"
+        for n in ("pc_tela", "pc_janelas", "pc_arquivos_recentes", "pc_controle_parar")
     )
     return catalogo.Extras(
         mcp={ferramentas.SERVIDOR: ferramentas.servidor(enxutas)},
