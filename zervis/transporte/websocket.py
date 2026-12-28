@@ -28,7 +28,7 @@ def aceite(chave: str) -> str:
     return base64.b64encode(hashlib.sha1((chave + GUID).encode()).digest()).decode()  # noqa: S324 (exigido pela norma)
 
 
-def aceitar(tratador: BaseHTTPRequestHandler) -> "Conexao | None":
+def aceitar(tratador: BaseHTTPRequestHandler, *, maximo: int = MAXIMO) -> "Conexao | None":
     """Responde ao pedido de upgrade; None se não for um pedido de WebSocket válido."""
     cab = tratador.headers
     chave = cab.get("Sec-WebSocket-Key", "")
@@ -44,13 +44,16 @@ def aceitar(tratador: BaseHTTPRequestHandler) -> "Conexao | None":
     with contextlib.suppress(OSError, AttributeError):
         tratador.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     tratador.close_connection = True
-    return Conexao(tratador.rfile, tratador.wfile)
+    return Conexao(tratador.rfile, tratador.wfile, maximo=maximo)
 
 
 class Conexao:
-    def __init__(self, leitura: BufferedIOBase, escrita: BufferedIOBase) -> None:
+    def __init__(
+        self, leitura: BufferedIOBase, escrita: BufferedIOBase, *, maximo: int = MAXIMO
+    ) -> None:
         self.leitura = leitura
         self.escrita = escrita
+        self.maximo = maximo
         self.aberta = True
         self._trava = threading.Lock()
 
@@ -73,7 +76,7 @@ class Conexao:
                 tamanho = struct.unpack("!H", self._ler(2))[0]
             elif tamanho == 127:
                 tamanho = struct.unpack("!Q", self._ler(8))[0]
-            if tamanho > MAXIMO or not b1 & 0x80:
+            if tamanho > self.maximo or not b1 & 0x80:
                 self.fechar()
                 raise FechouErro("quadro inválido")
             mascara = self._ler(4)
@@ -91,7 +94,7 @@ class Conexao:
             if opcode in (TEXTO, BINARIO):
                 tipo = opcode
             partes.append(carga)
-            if sum(len(p) for p in partes) > MAXIMO:
+            if sum(len(p) for p in partes) > self.maximo:
                 self.fechar()
                 raise FechouErro("mensagem grande demais")
             if fim:

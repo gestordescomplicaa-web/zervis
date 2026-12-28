@@ -39,9 +39,10 @@ from urllib.parse import parse_qs, urlsplit
 from zervis import ambiente
 from zervis import imersivo as palco
 from zervis.oficina.permissoes import ChaveInvalida, Permissoes
-from zervis.portal import arquivos_web, imersao, publico
+from zervis.portal import arquivos_web, estacao_http, imersao, publico, voz_app
 from zervis.portal.senha import Acesso, SenhaErro
-from zervis.portal.voz_app import AparelhosDeVoz, PareamentoErro
+from zervis.portal.voz_app import AparelhosDeVoz
+from zervis.sistema.estacao import EstacaoHub
 from zervis.transporte import websocket
 
 log = logging.getLogger(__name__)
@@ -100,6 +101,7 @@ class Portal:
         retorno_oauth: Callable[[str], tuple[bool, str]] | None = None,
         voz_app: VozApp | None = None,
         aparelhos_voz: AparelhosDeVoz | None = None,
+        estacoes: EstacaoHub | None = None,
         permissoes: Permissoes | None = None,
         conectores: Conectores | None = None,
         imersivo: int = palco.PORTA,
@@ -112,6 +114,7 @@ class Portal:
         self.conectores = conectores  # a ponte dos conectores das sessões (ADR 0076)
         self.voz_app = voz_app
         self.aparelhos_voz = aparelhos_voz
+        self.estacoes = estacoes
         self.retorno_oauth = retorno_oauth
         # Num servidor não há o "próprio PC": quem entrou com a senha e o código do autenticador
         # faz os ajustes de fora (menos desligar as proteções e o acesso pelo qual entrou).
@@ -358,27 +361,7 @@ class Portal:
                 portal.voz(conexao, taxa)
 
             def _parear_voz_app(self) -> None:
-                """O app troca o código do painel pela chave só de voz."""
-                if portal.aparelhos_voz is None:
-                    self._json(404, {"erro": "não existe"})
-                    return
-                tamanho = int(self.headers.get("Content-Length") or 0)
-                if tamanho > 4096:
-                    self._json(413, {"erro": "grande demais"})
-                    return
-                try:
-                    dados = json.loads(self.rfile.read(tamanho) or b"{}")
-                    chave = portal.aparelhos_voz.parear(
-                        str(dados.get("codigo", "")), str(dados.get("nome", ""))
-                    )
-                except PareamentoErro as erro:
-                    self._json(403, {"erro": str(erro)})
-                    return
-                except (ValueError, AttributeError):
-                    self._json(400, {"erro": "JSON inválido"})
-                    return
-                log.warning("app de voz: aparelho pareado")
-                self._json(200, {"chave": chave})
+                voz_app.parear_http(self, portal.aparelhos_voz)
 
             def _permissao_da_sessao(self) -> None:
                 """O gancho `PermissionRequest` de uma sessão do Claude: só do próprio PC, com a
@@ -657,6 +640,9 @@ class Portal:
                 if caminho == "/voz-app/ws":
                     self._voz_app()
                     return
+                if caminho == "/estacao/ws":
+                    estacao_http.conectar_ws(self, portal.estacoes)
+                    return
                 if publico.e_publico(caminho):  # o que a Meta busca ou avisa, sem entrar
                     publico.responder(self, "GET")
                     return
@@ -727,6 +713,9 @@ class Portal:
                     return
                 if caminho == "/voz-app/parear" and self._host_local():
                     self._parear_voz_app()
+                    return
+                if caminho == "/estacao/parear" and self._host_local():
+                    estacao_http.parear(self, portal.estacoes)
                     return
                 if caminho in ("/entrar", "/sair") and self._host_local():
                     if caminho == "/entrar":

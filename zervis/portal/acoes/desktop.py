@@ -10,9 +10,10 @@ from zervis import atividade
 from zervis.cerebro import skydive_config
 from zervis.portal.acoes.pagina import Pagina
 from zervis.portal.servidor import PedidoInvalido
-from zervis.sistema import desktop
+from zervis.sistema import desktop, estacao
 from zervis.sistema.desktop import ControladorDesktop, DesktopErro
 from zervis.sistema.desktop_drivers import DriverErro
+from zervis.sistema.estacao import EstacaoHub
 
 
 class AcoesDesktop(Pagina):
@@ -20,6 +21,9 @@ class AcoesDesktop(Pagina):
 
     def _pc(self) -> ControladorDesktop:
         return desktop.PADRAO
+
+    def _estacoes(self) -> EstacaoHub:
+        return estacao.PADRAO
 
     def _skydive_resumo(self) -> dict[str, Any]:
         nucleo = getattr(self, "n", None)
@@ -40,10 +44,48 @@ class AcoesDesktop(Pagina):
         return {
             **estado,
             "skydive": self._skydive_resumo(),
+            "estacoes": self._estacoes().estado(),
             "janelas": janelas,
             "erro_janelas": erro_janelas,
             "historico": list(reversed(ctrl.historico[-12:])),
         }
+
+    def pc_estacao_codigo(self, dados: dict[str, Any]) -> dict[str, Any]:
+        codigo, expira = self._estacoes().registro.novo_codigo()
+        formatado = f"{codigo[:4]}-{codigo[4:]}"
+        atividade.PADRAO.registrar(
+            "execucao",
+            "Código de pareamento de estação gerado",
+            origem="desktop",
+        )
+        return {
+            **self.pc_dados(),
+            "codigo": formatado,
+            "expira_em": expira,
+            "aviso": f"Código de pareamento gerado: {formatado} (válido por 10 min).",
+        }
+
+    def pc_estacao_selecionar(self, dados: dict[str, Any]) -> dict[str, Any]:
+        id_ = str(dados.get("id") or "").strip()
+        if not id_ or not self._estacoes().registro.selecionar(id_):
+            raise PedidoInvalido("Estação não encontrada.")
+        atividade.PADRAO.registrar(
+            "execucao",
+            f"Estação ativa alterada ({id_})",
+            origem="desktop",
+        )
+        return {**self.pc_dados(), "aviso": "Computador ativo atualizado."}
+
+    def pc_estacao_remover(self, dados: dict[str, Any]) -> dict[str, Any]:
+        id_ = str(dados.get("id") or "").strip()
+        if not id_ or not self._estacoes().remover(id_):
+            raise PedidoInvalido("Estação não encontrada.")
+        atividade.PADRAO.registrar(
+            "execucao",
+            f"Estação revogada e desconectada ({id_})",
+            origem="desktop",
+        )
+        return {**self.pc_dados(), "aviso": "Computador revogado e desconectado."}
 
     def pc_cerebro(self, dados: dict[str, Any]) -> dict[str, Any]:
         modo_raw = str(dados.get("modo") or "").strip()
