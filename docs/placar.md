@@ -1,11 +1,14 @@
 # Placar do Zérvis
 
-Versão 0.9.1. Gerado por `zervis placar` (plano de maturidade, Frente 3), só com
+Versão 0.10.0. Gerado por `zervis placar` (plano de maturidade, Frente 3), só com
 números agregados: nenhuma fala, resposta ou nome.
 
 ## Avaliação do cérebro
 
 Rodada de 2026-12-22 (versão 0.9.1), antigravity:gemini-4-carbon-medium, 93 cenários, 1x cada: **99%**.
+
+Rodada de uma versão anterior: a desta versão sai na próxima
+`zervis avaliar --noturna`.
 
 | Área | Nota |
 | --- | --- |
@@ -27,7 +30,10 @@ abaixo de 2,5 s na via rápida.
 
 | Fala | Caminho | Turnos | p50 | p95 | Modelo p50 | Modelo p95 | Falhas |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Recorte | Cérebro completo | 1 | 4,8 s | 4,8 s | 6,8 s | 6,8 s | 0 |
+| Recorte | Cérebro completo | 35 | 6,8 s | 12,0 s | 15,0 s | 172,0 s | 0 |
+| Ao vivo | Via rápida | 11 | 2,2 s | 4,3 s | 0,7 s | 3,4 s | 1 |
+| Ao vivo | Cérebro completo | 259 | 5,6 s | 11,8 s | 4,1 s | 33,6 s | 19 |
+| Ao vivo | Comando local | 13 | 0,7 s | 1,6 s | sem dado | sem dado | 0 |
 
 Modelo: do pedido enviado à primeira palavra da resposta. No cérebro completo, sem
 resposta em 3 s o Zé diz "Só um momento." e esse é o primeiro som.
