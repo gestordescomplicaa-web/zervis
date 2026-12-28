@@ -1,5 +1,28 @@
 # Mudanças
 
+## 0.10.0 (28/12/2026)
+
+- **Controle do PC (Skydive) completo, autônomo e seguro (#378, #379, #380, #382, #383, #384,
+  #386, #387, #388, #389, #390, #391, #392, #393, #394, #396, #397, #398, #399, #400):**
+  introduz o operador de desktop multiplataforma (Linux/Wayland/Hyprland 0.57+ Lua e `ydotool`,
+  macOS e Windows) com concessão temporária explícita (`PermissaoPC` + TTL + kill switch), caixa
+  dedicada **Controle do PC** com seletor próprio de cérebro (`Rápido`, `Mais inteligente`,
+  `Máximo`, `Ao vivo` e `Principal`), comandos instantâneos em 0 tokens (`desktop_rapido`),
+  captura de tela em memória na 1ª rodada (`grim`), cliques calibrados com escala por passo e
+  zoom nativo 1:1 com régua (`pc_tela(regiao=[x, y])`), `pc_arquivos_recentes` fail-closed,
+  `arrastar` via `EV_REL`, `maximizar`/`redimensionar` nativos no Hyprland, modo **Skydive Live**
+  por WebSocket (`BidiGenerateContent`) com `frame-diff`, execução contínua silenciosa,
+  `VigiaDeriva`, auditoria completa e bloqueio automático de janelas sensíveis e senhas.
+- **Gemini API 3, Navegador Turbo/RPA e correções do painel (#377, #385, #395):** migra o
+  `ApiBrain` do Gemini para a família **Gemini 3** preservando `thought_signature`, adiciona
+  **Modo Turbo** em lote, inspeção de front-end local e roteiros agendados (RPA) no navegador do
+  Zé, e corrige o preenchimento automático oculto (`#endereco`) ao salvar modelos da via rápida.
+- **Voz mais rápida, Orquestração, Empresas e Avaliação roteirizada (#373, #374, #375, #376):**
+  reduz a latência percebida na voz (eliminando o "só um momento" em ações curtas e trazendo
+  lembrança automática), adiciona aviso imediato de posição na fila e retorno no limite por hora
+  nas Empresas, inclui vigia de PR/CI via `gh` e revisor sob pedido na Orquestração, e publica o
+  placar da v0.9.1 (99%) com avaliação roteirizada sem tokens e retomada.
+
 ## 0.9.1 (17/12/2026)
 
 - **Harness Corporativo completo — execução com aprovação, relatórios e LGPD (#358, #359):**
