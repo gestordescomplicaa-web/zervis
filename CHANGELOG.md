@@ -1,5 +1,27 @@
 # Mudanças
 
+## 0.11.0 (28/12/2026)
+
+- **Skydive Remoto — VPS controlando seu PC sem instalar o Zérvis nele (#402, #403, #404, #405,
+  ADR 0162):**
+  - **Ponte Central ↔ Estação (`zervis/sistema/estacao.py` + `estacao_http.py`):** pareamento em
+    `POST /estacao/parear` por código único de 8 letras (10 min, 5 erros invalida, SHA-256 em
+    `0600`, modo `--temporario` só em RAM) e canal bidirecional `GET /estacao/ws` (Bearer) sobre
+    o mesmo HTTPS do painel, sem abrir portas nem mexer em roteador, com catálogo fechado de 21
+    ações RPC e revogação imediata.
+  - **`DriverRemoto` plugado ao Skydive (`zervis/sistema/desktop_remoto.py` +
+    `desktop_arquivos.py`):** em modo servidor (VPS), o `ControladorDesktop` usa automaticamente
+    a estação conectada com visão em memória, zoom 1:1, `mover`/`arrastar` em chamada única sobre
+    WAN e `pc_arquivos_recentes` com filtragem fail-closed dupla na Central.
+  - **Binário portátil `zervis-estacao` em Go puro (`zervis/estacao/` +
+    `.github/workflows/estacao.yml`):** executável único sem dependências externas (~6,5–7,2 MB)
+    publicado automaticamente na Release para **Linux (`amd64`/`arm64`)**, **Windows (`amd64`,
+    `.exe`)** e **macOS (`arm64`/`amd64`)**, com trava local fail-closed de janelas sensíveis,
+    atalhos proibidos e parada imediata no `Ctrl+C`.
+  - **Painel Controle do PC (`zervis/portal/web/paginas/pc.js`):** novo cartão **Computadores
+    conectados** com botão **Conectar computador** (código único + link de download + comando
+    pronto `--temporario`), seleção do PC ativo (**Usar este**) e revogação (**Remover**).
+
 ## 0.10.0 (28/12/2026)
 
 - **Controle do PC (Skydive) completo, autônomo e seguro (#378, #379, #380, #382, #383, #384,
