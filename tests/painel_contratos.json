@@ -580,6 +580,9 @@
       "pc/iniciar(apps_permitidos,duracao_s)"
     ],
     "Atualizar": [],
+    "Conectar computador": [
+      "pc/estacao/codigo()"
+    ],
     "Focar": [
       "pc/focar(alvo)"
     ],

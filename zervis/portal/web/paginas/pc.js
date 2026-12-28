@@ -120,9 +120,60 @@ function atualizarPonto(d) {
 }
 
 /** @param {any} d */
+function cartaoEstacoes(d) {
+  const est = d.estacoes || { estacoes: [], ativa_id: "", online: 0 };
+  const lista = Array.isArray(est.estacoes) ? est.estacoes : [];
+  const online = Number(est.online || 0);
+  const selo = online > 0
+    ? `<span class="etiqueta bom">${online} conectado${online > 1 ? "s" : ""}</span>`
+    : '<span class="etiqueta">Nenhum conectado</span>';
+  const origem = typeof location !== "undefined" && location.origin ? location.origin : "https://sua-vps";
+  const releases = "https://github.com/gestordescomplicaa-web/zervis/releases/latest";
+  const blocoCodigo = d.codigo
+    ? `<div style="margin-top:10px;padding:10px 12px;border:1px solid var(--borda);border-radius:8px">
+        <div class="linha" style="justify-content:space-between;align-items:center">
+          <span><strong>Código:</strong> <code style="font-size:1.1em;letter-spacing:0.08em">${esc(d.codigo)}</code></span>
+          <span class="sub">Válido por 10 min</span>
+        </div>
+        <p class="sub" style="margin-top:6px">No computador que deseja controlar, baixe o <code>zervis-estacao</code> (<a href="${releases}" target="_blank" rel="noopener">Linux, Windows ou macOS</a>) e rode:</p>
+        <pre style="margin-top:6px;white-space:pre-wrap;word-break:break-all"><code>zervis-estacao --temporario ${esc(origem)} ${esc(d.codigo)}</code></pre>
+      </div>`
+    : "";
+  const linhas = lista.length
+    ? lista
+        .map((/** @type {any} */ e) => {
+          const estado = e.online
+            ? '<span class="etiqueta bom">Online</span>'
+            : '<span class="etiqueta">Desconectado</span>';
+          const ativa = e.ativa ? ' <span class="etiqueta bom">Ativo</span>' : "";
+          const temp = e.temporaria ? ' <span class="etiqueta">Temporário</span>' : "";
+          const meta = [e.so, e.backend].filter(Boolean).join(" · ");
+          const usar = e.ativa
+            ? ""
+            : botao("Usar este", "pc-estacao-selecionar", `data-id="${esc(e.id)}"`, "discreta");
+          const revogar = botao("Remover", "pc-estacao-remover", `data-id="${esc(e.id)}"`, "discreta");
+          return `<div class="linha" style="justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--borda)">
+            <div><strong>${esc(e.nome || "Computador")}</strong> ${estado}${ativa}${temp}${meta ? `<div class="sub">${esc(meta)}</div>` : ""}</div>
+            <div class="linha" style="gap:6px">${usar}${revogar}</div>
+          </div>`;
+        })
+        .join("")
+    : sub("Nenhum computador pareado. Use uma estação para controlar seu PC a partir de uma VPS sem instalar o Zérvis nele.");
+  return cartao(
+    `Computadores conectados ${selo}`,
+    `${sub("Conecte um computador Linux, Windows ou macOS pelo executável portátil zervis-estacao (conexão de saída via HTTPS, sem abrir portas).")}
+    <div style="margin-top:8px">${linhas}</div>
+    ${blocoCodigo}
+    <div class="linha" style="margin-top:12px">
+      ${botao("Conectar computador", "pc-estacao-codigo", "", "discreta")}
+    </div>`
+  );
+}
+
+/** @param {any} d */
 function desenharTudo(d) {
   atualizarPonto(d);
-  return `${cartaoControle(d)}${cartaoJanelas(d)}${cartaoTelaEHistorico(d)}`;
+  return `${cartaoControle(d)}${cartaoEstacoes(d)}${cartaoJanelas(d)}${cartaoTelaEHistorico(d)}`;
 }
 
 /** @param {any} d */
@@ -173,6 +224,29 @@ Object.assign(ACOES, {
   "pc-tela": async (/** @type {HTMLButtonElement} */ b) => {
     try {
       redesenhar(await ocupado(b, () => api("pc/tela", {})));
+    } catch (erro) {
+      mostrar("resultado-pc", false, erro.message);
+    }
+  },
+  "pc-estacao-codigo": async (/** @type {HTMLButtonElement} */ b) => {
+    try {
+      redesenhar(await ocupado(b, () => api("pc/estacao/codigo", {})));
+    } catch (erro) {
+      mostrar("resultado-pc", false, erro.message);
+    }
+  },
+  "pc-estacao-selecionar": async (/** @type {HTMLButtonElement} */ b) => {
+    const id = b.dataset.id || "";
+    try {
+      redesenhar(await ocupado(b, () => api("pc/estacao/selecionar", { id })));
+    } catch (erro) {
+      mostrar("resultado-pc", false, erro.message);
+    }
+  },
+  "pc-estacao-remover": async (/** @type {HTMLButtonElement} */ b) => {
+    const id = b.dataset.id || "";
+    try {
+      redesenhar(await ocupado(b, () => api("pc/estacao/remover", { id })));
     } catch (erro) {
       mostrar("resultado-pc", false, erro.message);
     }
