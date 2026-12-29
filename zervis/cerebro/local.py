@@ -22,6 +22,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
+from zervis.cerebro import code_mode_ponte
 from zervis.cerebro.base import Aprovar, EventoCerebro, Fim, Texto
 from zervis.cerebro.claude import ClaudeBrain, carimbo
 from zervis.cerebro.codex_mcp import FerramentasCodex
@@ -268,10 +269,18 @@ class LocalBrain(ClaudeBrain):
             await self.ponte_mcp.iniciar()
             curtos = {a: nome_curto(c) for a, c in self.ponte_mcp.apelidos.items()}
             self.nomes = {nome_curto(c): c for c in self.ponte_mcp.apelidos.values()}
-            self.ferramentas_ollama = para_ollama(self.ponte_mcp.definicoes, curtos)
+            self.ponte_codigo = code_mode_ponte.PonteCodeModeApi.montar_da_ponte_mcp(
+                self.ponte_mcp, self.executar, modo=self.modo_codigo, limiar=self.limiar_codigo
+            )
+            self.ferramentas_ollama = (
+                self.ponte_codigo.definicoes_openai()
+                if self.ponte_codigo is not None
+                else para_ollama(self.ponte_mcp.definicoes, curtos)
+            )
         if not self.mensagens:
             foto = ("\n\n" + self.foto()) if self.foto else ""
-            self.mensagens = [{"role": "system", "content": self.persona + foto + REGRAS}]
+            extra = code_mode_ponte.REGRAS_CODE_MODE if self.ponte_codigo is not None else ""
+            self.mensagens = [{"role": "system", "content": self.persona + foto + REGRAS + extra}]
             if self.aquecimento is None or self.aquecimento.done():
                 self.aquecimento = asyncio.create_task(self._aquecer())
 
@@ -323,11 +332,16 @@ class LocalBrain(ClaudeBrain):
                 argumentos = json.loads(argumentos)
             except ValueError:
                 argumentos = {}
-        nome = self.nomes.get(curto, "")
         resposta: dict[str, Any] = {"role": "tool", "tool_name": curto}
-        if not nome or self.ponte_mcp is None or not isinstance(argumentos, dict):
+        if self.ponte_mcp is None or not isinstance(argumentos, dict):
             return {**resposta, "content": f"Ferramenta {curto!r} não existe. Use as da lista."}
-        ok, blocos = await self.executar(nome, argumentos)
+        if self.ponte_codigo is not None and self.ponte_codigo.eh_meta(curto):
+            ok, blocos = await self.ponte_codigo.executar_blocos(curto, argumentos)
+        else:
+            nome = self.nomes.get(curto, "")
+            if not nome:
+                return {**resposta, "content": f"Ferramenta {curto!r} não existe. Use as da lista."}
+            ok, blocos = await self.executar(nome, argumentos)
         textos, imagens = [], []
         for bloco in blocos:
             if bloco.get("type") == "text":
@@ -408,6 +422,7 @@ class LocalBrain(ClaudeBrain):
         if self.ponte_mcp is not None:
             await self.ponte_mcp.fechar()
             self.ponte_mcp = None
+        self.ponte_codigo = None
         self.http.fechar()
         # Saiu do local (ou trocou de modelo): a memória do modelo volta para a máquina na hora,
         # em vez de ficar presa pelas horas do `keep_alive` (o qwen3:8b segurava 9,8 GB).

@@ -38,10 +38,12 @@ que encadeia chamadas MCP e devolve apenas o resultado filtrado/calculado.
    - Toda chamada `mcp.<ferramenta>(...)` atravessa o processo pai via JSON-RPC stdin/stdout e passa
      exatamente pelo mesmo funil de autorização (`prechecar`, aprovação falada/painel, `de_fora`
      ADR 0073, escopo de empresa e auditoria em `atividade.db`).
-4. **Modo híbrido por tamanho de catálogo:**
+4. **Modo híbrido por tamanho de catálogo em todos os cérebros:**
    - Ferramentas enxutas e de baixa latência (ex.: Skydive com 6 ferramentas ou atalhos diretos)
-     continuam diretas; catálogos extensos (`> 20` ferramentas no `ApiBrain` e grupos corporativos
-     com MCP/Apps) ativam o Code Mode.
+     continuam diretas; catálogos extensos (`> 20` ferramentas) ativam o Code Mode em **todos os
+     cérebros**: `ApiBrain`, `EmpresasHarness`, `ClaudeBrain` (servidor MCP SDK `zervis_code`),
+     `AntigravityBrain` e `OpenCodeBrain` (ponte MCP `agy_ferramentas` com `ze__code__*`),
+     `CodexBrain` (`dynamicTools` com `ze__code__*`) e `LocalBrain` (Ollama `/api/chat`).
 
 ## Consequências
 
