@@ -1,5 +1,20 @@
 # Mudanças
 
+## 0.12.1 (29/12/2026)
+
+- **MCP Code Mode universal em todos os cérebros (#414, ADR 0163):** estende o Code Mode em sandbox
+  `bubblewrap` (antes no `ApiBrain` e `EmpresasHarness`) para **Claude Code** (servidor MCP SDK
+  in-process `zervis_code`), **Antigravity**, **OpenCode** (via ponte `agy_ferramentas`), **Codex**
+  (`dynamicTools` + repasse `inputImage`) e **Local/Ollama** (`/api/chat`), preservando 100% da
+  política `fail-closed` e reduzindo em produção até **-99,4%** o payload de schemas MCP (`252 → 2`
+  ferramentas no PC; `101 → 2` na VPS, `-97,7%`).
+- **Acerto de 1ª tentativa no Code Mode (#415):** torna `json.loads` idempotente na sandbox para
+  retornos JSON já decodificados como `dict`/`list` e explicita o comportamento na descrição de
+  `mcp_executar`, eliminando chamadas duplicadas.
+- **Documentação e vitrine atualizadas:** adiciona resumo direto *"Em resumo"* no topo do
+  `README.md`, destaca o MCP Code Mode universal com medições reais e atualiza
+  `docs/matriz-comparativa.md` e `docs/plano-maturidade.md` (nota **8,7**).
+
 ## 0.12.0 (29/12/2026)
 
 - **MCP Code Mode em sandbox `bwrap` com política `fail-closed` (#409, #412, ADR 0163):**

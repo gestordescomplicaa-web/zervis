@@ -3139,7 +3139,7 @@ wheels = [
 
 [[package]]
 name = "zervis"
-version = "0.12.0"
+version = "0.12.1"
 source = { editable = "." }
 dependencies = [
     { name = "claude-agent-sdk" },
