@@ -477,7 +477,7 @@ class Roteado:
             self.visto_motor = max(0, self.visto_motor - corte)
 
     def _gasto_rapida(self) -> list[dict[str, Any]]:
-        parte = gasto(self.motor.uso, "rapida", self.motor.modelo)
+        parte = gasto(self.motor.uso, "rapida", self.motor.modelo, self.motor.nome)
         return [parte] if parte else []
 
     async def ask(self, texto: str) -> AsyncIterator[EventoCerebro]:
@@ -509,6 +509,7 @@ class Roteado:
                 self._parando = asyncio.ensure_future(self._parar_motor())
                 if falou:
                     self.uso, self.via = self.motor.uso, "rapida"
+                    self.provedor_usado = self.motor.nome
                     self.gastos = self._gasto_rapida()
                     self._guardar(texto, resposta, "rapida")
                     yield Fim(
@@ -517,6 +518,7 @@ class Roteado:
                     return
             if not passar:
                 self.uso, self.via = self.motor.uso, "rapida"
+                self.provedor_usado = self.motor.nome
                 self.gastos = self._gasto_rapida()
                 self.modelo_usado = self.motor.modelo
                 self._guardar(texto, resposta, "rapida")
@@ -663,7 +665,8 @@ class Roteado:
         modelo = str(self.modelo_usado or getattr(self.completo, "modelo", "") or "")
         self.uso = somar_usos(self._uso_rapida, uso_completo)
         rotulo = "skydive" if self.via_skydive else "completo"
-        if parte := gasto(uso_completo, rotulo, modelo):
+        provedor = str(self.provedor_usado or getattr(self.completo, "provedor", "") or "")
+        if parte := gasto(uso_completo, rotulo, modelo, provedor):
             self.gastos = [*self.gastos, parte]
         self.via = "skydive" if self.via_skydive else "completo"
         if not erro:

@@ -2078,12 +2078,34 @@ def test_conversa_mostra_o_gasto_de_cada_resposta_e_do_dia(tmp_path: Path) -> No
          "cache_criado": 0, "saida": 300},
     ]  # fmt: skip
     gasto = {"provedor": "codex", "partes": partes, "ferramentas": ["internet_pesquisar"]}
+    gasto_rapido = {
+        "provedor": "codex",
+        "partes": [
+            {
+                "rotulo": "rapida",
+                "provedor": "codex",
+                "modelo": "gpt-6-luna",
+                "entrada": 400,
+                "cache_lido": 1500,
+                "cache_criado": 0,
+                "saida": 42,
+            }
+        ],
+        "ferramentas": [],
+    }
 
     def conversa() -> dict[str, Any]:
         return {
             "itens": [
                 {"quando": hora, "tipo": "voce", "texto": "Qual o dólar hoje?"},
                 {"quando": hora, "tipo": "ze", "texto": "R$ 5,34.", "gasto": gasto},
+                {"quando": "2026-10-27T21:01:00-03:00", "tipo": "voce", "texto": "Tudo certo?"},
+                {
+                    "quando": "2026-10-27T21:01:01-03:00",
+                    "tipo": "ze",
+                    "texto": "Tudo!",
+                    "gasto": gasto_rapido,
+                },
             ],
             "esperando": [],
             "consumo": {
@@ -2097,20 +2119,27 @@ def test_conversa_mostra_o_gasto_de_cada_resposta_e_do_dia(tmp_path: Path) -> No
         async with websockets.connect(depuracao, max_size=None) as ws:
             nav = _Navegador(ws)
             await _carregar(nav, endereco + "#inicio")
-            await _esperar(nav, "!!document.querySelector('.fala.ze .gasto')")
-            linha = await nav.avaliar("document.querySelector('.gasto summary').textContent")
-            # O novo separado do cache (03/11/2026): o total somado parecia 50 vezes o gasto real.
-            assert linha == "6,1 mil novos + 12 mil do cache · 485 gerados", linha
+            await _esperar(nav, "document.querySelectorAll('.fala.ze .gasto').length === 2")
+            linhas = await nav.avaliar(
+                "[...document.querySelectorAll('.gasto summary')].map((s) => s.textContent)"
+            )
+            # Auditoria de origem/modelo + novo separado do cache na linha visível da Conversa.
+            assert linhas[0] == (
+                "Cérebro · Codex · gpt-5.6-luna · 6,1 mil novos + 12 mil do cache · 485 gerados"
+            ), linhas[0]
+            assert linhas[1] == (
+                "Resposta rápida · Codex · gpt-6-luna · 400 novos + 1,5 mil do cache · 42 gerados"
+            ), linhas[1]
             dia = await nav.avaliar("document.getElementById('consumo-dia').textContent")
             assert dia == (
-                "Hoje: 1 resposta · 6,1 mil novos + 12 mil do cache · 485 gerados · média de "
-                "6,6 mil novos por resposta · 3 sem modelo · segundo plano: 2,1 mil tokens em 2 "
+                "Hoje: 2 respostas · 6,5 mil novos + 14 mil do cache · 527 gerados · média de "
+                "3,5 mil novos por resposta · 3 sem modelo · segundo plano: 2,1 mil tokens em 2 "
                 "tarefas"
             ), dia
             await nav.avaliar("document.querySelector('.gasto summary').click()")
             detalhe = await nav.avaliar("document.querySelector('.gasto ul').innerText")
             assert "Respostas rápidas · claude-haiku-4-5" in detalhe, detalhe
-            assert "Cérebro · gpt-5.6-luna" in detalhe and "Pesquisa na internet" in detalhe
+            assert "Cérebro · Codex · gpt-5.6-luna" in detalhe and "Pesquisa na internet" in detalhe
             assert "internet_pesquisar" in detalhe
             # A releitura do fio (a cada 1,5 s) não fecha o detalhe aberto.
             await asyncio.sleep(2)
