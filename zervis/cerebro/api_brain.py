@@ -1,14 +1,7 @@
 """Cérebro universal por chave de API (Gemini API, OpenRouter, OpenAI e Anthropic API).
 
-Usa as mesmas ferramentas MCP do Zé (`FerramentasCodex`), a mesma política de aprovação falada
-(`ClaudeBrain._pode_usar`), o mesmo vigia do navegador, a mesma proteção contra injeção externa
-(`de_fora`) e o mesmo registro na Atividade — com paridade garantida em
-`tests/test_paridade_dos_cerebros.py`.
-
-As chaves ficam em `~/.config/zervis/chaves/<motor>.key` (0600) ou na variável de ambiente do
-provedor (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`),
-reaproveitando o mesmo cofre das Respostas rápidas (`zervis.cerebro.rapido`). Todo consumo é
-contabilizado em USD e sujeito ao teto mensal de API (`zervis.cerebro.orcamento`).
+Usa as mesmas ferramentas MCP (`FerramentasCodex`), política de aprovação falada
+(`ClaudeBrain._pode_usar`), proteção `de_fora`, Code Mode (ADR 0163) e auditoria na Atividade.
 """
 
 from __future__ import annotations
@@ -23,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from zervis.cerebro import rapido
+from zervis.cerebro import code_mode, code_mode_ponte, rapido
 from zervis.cerebro.base import Aprovar, EventoCerebro, Fim, Texto
 from zervis.cerebro.claude import ClaudeBrain, carimbo
 from zervis.cerebro.codex_mcp import FerramentasCodex
@@ -337,6 +330,8 @@ class ApiBrain(ClaudeBrain):
         raciocinio: str = "",
         max_imagens: int = MAX_IMAGENS_HISTORICO,
         max_rodadas: int = RODADAS,
+        modo_codigo: bool | str = "auto",
+        limiar_codigo: int = code_mode.LIMIAR_AUTO_ATIVACAO,
         apos_rodada: Callable[[int, list[dict[str, Any]], list[dict[str, Any]]], str | None]
         | None = None,
         narrar_rodada: Callable[[int, list[dict[str, Any]], list[dict[str, Any]]], str | None]
@@ -347,18 +342,15 @@ class ApiBrain(ClaudeBrain):
         if info is None:
             raise ValueError(f"provedor de API desconhecido: {provedor}")
         super().__init__(modelo or info.modelo_padrao, [], pasta, assinatura=False, **kwargs)
-        self.provedor_api = provedor
-        self.formato = info.formato
-        self.chave = chave
+        self.provedor_api, self.formato, self.chave = provedor, info.formato, chave
         self.endereco = (endereco or info.endereco).rstrip("/")
         self.raciocinio = raciocinio.strip()
-        self.max_imagens = max(1, int(max_imagens))
-        self.max_rodadas = max(1, int(max_rodadas))
-        self.apos_rodada = apos_rodada
-        self.narrar_rodada = narrar_rodada
-        limite = max(float(self.tempo_limite_s), TEMPO_API_S)
-        self.http = Http(self.endereco, tempo_limite_s=limite)
+        self.max_imagens, self.max_rodadas = max(1, int(max_imagens)), max(1, int(max_rodadas))
+        self.modo_codigo, self.limiar_codigo = modo_codigo, int(limiar_codigo)
+        self.apos_rodada, self.narrar_rodada = apos_rodada, narrar_rodada
+        self.http = Http(self.endereco, tempo_limite_s=max(float(self.tempo_limite_s), TEMPO_API_S))
         self.ponte_mcp: FerramentasCodex | None = None
+        self.ponte_codigo: code_mode_ponte.PonteCodeModeApi | None = None
         self.nomes: dict[str, str] = {}
         self.ferramentas_openai: list[dict[str, Any]] = []
         self.ferramentas_anthropic: list[dict[str, Any]] = []
@@ -380,11 +372,20 @@ class ApiBrain(ClaudeBrain):
             await self.ponte_mcp.iniciar()
             curtos = {a: nome_curto(c) for a, c in self.ponte_mcp.apelidos.items()}
             self.nomes = {nome_curto(c): c for c in self.ponte_mcp.apelidos.values()}
-            self.ferramentas_openai = para_openai(self.ponte_mcp.definicoes, curtos)
-            self.ferramentas_anthropic = para_anthropic(self.ponte_mcp.definicoes, curtos)
+            self.ponte_codigo = code_mode_ponte.PonteCodeModeApi.montar(
+                self.ponte_mcp.definicoes, curtos, self.ponte_mcp.apelidos,
+                self.executar, modo=self.modo_codigo, limiar=self.limiar_codigo,
+            )  # fmt: skip
+            if self.ponte_codigo is not None:
+                self.ferramentas_openai = self.ponte_codigo.definicoes_openai()
+                self.ferramentas_anthropic = self.ponte_codigo.definicoes_anthropic()
+            else:
+                self.ferramentas_openai = para_openai(self.ponte_mcp.definicoes, curtos)
+                self.ferramentas_anthropic = para_anthropic(self.ponte_mcp.definicoes, curtos)
         if not self.mensagens:
             foto = ("\n\n" + self.foto()) if self.foto else ""
-            self.mensagens = [{"role": "system", "content": self.persona + foto + REGRAS}]
+            extra = code_mode_ponte.REGRAS_CODE_MODE if self.ponte_codigo is not None else ""
+            self.mensagens = [{"role": "system", "content": self.persona + foto + REGRAS + extra}]
 
     def _corpo(self, mensagens: list[dict[str, Any]]) -> dict[str, Any]:
         corpo: dict[str, Any] = {
@@ -527,6 +528,8 @@ class ApiBrain(ClaudeBrain):
                 )
         else:
             argumentos = {}
+        if self.ponte_codigo is not None and self.ponte_codigo.eh_meta(curto):
+            return await self.ponte_codigo.executar_meta(call_id, curto, argumentos)
         nome = self.nomes.get(curto, "")
         if not nome or self.ponte_mcp is None or not isinstance(argumentos, dict):
             return (

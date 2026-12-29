@@ -126,6 +126,9 @@ class CatalogoCodeMode:
             self._entradas.append(entrada)
             self._por_nome[curto] = entrada
             self._por_nome[original] = entrada
+            if "__" in curto:
+                sufixo = curto.split("__", 1)[1]
+                self._por_nome.setdefault(sufixo, entrada)
 
     def __len__(self) -> int:
         return len(self._entradas)
