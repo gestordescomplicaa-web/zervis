@@ -1,5 +1,25 @@
 # Mudanças
 
+## 0.12.0 (29/12/2026)
+
+- **MCP Code Mode em sandbox `bwrap` com política `fail-closed` (#409, #412, ADR 0163):**
+  - Introduz `CatalogoCodeMode`, `MotorCodeMode`, `code_mode_worker.py` (100% stdlib Python com
+    validação AST bloqueando `import`/dunders/builtins perigosos e `RLIMIT_CPU=5s`) e
+    `PonteCodeModeApi` rodando em `bubblewrap` (`--unshare-net --unshare-pid --tmpfs $HOME`).
+  - Reduz em >90% o payload de schemas MCP enviados às APIs trocando dezenas/centenas de JSON
+    Schemas por `mcp_buscar` + `mcp_executar`, mantendo catálogos enxutos (como o Skydive) em
+    modo direto e preservando integralmente `prechecar`, `aprovar`, `de_fora` e `atividade.db`.
+  - Ativado automaticamente no `ApiBrain` (`> 20` ferramentas) e no `EmpresasHarness` (`> 10`
+    ferramentas) para filtrar, cruzar e somar listas grandes de ERP/MCP/Composio em 1 rodada.
+- **Estação `zervis-estacao` no Hyprland 0.57+ (#407):** corrige o despacho Lua do Hyprland 0.57+
+  (`hl.dsp.cursor.move`, `focus`, `fullscreen`, `resize`, `exec_cmd`), autodetecta
+  `YDOTOOL_SOCKET`, mapeia modificadores `super` → `logo` no `wtype` e registra erros de ação no
+  terminal da estação.
+- **Primeira experiência e documentação atualizadas (#408, #410, #411):** adiciona cartão **Comece
+  em 1 minuto** no `#inicio` antes de conectar o primeiro cérebro (e oculta sugestão de prospecção
+  quando o módulo está desligado), atualiza `README.md` (Docker pronto em 30 s pelo `ghcr.io`,
+  Skydive Remoto e guia de 1º minuto), `docs/matriz-comparativa.md` e `docs/plano-maturidade.md`.
+
 ## 0.11.0 (28/12/2026)
 
 - **Skydive Remoto — VPS controlando seu PC sem instalar o Zérvis nele (#402, #403, #404, #405,
