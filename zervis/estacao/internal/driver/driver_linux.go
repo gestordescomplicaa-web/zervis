@@ -116,33 +116,42 @@ func rodarBytes(nome string, args ...string) ([]byte, error) {
 }
 
 func (d *driverLinux) dimensoesMonitor() (int, int) {
-	if !d.hyprland {
-		return 0, 0
+	if d.hyprland {
+		out, err := rodar("", "hyprctl", "-j", "monitors")
+		if err != nil {
+			return 0, 0
+		}
+		var mons []struct {
+			Width   int     `json:"width"`
+			Height  int     `json:"height"`
+			Scale   float64 `json:"scale"`
+			Focused bool    `json:"focused"`
+		}
+		if err := json.Unmarshal([]byte(out), &mons); err != nil || len(mons) == 0 {
+			return 0, 0
+		}
+		escolhido := mons[0]
+		for _, m := range mons {
+			if m.Focused {
+				escolhido = m
+				break
+			}
+		}
+		if escolhido.Scale <= 0 {
+			escolhido.Scale = 1
+		}
+		return int(float64(escolhido.Width) / escolhido.Scale), int(float64(escolhido.Height) / escolhido.Scale)
 	}
-	out, err := rodar("", "hyprctl", "-j", "monitors")
-	if err != nil {
-		return 0, 0
-	}
-	var mons []struct {
-		Width   int     `json:"width"`
-		Height  int     `json:"height"`
-		Scale   float64 `json:"scale"`
-		Focused bool    `json:"focused"`
-	}
-	if err := json.Unmarshal([]byte(out), &mons); err != nil || len(mons) == 0 {
-		return 0, 0
-	}
-	escolhido := mons[0]
-	for _, m := range mons {
-		if m.Focused {
-			escolhido = m
-			break
+	if !d.wayland && tem("xdotool") {
+		out, err := rodar("", "xdotool", "getdisplaygeometry")
+		if err == nil {
+			var w, h int
+			if _, err := fmt.Sscanf(strings.TrimSpace(out), "%d %d", &w, &h); err == nil {
+				return w, h
+			}
 		}
 	}
-	if escolhido.Scale <= 0 {
-		escolhido.Scale = 1
-	}
-	return int(float64(escolhido.Width) / escolhido.Scale), int(float64(escolhido.Height) / escolhido.Scale)
+	return 0, 0
 }
 
 func (d *driverLinux) Capacidades() Capacidades {
@@ -156,7 +165,7 @@ func (d *driverLinux) Capacidades() Capacidades {
 			SO:        "linux",
 			Backend:   backend,
 			Janelas:   d.hyprland,
-			Tela:      tem("grim"),
+			Tela:      tem("grim") || tem("spectacle") || tem("gnome-screenshot") || tem("gdbus"),
 			Mouse:     tem("ydotool"),
 			Teclado:   tem("wtype") || tem("ydotool"),
 			Clipboard: tem("wl-copy") && tem("wl-paste"),
@@ -247,31 +256,43 @@ func (d *driverLinux) ListarJanelas() ([]Janela, error) {
 }
 
 func (d *driverLinux) JanelaAtiva() (*Janela, error) {
-	if !d.hyprland {
-		return nil, nil
+	if d.hyprland {
+		out, err := rodar("", "hyprctl", "-j", "activewindow")
+		if err != nil {
+			return nil, nil
+		}
+		var c struct {
+			Address string `json:"address"`
+			Class   string `json:"class"`
+			Title   string `json:"title"`
+			At      []int  `json:"at"`
+			Size    []int  `json:"size"`
+		}
+		if err := json.Unmarshal([]byte(out), &c); err != nil || c.Address == "" {
+			return nil, nil
+		}
+		j := &Janela{ID: c.Address, App: c.Class, Titulo: c.Title, Ativa: true}
+		if len(c.At) == 2 {
+			j.X, j.Y = c.At[0], c.At[1]
+		}
+		if len(c.Size) == 2 {
+			j.Largura, j.Altura = c.Size[0], c.Size[1]
+		}
+		return j, nil
 	}
-	out, err := rodar("", "hyprctl", "-j", "activewindow")
-	if err != nil {
-		return nil, nil
+	if !d.wayland && tem("xdotool") {
+		idOut, err := rodar("", "xdotool", "getactivewindow")
+		if err != nil {
+			return nil, nil
+		}
+		id := strings.TrimSpace(idOut)
+		titulo, _ := rodar("", "xdotool", "getwindowname", id)
+		if strings.TrimSpace(titulo) == "" {
+			return nil, nil
+		}
+		return &Janela{ID: id, Titulo: strings.TrimSpace(titulo), Ativa: true}, nil
 	}
-	var c struct {
-		Address string `json:"address"`
-		Class   string `json:"class"`
-		Title   string `json:"title"`
-		At      []int  `json:"at"`
-		Size    []int  `json:"size"`
-	}
-	if err := json.Unmarshal([]byte(out), &c); err != nil || c.Address == "" {
-		return nil, nil
-	}
-	j := &Janela{ID: c.Address, App: c.Class, Titulo: c.Title, Ativa: true}
-	if len(c.At) == 2 {
-		j.X, j.Y = c.At[0], c.At[1]
-	}
-	if len(c.Size) == 2 {
-		j.Largura, j.Altura = c.Size[0], c.Size[1]
-	}
-	return j, nil
+	return nil, nil
 }
 
 func (d *driverLinux) FocarJanela(alvo string) (*Janela, error) {
@@ -302,12 +323,64 @@ func (d *driverLinux) FocarJanela(alvo string) (*Janela, error) {
 	return escolhida, err
 }
 
-func (d *driverLinux) CapturarTelaBytes(qualidade int) ([]byte, error) {
-	if qualidade < 30 || qualidade > 95 {
-		qualidade = 75
+func (d *driverLinux) capturarArquivoParaJPEG(qualidade int, bin string, args ...string) ([]byte, error) {
+	tmp := filepath.Join(os.TempDir(), fmt.Sprintf("zervis-estacao-%d.png", time.Now().UnixNano()))
+	defer os.Remove(tmp)
+	finais := make([]string, len(args))
+	for i, a := range args {
+		if a == "__TMP__" {
+			finais[i] = tmp
+		} else {
+			finais[i] = a
+		}
 	}
+	if _, err := rodar("", bin, finais...); err != nil {
+		return nil, err
+	}
+	raw, err := os.ReadFile(tmp)
+	if err != nil {
+		return nil, err
+	}
+	return converterParaJPEG(raw, 0, 0, qualidade)
+}
+
+func (d *driverLinux) CapturarTelaBytes(qualidade int) ([]byte, error) {
+	qualidade = qualidadeSegura(qualidade)
 	if d.wayland {
-		return rodarBytes("grim", "-t", "jpeg", "-q", strconv.Itoa(qualidade), "-")
+		if tem("grim") {
+			if dados, err := rodarBytes("grim", "-t", "jpeg", "-q", strconv.Itoa(qualidade), "-"); err == nil {
+				return dados, nil
+			}
+		}
+		if tem("spectacle") {
+			if dados, err := d.capturarArquivoParaJPEG(qualidade, "spectacle", "-b", "-n", "-f", "-o", "__TMP__"); err == nil {
+				return dados, nil
+			}
+		}
+		if tem("gnome-screenshot") {
+			if dados, err := d.capturarArquivoParaJPEG(qualidade, "gnome-screenshot", "-f", "__TMP__"); err == nil {
+				return dados, nil
+			}
+		}
+		if tem("gdbus") {
+			out, err := rodar(
+				"",
+				"gdbus", "call", "--session",
+				"--dest", "org.freedesktop.portal.Desktop",
+				"--object-path", "/org/freedesktop/portal/desktop",
+				"--method", "org.freedesktop.portal.Screenshot.Screenshot",
+				"", "{'interactive': <false>}",
+			)
+			if err == nil {
+				if caminho, ok := extrairURIPortal(out); ok {
+					defer os.Remove(caminho)
+					if raw, rerr := os.ReadFile(caminho); rerr == nil {
+						return converterParaJPEG(raw, 0, 0, qualidade)
+					}
+				}
+			}
+		}
+		return nil, errors.New("nenhuma ferramenta de captura Wayland disponível (grim, spectacle, gnome-screenshot ou portal XDG)")
 	}
 	tmp := filepath.Join(os.TempDir(), fmt.Sprintf("zervis-estacao-%d.jpg", time.Now().UnixNano()))
 	defer os.Remove(tmp)
@@ -328,6 +401,27 @@ func (d *driverLinux) PosicaoCursor() (int, int, bool) {
 				if err1 == nil && err2 == nil {
 					return x, y, true
 				}
+			}
+		}
+	}
+	if !d.wayland && tem("xdotool") {
+		out, err := rodar("", "xdotool", "getmouselocation", "--shell")
+		if err == nil {
+			var x, y int
+			var temX, temY bool
+			for _, linha := range strings.Split(out, "\n") {
+				if v, ok := strings.CutPrefix(strings.TrimSpace(linha), "X="); ok {
+					if n, e := strconv.Atoi(v); e == nil {
+						x, temX = n, true
+					}
+				} else if v, ok := strings.CutPrefix(strings.TrimSpace(linha), "Y="); ok {
+					if n, e := strconv.Atoi(v); e == nil {
+						y, temY = n, true
+					}
+				}
+			}
+			if temX && temY {
+				return x, y, true
 			}
 		}
 	}
