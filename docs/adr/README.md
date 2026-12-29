@@ -170,3 +170,4 @@ Os ADRs ficam como foram escritos, com a data. Os mais antigos chamam o Zé de J
 | [0160](0160-harness-corporativo.md) | Harness Corporativo: multi-grupo, conectores por setor, execução com aprovação, relatórios e LGPD | Aceito |
 | [0161](0161-paridade-universal-modelos.md) | Paridade universal de modelos, Central "Quem faz o quê" e Switch Auto com fila | Aceito |
 | [0162](0162-ponte-skydive-estacao.md) | Ponte Skydive Central ↔ Estação (VPS controlando PC local) | Aceito |
+| [0163](0163-mcp-code-mode.md) | MCP Code Mode em sandbox `bwrap` com política `fail-closed` | Aceito |
