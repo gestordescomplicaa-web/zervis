@@ -57,10 +57,12 @@ def test_o_custo_de_cada_pedido_vai_para_a_atividade() -> None:
     """Plano de maturidade, Frente 3: o custo por tarefa na Atividade, por parte."""
     uso = {"input_tokens": 200, "cache_read_input_tokens": 3000, "output_tokens": 50}
     partes = [
-        gasto({"input_tokens": 900, "output_tokens": 20}, "rapida", "claude-sonnet-5-5"),
+        gasto({"input_tokens": 900, "output_tokens": 20}, "rapida", "claude-sonnet-5-5", "claude"),
         gasto(uso, "completo", "claude-opus-5-5"),
         gasto({"input_tokens": 300}, "pesquisa"),
     ]
+    assert partes[0] is not None and partes[0]["provedor"] == "claude"
+    assert partes[1] is not None and "provedor" not in partes[1]
     assert da_atividade({"provedor": "claude", "partes": partes, "ferramentas": []}) == {
         "consumo": 4470,
         "consumo_partes": "via rápida 920 · cérebro 3,2 mil · pesquisa 300",

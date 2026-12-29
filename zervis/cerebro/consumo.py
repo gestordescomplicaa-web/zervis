@@ -32,16 +32,21 @@ CAMPOS = {
 FUNDO = ("aviso", "nota do dia", "revisão", "automação")
 
 
-def gasto(uso: dict[str, Any] | None, rotulo: str, modelo: str = "") -> dict[str, Any] | None:
+def gasto(
+    uso: dict[str, Any] | None, rotulo: str, modelo: str = "", provedor: str = ""
+) -> dict[str, Any] | None:
     """Uma parte do gasto de uma mensagem (pedido de 27/10/2026: ver na Conversa como o Zé gasta
-    os tokens): quem respondeu e os tokens, nos nomes curtos do consumo."""
+    os tokens): quem respondeu, provedor/modelo e os tokens, nos nomes curtos do consumo."""
     if not uso:
         return None
-    return {
+    dados: dict[str, Any] = {
         "rotulo": rotulo,
         "modelo": modelo,
         **{nome: int(uso.get(chave) or 0) for nome, chave in CAMPOS.items()},
     }
+    if provedor:
+        dados["provedor"] = provedor
+    return dados
 
 
 PARTES = {"rapida": "via rápida", "completo": "cérebro", "pesquisa": "pesquisa"}

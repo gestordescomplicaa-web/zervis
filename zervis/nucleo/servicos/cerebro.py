@@ -140,7 +140,7 @@ class ServicoCerebro:
         if not partes:
             modelo = str(getattr(cerebro, "modelo_usado", None) or getattr(cerebro, "modelo", ""))
             rotulo = "skydive" if getattr(cerebro, "via_skydive", False) else "completo"
-            if parte := gasto(getattr(cerebro, "uso", None), rotulo, modelo):
+            if parte := gasto(getattr(cerebro, "uso", None), rotulo, modelo, provedor_real):
                 partes = [parte]
         partes += getattr(self.n, "_gastos_extras", [])
         ferramentas = [n.rsplit("__", 1)[-1] for n in getattr(cerebro, "ferramentas_usadas", [])]
