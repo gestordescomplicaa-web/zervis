@@ -341,16 +341,16 @@ class ApiBrain(ClaudeBrain):
         info = PROVEDORES.get(provedor)
         if info is None:
             raise ValueError(f"provedor de API desconhecido: {provedor}")
-        super().__init__(modelo or info.modelo_padrao, [], pasta, assinatura=False, **kwargs)
+        super().__init__(
+            modelo or info.modelo_padrao, [], pasta, assinatura=False,
+            modo_codigo=modo_codigo, limiar_codigo=limiar_codigo, **kwargs,
+        )  # fmt: skip
         self.provedor_api, self.formato, self.chave = provedor, info.formato, chave
         self.endereco = (endereco or info.endereco).rstrip("/")
         self.raciocinio = raciocinio.strip()
         self.max_imagens, self.max_rodadas = max(1, int(max_imagens)), max(1, int(max_rodadas))
-        self.modo_codigo, self.limiar_codigo = modo_codigo, int(limiar_codigo)
         self.apos_rodada, self.narrar_rodada = apos_rodada, narrar_rodada
         self.http = Http(self.endereco, tempo_limite_s=max(float(self.tempo_limite_s), TEMPO_API_S))
-        self.ponte_mcp: FerramentasCodex | None = None
-        self.ponte_codigo: code_mode_ponte.PonteCodeModeApi | None = None
         self.nomes: dict[str, str] = {}
         self.ferramentas_openai: list[dict[str, Any]] = []
         self.ferramentas_anthropic: list[dict[str, Any]] = []
@@ -372,10 +372,9 @@ class ApiBrain(ClaudeBrain):
             await self.ponte_mcp.iniciar()
             curtos = {a: nome_curto(c) for a, c in self.ponte_mcp.apelidos.items()}
             self.nomes = {nome_curto(c): c for c in self.ponte_mcp.apelidos.values()}
-            self.ponte_codigo = code_mode_ponte.PonteCodeModeApi.montar(
-                self.ponte_mcp.definicoes, curtos, self.ponte_mcp.apelidos,
-                self.executar, modo=self.modo_codigo, limiar=self.limiar_codigo,
-            )  # fmt: skip
+            self.ponte_codigo = code_mode_ponte.PonteCodeModeApi.montar_da_ponte_mcp(
+                self.ponte_mcp, self.executar, modo=self.modo_codigo, limiar=self.limiar_codigo
+            )
             if self.ponte_codigo is not None:
                 self.ferramentas_openai = self.ponte_codigo.definicoes_openai()
                 self.ferramentas_anthropic = self.ponte_codigo.definicoes_anthropic()

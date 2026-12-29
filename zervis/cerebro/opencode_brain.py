@@ -25,7 +25,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
-from zervis.cerebro import agy_ferramentas, contas
+from zervis.cerebro import agy_ferramentas, code_mode_ponte, contas
 from zervis.cerebro.agy import (
     CONCLUIDO,
     PRAZO_LISTA_S,
@@ -207,6 +207,9 @@ class OpenCodeBrain(AntigravityBrain):
             if self.mcp:
                 self.ponte_mcp = FerramentasCodex(self.mcp, self.bloqueadas)
                 await self.ponte_mcp.iniciar()
+                self.ponte_codigo = code_mode_ponte.PonteCodeModeApi.montar_da_ponte_mcp(
+                    self.ponte_mcp, self.executar, modo=self.modo_codigo, limiar=self.limiar_codigo
+                )
                 self.chave = secrets.token_urlsafe(32)
                 self.servidor = await asyncio.start_server(
                     self._atender_ferramentas, "127.0.0.1", 0, limit=2**24
@@ -224,7 +227,12 @@ class OpenCodeBrain(AntigravityBrain):
                     }
                 )
             foto = "\n\n" + self.foto() if self.foto else ""
-            prompt_sistema = f"{self.persona}{foto}\n\n{self.instrucoes}".strip()
+            extra_code = (
+                code_mode_ponte.regras_prompt(code_mode_ponte.PREFIXO_MCP)
+                if self.ponte_codigo is not None
+                else ""
+            )
+            prompt_sistema = f"{self.persona}{foto}\n\n{self.instrucoes}{extra_code}".strip()
             self._arquivo_persona = await asyncio.to_thread(
                 _gravar_instrucoes, self.pasta, prompt_sistema
             )

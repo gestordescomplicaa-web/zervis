@@ -39,7 +39,7 @@ from claude_agent_sdk import (
 from claude_agent_sdk.types import CanUseToolShadowedWarning, HookInput, SyncHookJSONOutput
 
 from zervis import atividade, fuso
-from zervis.cerebro import carga
+from zervis.cerebro import carga, code_mode, code_mode_ponte
 from zervis.cerebro.base import Aprovar, EventoCerebro, Fim, Texto
 from zervis.cerebro.codex_mcp import FerramentasCodex
 from zervis.sistema.politica import frase_confere
@@ -250,6 +250,8 @@ class ClaudeBrain:
         essenciais: Callable[[], set[str]] = carga.do_uso_registrado,
         vigia: Vigia | None = None,
         enxuto: bool = False,
+        modo_codigo: bool | str = "auto",
+        limiar_codigo: int = code_mode.LIMIAR_AUTO_ATIVACAO,
     ) -> None:
         self.modelo = modelo
         self.ferramentas = ferramentas
@@ -297,6 +299,9 @@ class ClaudeBrain:
         # As ferramentas do Zé nos cérebros que não são o Claude Code (Codex, Antigravity, local):
         # a ponte as abre, e `executar` passa cada chamada pela mesma política dos ganchos daqui.
         self.ponte_mcp: FerramentasCodex | None = None
+        self.modo_codigo: bool | str = modo_codigo
+        self.limiar_codigo: int = int(limiar_codigo)
+        self.ponte_codigo: code_mode_ponte.PonteCodeModeApi | None = None
 
     async def start(self, persona: str, aprovar: Aprovar | None = None) -> None:
         self.persona, self.aprovar = persona, aprovar
@@ -312,7 +317,17 @@ class ClaudeBrain:
         if self.foto is not None:
             prompt += "\n\n" + self.foto()
         nativas, livres = list(self.ferramentas), list(self.livres)
-        if self.mcp:
+        servidores_mcp: dict[str, Any] = self.mcp
+        if self.ponte_codigo is not None:
+            prompt += code_mode_ponte.REGRAS_CODE_MODE
+            servidores_mcp = {code_mode_ponte.SERVIDOR_SDK: self.ponte_codigo.servidor_sdk()}
+            livres.extend(
+                [
+                    f"{code_mode_ponte.PREFIXO_SDK}{code_mode.NOME_BUSCAR}",
+                    f"{code_mode_ponte.PREFIXO_SDK}{code_mode.NOME_EXECUTAR}",
+                ]
+            )
+        elif self.mcp:
             # Ferramentas sob demanda: sem o ToolSearch na lista, o Claude Code punha a
             # descrição de todas em cada chamada (~42 mil tokens, carga.py).
             if carga.BUSCA not in nativas:
@@ -331,7 +346,7 @@ class ClaudeBrain:
             tools=nativas,
             allowed_tools=livres,
             disallowed_tools=list(self.bloqueadas),
-            mcp_servers=self.mcp,
+            mcp_servers=servidores_mcp,
             can_use_tool=self._pode_usar,
             hooks={
                 "PreToolUse": [
@@ -350,10 +365,37 @@ class ClaudeBrain:
             **extras,
         )
 
+    async def _preparar_code_mode(self) -> None:
+        if (
+            not self.mcp
+            or self.ponte_codigo is not None
+            or not code_mode_ponte.pode_ativar(self.modo_codigo)
+        ):
+            return
+        ponte = FerramentasCodex(self.mcp, self.bloqueadas)
+        try:
+            await ponte.iniciar()
+        except Exception:
+            await ponte.fechar()
+            raise
+        ponte_codigo = code_mode_ponte.PonteCodeModeApi.montar_da_ponte_mcp(
+            ponte, self.executar, modo=self.modo_codigo, limiar=self.limiar_codigo
+        )
+        if ponte_codigo is None:
+            await ponte.fechar()
+            return
+        self.ponte_mcp = ponte
+        self.ponte_codigo = ponte_codigo
+
     async def _conectar(self) -> ClaudeSDKClient:
         if self.cliente is None:
+            await self._preparar_code_mode()
             cliente = ClaudeSDKClient(options=self.opcoes())
-            await cliente.connect()
+            try:
+                await cliente.connect()
+            except BaseException:
+                await self.reset()
+                raise
             self.cliente = cliente
         return self.cliente
 
@@ -382,6 +424,8 @@ class ClaudeBrain:
         if entrada["hook_event_name"] != "PreToolUse":
             return {}
         nome = entrada["tool_name"]
+        if code_mode_ponte.eh_meta_qualquer(nome):
+            return {}
         dados = entrada.get("tool_input") or {}
         if motivo := await self.segurar(nome, dados):
             return _negado(motivo)
@@ -428,6 +472,8 @@ class ClaudeBrain:
         self, entrada: HookInput, _id: str | None, _contexto: HookContext
     ) -> SyncHookJSONOutput:
         if entrada["hook_event_name"] != "PostToolUse":
+            return {}
+        if code_mode_ponte.eh_meta_qualquer(entrada["tool_name"]):
             return {}
         self.viu(entrada["tool_name"])
         try:
@@ -604,7 +650,9 @@ class ClaudeBrain:
             self.ferramentas_usadas += [
                 b.name
                 for b in msg.content
-                if isinstance(b, ToolUseBlock) and b.name != carga.BUSCA  # a busca não é uso
+                if isinstance(b, ToolUseBlock)
+                and b.name != carga.BUSCA  # a busca não é uso
+                and not code_mode_ponte.eh_meta_qualquer(b.name)
             ]
         elif isinstance(msg, RateLimitEvent):
             self.limite = msg.rate_limit_info.raw or {}
@@ -641,6 +689,11 @@ class ClaudeBrain:
         if cliente is not None:
             with contextlib.suppress(Exception):
                 await cliente.disconnect()
+        ponte, self.ponte_mcp = self.ponte_mcp, None
+        self.ponte_codigo = None
+        if ponte is not None:
+            with contextlib.suppress(Exception):
+                await ponte.fechar()
 
     async def close(self) -> None:
         await self.reset()

@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from zervis import lugares
-from zervis.cerebro import agy_ferramentas, contas
+from zervis.cerebro import agy_ferramentas, code_mode_ponte, contas
 from zervis.cerebro.base import Aprovar, EventoCerebro, Fim, Texto
 from zervis.cerebro.claude import carimbo
 from zervis.cerebro.codex import CodexBrain
@@ -344,6 +344,9 @@ class AntigravityBrain(CodexBrain):
             if self.mcp:
                 self.ponte_mcp = FerramentasCodex(self.mcp, self.bloqueadas)
                 await self.ponte_mcp.iniciar()
+                self.ponte_codigo = code_mode_ponte.PonteCodeModeApi.montar_da_ponte_mcp(
+                    self.ponte_mcp, self.executar, modo=self.modo_codigo, limiar=self.limiar_codigo
+                )
                 self.chave = secrets.token_urlsafe(32)
                 self.servidor = await asyncio.start_server(
                     self._atender_ferramentas, "127.0.0.1", 0, limit=2**24
@@ -355,10 +358,15 @@ class AntigravityBrain(CodexBrain):
             self.rpc = rpc
             await rpc.iniciar()
             foto = "\n\n" + self.foto() if self.foto else ""
+            extra_code = (
+                code_mode_ponte.regras_prompt(code_mode_ponte.PREFIXO_MCP)
+                if self.ponte_codigo is not None
+                else ""
+            )
             sufixo = (
                 "\n\nResponda sempre em português do Brasil."
                 if (self.enxuto and not self.mcp)
-                else f"\n\n{self.instrucoes}"
+                else f"\n\n{self.instrucoes}{extra_code}"
             )
             sessao = await rpc.pedir(
                 "session/new",
@@ -431,7 +439,11 @@ class AntigravityBrain(CodexBrain):
     async def _responder_ferramenta(self, pedido: dict[str, Any]) -> dict[str, Any]:
         ponte = self.ponte_mcp
         if pedido.get("pedido") == "listar":
-            definicoes = ponte.definicoes if ponte else []
+            definicoes = (
+                self.ponte_codigo.definicoes_mcp()
+                if self.ponte_codigo is not None
+                else (ponte.definicoes if ponte else [])
+            )
             self.listou.set()
             return {
                 "ferramentas": [
@@ -439,15 +451,24 @@ class AntigravityBrain(CodexBrain):
                     for d in definicoes
                 ]
             }
-        nome = ponte.apelidos.get(str(pedido.get("nome", "")), "") if ponte else ""
+        bruto = str(pedido.get("nome", ""))
         argumentos = pedido.get("argumentos")
-        if not self.turno or ponte is None or nome not in ponte.alvos:
+        if not self.turno or ponte is None:
             return {
                 "erro": True,
                 "conteudo": [{"type": "text", "text": "Ferramenta indisponível."}],
             }
         if not isinstance(argumentos, dict):
             return {"erro": True, "conteudo": [{"type": "text", "text": "Argumentos inválidos."}]}
+        if self.ponte_codigo is not None and self.ponte_codigo.eh_meta(bruto):
+            ok, blocos = await self.ponte_codigo.executar_blocos(bruto, argumentos)
+            return {"erro": not ok, "conteudo": blocos}
+        nome = ponte.apelidos.get(bruto, "")
+        if nome not in ponte.alvos:
+            return {
+                "erro": True,
+                "conteudo": [{"type": "text", "text": "Ferramenta indisponível."}],
+            }
         ok, blocos = await self.executar(nome, argumentos)
         return {"erro": not ok, "conteudo": blocos}
 
