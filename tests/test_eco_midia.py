@@ -1,0 +1,274 @@
+"""Filtro de eco de mídia do computador (`@DEFAULT_SINK@.monitor`): vídeos do navegador ou música
+no headset não ativam "Ei Zé", não viram pedido no recorte nem disparam o cérebro no modo Ao Vivo,
+enquanto a voz da pessoa falando por cima segue aceita."""
+
+from collections.abc import Iterator
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import numpy as np
+import pytest
+
+from tests.test_eco_da_fala import TAXA, no_microfone, pcm
+from tests.test_latencia_nucleo import NucleoCronometrado
+from zervis.nucleo import estados as e
+from zervis.nucleo import ouvir
+from zervis.voz.eco_midia import BYTES_QUADRO, DURACAO_QUADRO_S, MonitorMidia
+
+
+def _fala_banda_cheia(semente: int, segundos: float) -> np.ndarray:
+    """Fala sintética com harmônicos e sibilantes cobrindo todas as 4 faixas de `eco.py`
+    (150 a 3800 Hz), como áudio real de vídeo/podcast no YouTube."""
+    sorteio = np.random.default_rng(semente)
+    saida = np.zeros(int(segundos * TAXA), dtype=np.float32)
+    i = 0
+    while i < len(saida):
+        n = int(sorteio.uniform(0.12, 0.28) * TAXA)
+        tempo = np.arange(n) / TAXA
+        tom = sorteio.uniform(130, 260)
+        silaba = sum(
+            sorteio.uniform(0.15, 1.0) / (k**0.7) * np.sin(2 * np.pi * tom * k * tempo)
+            for k in range(1, 18)
+        )
+        silaba = silaba * np.hanning(n) * sorteio.uniform(0.4, 1.0)
+        fim = min(len(saida), i + n)
+        saida[i:fim] = silaba[: fim - i] * 0.12
+        i = fim + int(sorteio.uniform(0.03, 0.14) * TAXA)
+    return saida
+
+
+class _ProcFalso:
+    def __init__(self) -> None:
+        self.stdout = None
+        self.encerrado = False
+        self.terminacoes = 0
+
+    def poll(self) -> int | None:
+        return 0 if self.encerrado else None
+
+    def terminate(self) -> None:
+        self.encerrado = True
+        self.terminacoes += 1
+
+    def wait(self, timeout: float | None = None) -> int:
+        self.encerrado = True
+        return 0
+
+    def kill(self) -> None:
+        self.encerrado = True
+
+
+def _alimentar_cenario(
+    monitor: MonitorMidia,
+    midia: np.ndarray,
+    microfone: np.ndarray,
+    *,
+    inicio_midia: float = 5.0,
+    fim_mic: float = 10.0,
+) -> None:
+    """Alimenta `monitor` com a saída do fone (`midia`) e o histórico do microfone."""
+    midia_pcm = pcm(midia)
+    for k in range(0, len(midia_pcm), BYTES_QUADRO):
+        bloco = midia_pcm[k : k + BYTES_QUADRO]
+        fim_bloco = inicio_midia + (k + len(bloco)) / 2 / TAXA
+        monitor.alimentar_midia(bloco, fim=fim_bloco)
+    mic_pcm = pcm(microfone)
+    inicio_mic = fim_mic - len(mic_pcm) / 2 / TAXA
+    for k in range(0, len(mic_pcm), BYTES_QUADRO):
+        bloco = mic_pcm[k : k + BYTES_QUADRO]
+        fim_bloco = inicio_mic + (k + len(bloco)) / 2 / TAXA
+        monitor.gravar_microfone(bloco, fim=fim_bloco)
+
+
+def test_silencio_no_monitor_nao_bloqueia_nada() -> None:
+    agora = 10.0
+    monitor = MonitorMidia(relogio=lambda: agora)
+    monitor.alimentar_midia(b"\x00" * (BYTES_QUADRO * 20), fim=agora)
+    assert monitor.avaliar(pcm(_fala_banda_cheia(3, 3.0)), fim=agora) is None
+
+
+def test_vazamento_de_video_no_headset_e_bloqueado_e_voz_por_cima_passa() -> None:
+    agora = 10.0
+    video = _fala_banda_cheia(11, 6.0)
+    vazamento = no_microfone(video)[int(2.0 * TAXA) : int(5.0 * TAXA)]
+
+    m_eco = MonitorMidia(relogio=lambda: agora)
+    _alimentar_cenario(m_eco, video, vazamento, fim_mic=agora)
+    v_eco = m_eco.avaliar_live(agora)
+    assert v_eco is not None and v_eco.eco, v_eco
+
+    # Pessoa falando por cima do mesmo vídeo: sobra > 11,5 dB -> aceita.
+    por_cima = vazamento.copy()
+    voz_real = _fala_banda_cheia(22, 1.0) * 0.45
+    por_cima[-len(voz_real) :] += voz_real
+    m_voz = MonitorMidia(relogio=lambda: agora)
+    _alimentar_cenario(m_voz, video, por_cima, fim_mic=agora)
+    v_voz = m_voz.avaliar_live(agora)
+    assert v_voz is not None and not v_voz.eco, v_voz
+
+
+def test_ciclo_de_vida_abre_uma_vez_e_fecha_em_repouso() -> None:
+    criados: list[_ProcFalso] = []
+
+    def abrir(_disp: str) -> Any:
+        p = _ProcFalso()
+        criados.append(p)
+        return p
+
+    monitor = MonitorMidia(abrir_processo=abrir)
+    monitor.ligar("local")
+    monitor.ligar("navegador")
+    assert len(criados) == 1 and monitor.aberto
+
+    monitor.desligar("local")
+    assert monitor.aberto  # navegador ainda conectado
+
+    monitor.desligar("navegador")
+    assert not monitor.aberto and criados[0].terminacoes == 1
+
+
+@pytest.fixture
+def nucleo(tmp_path: Path) -> Iterator[NucleoCronometrado]:
+    n = NucleoCronometrado(tmp_path)
+    n._pedidos_ao_vivo = 0
+    try:
+        yield n
+    finally:
+        n.transcricoes.shutdown(wait=True)
+        n._fechar_latencia("servico_parado")
+        n.latencias.fechar()
+
+
+def test_chamado_vindo_de_video_do_navegador_e_ignorado(
+    nucleo: NucleoCronometrado, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    n = nucleo
+    agora = 10.0
+    video = _fala_banda_cheia(31, 6.0)
+    vazamento = no_microfone(video)[int(2.0 * TAXA) : int(5.0 * TAXA)]
+    monitor = MonitorMidia(relogio=lambda: agora)
+    _alimentar_cenario(monitor, video, vazamento, fim_mic=agora)
+    monkeypatch.setattr(n, "eco_midia", monitor, raising=False)
+    n._fonte = None
+    n.cfg = {"escuta": n.cfg["escuta"], "ativacao": {"nivel_minimo_dbfs": -90.0}}  # type: ignore[assignment]
+    guardados: list[bool] = []
+    monkeypatch.setattr(n, "_guardar_chamado", lambda ignorado=False: guardados.append(ignorado))
+
+    quadros = [vazamento[k : k + 1280] for k in range(0, len(vazamento), 1280)]
+    disparos = iter([False] * (len(quadros) - 1) + [True])
+    n.detector = SimpleNamespace(  # type: ignore[assignment]
+        processar=lambda _a: next(disparos), nota_disparo=0.85, reiniciar=lambda: None
+    )
+    ativou: list[e.Evento] = []
+    monkeypatch.setattr(n, "tratar", ativou.append)
+    for q in quadros:
+        ouvir._quadro(n, pcm(q))
+    assert not ativou and guardados == [True]
+
+
+def test_live_descarta_vazamento_do_navegador_e_libera_turno(
+    nucleo: NucleoCronometrado, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    n = nucleo
+    agora = 10.0
+    video = _fala_banda_cheia(41, 6.0)
+    vazamento = no_microfone(video)[int(2.0 * TAXA) : int(5.0 * TAXA)]
+    monitor = MonitorMidia(relogio=lambda: agora)
+    _alimentar_cenario(monitor, video, vazamento, fim_mic=agora)
+    monkeypatch.setattr(n, "eco_midia", monitor, raising=False)
+    n._fonte = SimpleNamespace(do_app=False, conectada=True)  # navegador do PC
+
+    acompanhados: list[tuple[bool, int]] = []
+    n.live = SimpleNamespace(  # type: ignore[assignment]
+        ativo=True,
+        acompanhar=lambda acabou, vistos: acompanhados.append((acabou, vistos)),
+    )
+    monkeypatch.setattr(
+        n.maquina, "tratar", lambda ev, _t: pytest.fail(f"não deveria acionar o cérebro: {ev}")
+    )
+
+    ouvir.tratar(n, e.FalaAoVivo("inscreva-se no canal", fim_fala_em=agora, fechado_em=agora + 0.4))
+    assert acompanhados == [(True, 1)]
+    assert n._pedidos_ao_vivo == 1
+
+
+def test_live_do_app_celular_nao_e_bloqueado_pelo_monitor_do_pc(
+    nucleo: NucleoCronometrado, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    n = nucleo
+    agora = 10.0
+    video = _fala_banda_cheia(51, 6.0)
+    vazamento = no_microfone(video)[int(2.0 * TAXA) : int(5.0 * TAXA)]
+    monitor = MonitorMidia(relogio=lambda: agora)
+    _alimentar_cenario(monitor, video, vazamento, fim_mic=agora)
+    monkeypatch.setattr(n, "eco_midia", monitor, raising=False)
+    n._fonte = SimpleNamespace(do_app=True, conectada=True)  # app Android no celular
+
+    vistos: list[e.Evento] = []
+
+    def _tratar(ev: e.Evento, _t: float) -> list[e.Efeito]:
+        vistos.append(ev)
+        return []
+
+    monkeypatch.setattr(n.maquina, "tratar", _tratar)
+
+    ouvir.tratar(n, e.FalaAoVivo("que horas são", fim_fala_em=agora, fechado_em=agora + 0.4))
+    assert len(vistos) == 1 and isinstance(vistos[0], e.FalaAoVivo)
+
+
+def test_recorte_descarta_vazamento_com_silencio_final_antes_do_deepgram(
+    nucleo: NucleoCronometrado, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mesmo quando o Segmentador acrescenta 2 s de silêncio após a fala antes de fechar, o
+    recorte apara o silêncio usando `_fim_fala_em` e descarta o vazamento antes do Deepgram."""
+    n = nucleo
+    fim_fala = 10.0
+    silencio_s = 2.0
+    agora = fim_fala + silencio_s
+    video = _fala_banda_cheia(61, 6.0)
+    vazamento = no_microfone(video)[int(2.0 * TAXA) : int(5.0 * TAXA)]
+    monitor = MonitorMidia(relogio=lambda: agora)
+    _alimentar_cenario(monitor, video, vazamento, fim_mic=fim_fala)
+    monkeypatch.setattr(n, "eco_midia", monitor, raising=False)
+    n._fonte = None
+    n._fim_fala_em = fim_fala
+    n.maquina.estado = e.Estado.OUVINDO
+
+    eventos_tratados: list[e.Evento] = []
+    monkeypatch.setattr(n, "tratar", eventos_tratados.append)
+    monkeypatch.setattr(
+        n, "_transcrever", lambda *_a, **_kw: pytest.fail("não deveria chamar o transcritor")
+    )
+
+    trecho_com_silencio = pcm(vazamento) + b"\x00" * int(silencio_s * TAXA * 2)
+    n._pedido_fechado(trecho_com_silencio, por="silencio")
+    assert len(eventos_tratados) == 1 and isinstance(eventos_tratados[0], e.Silencio)
+    assert round(DURACAO_QUADRO_S, 2) == 0.08
+
+
+def test_recorte_pelo_botao_nao_e_bloqueado_pelo_monitor(
+    nucleo: NucleoCronometrado, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    n = nucleo
+    agora = 10.0
+    video = _fala_banda_cheia(71, 6.0)
+    vazamento = no_microfone(video)[int(2.0 * TAXA) : int(5.0 * TAXA)]
+    monitor = MonitorMidia(relogio=lambda: agora)
+    _alimentar_cenario(monitor, video, vazamento, fim_mic=agora)
+    monkeypatch.setattr(n, "eco_midia", monitor, raising=False)
+    n._fonte = None
+    n.maquina.estado = e.Estado.OUVINDO
+
+    transcreveu: list[int] = []
+
+    def _transcrever(trecho: bytes, _e: Any) -> str:
+        transcreveu.append(len(trecho))
+        return "ok"
+
+    monkeypatch.setattr(n, "_transcrever", _transcrever)
+
+    n._pedido_fechado(pcm(vazamento), por="botao")
+    assert n.transcrevendo is not None
+    n.transcrevendo.result(timeout=2)
+    assert len(transcreveu) == 1

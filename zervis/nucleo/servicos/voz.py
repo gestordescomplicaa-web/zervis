@@ -23,7 +23,7 @@ from zervis.presenca.rostos import Rostos
 from zervis.sistema.midia import Midia
 from zervis.transporte.entrada import Entrada
 from zervis.transporte.local import SERVIDOR
-from zervis.voz import chamado, espera, nivel_chamado, piper
+from zervis.voz import chamado, eco_midia, espera, nivel_chamado, piper
 from zervis.voz.ativacao import VAD, Detector, SemAtivacao
 from zervis.voz.deepgram import Deepgram, EscutaDeepgram, EscutaErro
 from zervis.voz.escuta import DURACAO_QUADRO_S, Segmentador
@@ -234,6 +234,26 @@ class ServicoVoz:
         por = por or (
             "modelo" if s.fechou_pelo_modelo else "teto" if s.fechou_pelo_teto else "silencio"
         )
+        fonte = getattr(self.n, "_fonte", None)
+        nao_do_app = not getattr(fonte, "do_app", False)
+        if (
+            por != "botao"
+            and nao_do_app
+            and (vm := eco_midia.obter(self.n).avaliar_recorte(trecho, self.n._fim_fala_em))
+            is not None
+            and vm.eco
+        ):
+            log.info(
+                "eco de mídia (recorte): vazamento do fone descartado antes da transcrição "
+                "(semelhança %.2f, sobra %.1f dB)",
+                vm.semelhanca,
+                vm.sobra_db,
+            )
+            self.n._fechar_escuta()
+            self.n._fim_fala_em = None
+            if self.n.maquina.estado is e.Estado.OUVINDO:
+                self.n.tratar(e.Silencio())
+            return
         self.n.status.tempos["fim_pelo_modelo"] = self.n.segmentador.fechou_pelo_modelo
         notas = " ".join(f"{n:.2f}" for n in self.n.segmentador.notas_do_ultimo)
         nomes = {
