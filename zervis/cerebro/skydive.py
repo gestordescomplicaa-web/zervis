@@ -1,16 +1,8 @@
-"""Executor visual enxuto para o Controle do PC (estilo Skydive — baixa latência e poucos tokens).
+"""Executor visual enxuto para o Controle do PC (Skydive — baixa latência e poucos tokens).
 
-Quando o Controle do PC está ativo e o pedido é para operar o computador (e não foi resolvido em
-0 tokens por `desktop_rapido`), em vez de carregar 95 ferramentas + 6 MCPs externos + histórico
-longo de 100k+ tokens num modelo heavy/thinking, `ComSkydive` roteia o pedido para um executor
-dedicado e leve:
-- apenas 4 ferramentas (`pc_tela`, `pc_janelas`, `pc_agir`, `pc_controle_parar`) — zero MCP externo;
-- persona mínima (~160 tokens);
-- pré-injeta a lista de janelas abertas e a posição atual do cursor no prompt (economiza 1 turno);
-- auto-reseta a cada `MAX_TURNOS_SESSAO` (4 turnos) para o contexto nunca explodir;
-- se o executor devolver `[completo]` ou falhar antes de agir, cai automaticamente no cérebro
-  completo sem perder o pedido.
-"""
+Roteia comandos de PC para um executor dedicado com ferramentas `pc_*` (zero MCP externo),
+persona compacta, janelas + cursor em `0..1000` pré-injetados, auto-reset a cada 4 turnos
+e queda automática no cérebro completo se devolver `[completo]` ou falhar antes de agir."""
 
 from __future__ import annotations
 
@@ -70,9 +62,9 @@ PERSONA_SKYDIVE = (
     "Você é o Zérvis operando o PC em Modo Skydive (controle já autorizado).\n"
     "Responda em pt-BR, em 1 frase curta, SOMENTE ao concluir ou se travar.\n"
     "Regras:\n"
-    "1. Você já recebe janelas, cursor e a imagem atual (mira vermelha, escala 0..1000). Aja "
-    "direto com `pc_agir`; use `pc_tela(regiao=[x,y])` p/ lupa 1:1 e `pc_arquivos_recentes` p/ "
-    "achar o último vídeo/arquivo sem caçar pastas.\n"
+    "1. Você recebe janelas, cursor e tela com grade 0..1000 (bordas inferior/direita) e mira "
+    "vermelha no cursor. Leia X/Y pela grade; para ícones pequenos use `pc_tela(regiao=[x,y])` "
+    "(lupa 1:1) ou `workspace`/`focar`; para arquivos use `pc_arquivos_recentes`.\n"
     "2. Use `pc_agir` (`focar`, `maximizar`, `redimensionar`, `workspace`, `clicar`, `arrastar`, "
     "`mover`, `digitar`, `tecla`, `atalho`, `rolar`, `esperar`, `abrir_app`) em `escala: 'norm'`. "
     "Se uma janela abrir pequena, use `redimensionar`/`maximizar`. Encadeie rodadas com "
@@ -181,7 +173,12 @@ def resumo_janelas_para_prompt(controlador: ControladorDesktop | None = None) ->
         pass
     try:
         if pos := ctrl.driver.posicao_cursor():
-            partes.append(f"Cursor: ({pos[0]}, {pos[1]})")
+            dim = getattr(ctrl.driver, "dimensoes_logicas", lambda: None)()
+            if dim and dim[0] > 0 and dim[1] > 0:
+                nx, ny = round(pos[0] * 1000 / dim[0]), round(pos[1] * 1000 / dim[1])
+                partes.append(f"Cursor norm(0..1000): ({nx}, {ny})")
+            else:
+                partes.append(f"Cursor: ({pos[0]}, {pos[1]})")
     except (DesktopErro, DriverErro):
         pass
     return "[" + " | ".join(partes) + "]\n" if partes else ""

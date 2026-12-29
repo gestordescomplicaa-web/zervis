@@ -76,6 +76,19 @@ TECLAS_SEGURAS = frozenset(
     )
 ) | frozenset(f"F{i}" for i in range(1, 13))
 MODIFICADORES = frozenset({"ctrl", "control", "alt", "shift", "super", "meta", "cmd"})
+_MOD_ALIASES: dict[str, str] = {
+    "super_l": "super",
+    "super_r": "super",
+    "meta_l": "super",
+    "meta_r": "super",
+    "win": "super",
+    "control_l": "ctrl",
+    "control_r": "ctrl",
+    "alt_l": "alt",
+    "alt_r": "alt",
+    "shift_l": "shift",
+    "shift_r": "shift",
+}
 ATALHOS_PROIBIDOS = frozenset(
     {
         ("ctrl", "alt", "delete"),
@@ -157,16 +170,17 @@ def _normalizar_atalho(bruto: Any, idx: int) -> list[str]:
         teclas = []
     if not teclas or len(teclas) > 4:
         raise DesktopErro(f"Passo {idx}: informe de 1 a 4 teclas no atalho.")
-    chave = tuple(t.lower() for t in teclas)
+    mods = [_MOD_ALIASES.get(m.lower(), m) for m in teclas[:-1]]
+    chave = tuple(t.lower() for t in [*mods, teclas[-1]])
     if chave in ATALHOS_PROIBIDOS:
         raise DesktopErro(f"Passo {idx}: atalho '{'+'.join(teclas)}' bloqueado por segurança.")
-    for mod in teclas[:-1]:
+    for mod in mods:
         if mod.lower() not in MODIFICADORES:
             raise DesktopErro(f"Passo {idx}: modificador '{mod}' inválido no atalho.")
     final = _normalizar_tecla(teclas[-1])
     if final not in TECLAS_SEGURAS and not (len(final) == 1 and final.isalnum()):
         raise DesktopErro(f"Passo {idx}: tecla final '{teclas[-1]}' não permitida no atalho.")
-    return [*teclas[:-1], final]
+    return [*mods, final]
 
 
 def normalizar_passos(brutos: Any) -> list[dict[str, Any]]:
@@ -190,7 +204,7 @@ def normalizar_passos(brutos: Any) -> list[dict[str, Any]]:
                 raise DesktopErro(f"Passo {idx}: aplicativo sensível '{app}' bloqueado.")
             saida.append({"acao": "abrir_app", "app": app})
         elif acao == "focar":
-            alvo = str(item.get("alvo") or item.get("app") or "").strip()
+            alvo = str(item.get("alvo") or item.get("app") or item.get("id") or "").strip()
             if not alvo:
                 raise DesktopErro(f"Passo {idx}: informe 'alvo' (título ou app) para focar.")
             if APPS_SENSIVEIS.search(alvo) or TITULOS_SENSIVEIS.search(alvo):

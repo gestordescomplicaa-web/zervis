@@ -100,10 +100,9 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
 
     @tool(
         "pc_tela",
-        "Captura a tela atual e envia a IMAGEM real (visão) otimizada com mira vermelha e "
-        "escala 0..1000. Para ícones pequenos, timeline ou texto miúdo, passe `regiao: [x, y]` "
-        "(coordenadas norm 0..1000 do centro) para receber uma LUPA 1:1 em resolução nativa "
-        "com régua 0..1000 nas bordas.",
+        "Captura a tela atual e envia a IMAGEM real (visão) em HD com grade 0..1000 (régua nas "
+        "bordas inferior/direita) e mira vermelha no cursor. Para ícones pequenos, barra superior "
+        "ou texto miúdo, passe `regiao: [x, y]` (norm 0..1000) para LUPA 1:1 nativa.",
         {
             "type": "object",
             "properties": {
@@ -227,9 +226,9 @@ def ferramentas(controlador: ControladorDesktop | None = None) -> list[SdkMcpToo
         },
     )
     async def pc_agir(args: dict[str, Any]) -> dict[str, Any]:
-        escala = str(args.get("escala") or "auto").strip().lower()
+        escala = str(args.get("escala") or "norm").strip().lower()
         if escala not in ("norm", "auto", "imagem", "real"):
-            escala = "auto"
+            escala = "norm"
         passos_raw = args.get("passos")
         if "ver_depois" in args:
             ver_depois = bool(args.get("ver_depois")) or _precisa_conferencia(passos_raw)

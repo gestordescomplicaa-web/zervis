@@ -54,8 +54,11 @@ MODOS: tuple[ModoSkydive, ...] = (
     ),
     ModoSkydive(
         id="live",
-        titulo="Ao vivo · Gemini 3.1 Flash Live (WebSocket)",
-        detalhe="WebSocket persistente com menor latência para comandos diretos de 1 passo.",
+        titulo="Ao vivo · Gemini 3.1 Flash Live (experimental)",
+        detalhe=(
+            "WebSocket com thinking=0: menor latência, mas menos preciso em botões pequenos. "
+            "Para precisão nos cliques, prefira Rápido ou Mais inteligente."
+        ),
         modelo_api="gemini-3.1-flash-live-preview",
         raciocinio="",
     ),

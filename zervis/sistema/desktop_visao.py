@@ -19,8 +19,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-MAX_LARGURA_MODELO = 1024
-QUALIDADE_JPEG = 64
+MAX_LARGURA_MODELO = 1280
+QUALIDADE_JPEG = 76
 ESCALA_NORM = 1000
 PASSOS_DESLIZE = 14
 INTERVALO_DESLIZE_S = 0.014
@@ -103,9 +103,44 @@ def _marcar_cursor(img: Any, mx: int, my: int) -> None:
 
     desenho = ImageDraw.Draw(img)
     r = 9
+    desenho.ellipse(
+        (mx - r - 1, my - r - 1, mx + r + 1, my + r + 1), outline=(255, 255, 255), width=1
+    )
     desenho.ellipse((mx - r, my - r, mx + r, my + r), outline=(255, 59, 48), width=2)
     desenho.line((mx - r - 4, my, mx + r + 4, my), fill=(255, 59, 48), width=2)
     desenho.line((mx, my - r - 4, mx, my + r + 4), fill=(255, 59, 48), width=2)
+
+
+def _desenhar_grade_norm(img: Any) -> Any:
+    """Sobrepõe grade translúcida 0..1000 e régua nas bordas inferior/direita (sem cobrir Waybar
+    no topo nem menus laterais à esquerda) para melhorar a precisão visual dos cliques."""
+    from PIL import Image, ImageDraw
+
+    w, h = img.size
+    if w < 200 or h < 120:
+        return img
+    camada = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    desenho = ImageDraw.Draw(camada)
+    cor_linha = (255, 224, 102, 46)
+    cor_tick = (255, 224, 102, 165)
+    cor_fundo = (16, 20, 28, 205)
+    cor_texto = (255, 224, 102, 240)
+    for n in range(100, ESCALA_NORM, 100):
+        px = round(n * w / ESCALA_NORM)
+        py = round(n * h / ESCALA_NORM)
+        desenho.line((px, 0, px, h), fill=cor_linha, width=1)
+        desenho.line((0, py, w, py), fill=cor_linha, width=1)
+        # Rótulos na borda inferior (X) e direita (Y): não cobrem barra superior nem menu esquerdo
+        desenho.rectangle((px - 12, h - 14, px + 14, h - 1), fill=cor_fundo)
+        desenho.text((px - 10, h - 13), str(n), fill=cor_texto)
+        desenho.rectangle((w - 28, py - 6, w - 1, py + 7), fill=cor_fundo)
+        desenho.text((w - 25, py - 5), str(n), fill=cor_texto)
+    for n in range(50, ESCALA_NORM, 100):
+        px = round(n * w / ESCALA_NORM)
+        py = round(n * h / ESCALA_NORM)
+        desenho.line((px, h - 5, px, h), fill=cor_tick, width=1)
+        desenho.line((w - 5, py, w, py), fill=cor_tick, width=1)
+    return Image.alpha_composite(img.convert("RGBA"), camada).convert("RGB")
 
 
 def _mime_bruto(dados: bytes) -> str:
@@ -125,6 +160,7 @@ def preparar_quadro_bytes(
     cursor: tuple[int, int] | None = None,
     tamanho_logico: tuple[int, int] | None = None,
     otimizar: bool = True,
+    com_grade: bool = True,
 ) -> QuadroTela:
     """Prepara uma cópia leve da tela direto em memória (sem escrita nem leitura em disco)."""
     try:
@@ -143,6 +179,8 @@ def preparar_quadro_bytes(
                 img = img.resize((max_largura, nova_altura), Image.Resampling.LANCZOS)
             largura_modelo, altura_modelo = img.size
             escala = EscalaTela(largura_real, altura_real, largura_modelo, altura_modelo)
+            if com_grade:
+                img = _desenhar_grade_norm(img)
             if cursor is not None:
                 mx, my = escala.para_modelo(cursor[0], cursor[1])
                 if 0 <= mx < largura_modelo and 0 <= my < altura_modelo:

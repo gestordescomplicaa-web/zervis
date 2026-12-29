@@ -157,14 +157,14 @@ def test_preparar_quadro_bytes_em_memoria_redimensiona_e_marca_cursor() -> None:
     assert quadro.mime == "image/jpeg"
     assert quadro.escala.largura_real == 1920
     assert quadro.escala.altura_real == 1080
-    assert quadro.escala.largura_modelo == 1024
-    assert quadro.escala.altura_modelo == 576
+    assert quadro.escala.largura_modelo == 1280
+    assert quadro.escala.altura_modelo == 720
     assert quadro.bytes_modelo > 0
 
-    # Verifica que a mira vermelha foi desenhada perto do centro (512, 288)
+    # Verifica que a mira vermelha foi desenhada perto do centro (640, 360)
     with Image.open(io.BytesIO(base64.b64decode(quadro.base64_dados))) as img:
-        assert img.size == (1024, 576)
-        r, g, b = img.convert("RGB").getpixel((512, 288))  # type: ignore[misc]
+        assert img.size == (1280, 720)
+        r, g, b = img.convert("RGB").getpixel((640, 360))  # type: ignore[misc]
         assert r > 180 and g < 120 and b < 120
 
 
