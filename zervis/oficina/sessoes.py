@@ -1,8 +1,5 @@
-"""As sessões da oficina própria do Zé (docs/plano-oficina.md): cada sessão é um agente de
-código (Claude, Codex, Antigravity ou OpenCode) numa pasta/worktree, com no máximo três
-trabalhando ao mesmo tempo, lista de comandos proibidos, pausa, retomada (`resume`) e isolamento
-opcional (`bubblewrap`, ADR 0074).
-"""
+"""Sessões da oficina (docs/plano-oficina.md): Claude/Codex/Antigravity/OpenCode em pasta ou
+worktree, pausa, retomada (`resume`) e isolamento (`bubblewrap`, ADR 0074)."""
 
 import asyncio
 import contextlib
@@ -264,8 +261,11 @@ class Sessoes:
         self.ao_avisar: Callable[[Sessao, str], None] | None = None  # aprovação pedida no terminal
         self.permissoes = Permissoes()  # pedidos de permissão decididos fora do terminal (ADR 0039)
         self.permissoes.mcp_livre = lambda s, f: sessoes_eventos._mcp_livre(self, s, f)
-        self.ponte = Ponte(  # conectores com segredo pelo Zé (ADR 0076): agente leva só a chave
-            self.permissoes.sessao_da_chave, self._conectores, self.permissoes.tem_chave
+        self.ponte = Ponte(  # conectores com segredo (ADR 0076/0163): agente leva só a chave
+            self.permissoes.sessao_da_chave,
+            self._conectores,
+            self.permissoes.tem_chave,
+            aprovar=self.permissoes.aprovar_ferramenta,
         )
         # Motivo para não aceitar trabalho agora (o Zé vai se atualizar, ADR 0028), ou None.
         self.reservada: Callable[[], str | None] = lambda: None

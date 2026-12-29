@@ -292,7 +292,7 @@ def _mcp_livre(n: "Sessoes", id_: str, ferramenta: str) -> bool:
         externos, _ = n._conectores(id_)
     except ses.SessaoErro:
         return False
-    if ferramenta in externos.livres:
+    if ferramenta in externos.livres or n.ponte.eh_meta_livre(id_, ferramenta):
         return True
     return bool(
         externos.projeto and apps.PADRAO.configurado() and ferramenta in apps_da_sessao.LIVRES
