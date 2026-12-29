@@ -1,5 +1,29 @@
 # Mudanças
 
+## 0.13.0 (29/12/2026)
+
+- **Observabilidade por missão com linha do tempo e replay (#417, ADR 0164):**
+  - Agrupa cada pedido em uma missão com `missao_id`, passos encadeados (incluindo chamadas Code
+    Mode), duração real, provedor, modelo, cobrança (`assinatura`/`api`), tokens e custo USD em
+    `atividade.db`.
+  - Nova aba **Missões** em **Atividade** (`#atividade`) com detalhamento passo a passo e botão
+    **Repetir** (`POST /api/atividade/repetir`) respeitando integralmente as aprovações.
+- **Webhooks genéricos autenticados com filtro inteligente (#418, ADR 0165):**
+  - Recebe eventos externos em `POST /webhook/<slug>` (Stripe, Kiwify, n8n, GitHub, sistemas
+    próprios) com autenticação Bearer/`X-Zervis-Token` ou HMAC-SHA256, segredos em `0600`, limite
+    de taxa (`30/min`), teto de 64 KB e registro em `webhooks.db` (SQLite WAL).
+  - Filtros determinísticos em código (campo JSON, contém texto, valor mínimo) e modos
+    `registrar`, `avisar` e `resumir` para avisar só o que importa sem gastar tokens à toa.
+  - Nova aba **Webhooks** em **Automações** (`#automacoes`) para criar, testar e gerenciar gatilhos.
+- **Bot oficial do Telegram no Harness Corporativo e conversa pessoal (#419, ADR 0166):**
+  - Integração nativa em stdlib pura via Bot API (long polling, token `0600`, download de anexos
+    `.xlsx`/`.csv`/`.pdf`, zero risco de banimento) com suporte a grupos corporativos (`tg:<chat_id>`)
+    no `EmpresasHarness` e conversa pessoal `fail-closed` (aprovação explícita de novos remetentes).
+  - Cartão **Telegram** na tela **Empresas** para parear o bot, autorizar usuários e vincular grupos.
+- **Troca manual de sessão protegida para Antigravity com confirmação (#420):**
+  - Mantém o bloqueio automático em fallbacks (`desligar_protecao=False`), mas libera a troca manual
+    de sessões existentes para o Antigravity no painel (com confirmação explícita) e por voz.
+
 ## 0.12.1 (29/12/2026)
 
 - **MCP Code Mode universal em todos os cérebros (#414, ADR 0163):** estende o Code Mode em sandbox

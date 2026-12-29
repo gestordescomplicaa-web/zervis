@@ -1,8 +1,8 @@
 <div align="center">
   <img src=".github/ze-logo.svg" width="148" alt="Logo do Zé, o assistente Zérvis">
   <h1>Zérvis</h1>
-  <p><strong>Assistente operacional local-first por voz para Linux e VPS — com controle do PC (Skydive), agentes de código, navegador RPA e gestão de empresas no WhatsApp.</strong></p>
-  <p>Orquestra sessões de código com conferência automática por testes, opera seu computador localmente ou a partir de uma VPS, aprende roteiros de navegador em lote e gere grupos corporativos no WhatsApp — sempre com política única de segurança <em>fail-closed</em>.</p>
+  <p><strong>Assistente operacional local-first por voz para Linux e VPS — com controle do PC (Skydive), agentes de código, navegador RPA, webhooks e gestão de empresas no WhatsApp e Telegram.</strong></p>
+  <p>Orquestra sessões de código com conferência automática por testes, opera seu computador localmente ou a partir de uma VPS, aprende roteiros de navegador em lote, filtra webhooks externos e gere grupos corporativos no WhatsApp e Telegram — sempre com política única de segurança <em>fail-closed</em>.</p>
   <p>
     <a href="#em-resumo">Em resumo</a> ·
     <a href="#na-prática">Na prática</a> ·
@@ -10,7 +10,7 @@
     <a href="#arquitetura-e-pilares-de-engenharia">Arquitetura</a> ·
     <a href="#núcleo-vs-módulos">Núcleo vs. Módulos</a> ·
     <a href="#em-números-e-eficiência-medida">Eficiência medida</a> ·
-    <a href="docs/adr/">163 ADRs</a>
+    <a href="docs/adr/">166 ADRs</a>
   </p>
   <p>
     <a href="LICENSE"><img alt="Licença AGPL-3.0-or-later" src="https://img.shields.io/badge/licen%C3%A7a-AGPL--3.0--or--later-45c6d8?style=flat-square"></a>
@@ -28,8 +28,9 @@ O **Zérvis** é um assistente pessoal e operacional que roda no **seu Linux ou 
 - **Opera seu computador (Skydive)** — vê a tela, abre programas, clica, digita e arrasta janelas localmente **ou direto da sua VPS para o seu PC** sem instalar nada no computador (`zervis-estacao`, ~7 MB).
 - **Orquestra agentes de código** (Claude Code, Codex, Antigravity e OpenCode) em cópias Git isoladas, roda testes, vigia PRs/CI e só te avisa quando terminar conferido.
 - **Automatiza o navegador (RPA)** lado a lado com você: grava e aprende roteiros para repetir tarefas em lote (planilhas CSV/Excel) **sem gastar tokens por linha**, pausando quando você clicar em **Assumir**.
-- **Atende WhatsApp pessoal e grupos de empresas** — fila anti-ban em Go, transcrição de áudio, leitura de `.xlsx`/`.csv`/`.pdf`, permissões por setor, cota semanal e LGPD.
-- **Conecta qualquer ferramenta (MCP + 2.000+ apps Composio) com MCP Code Mode universal** — comprime centenas de ferramentas MCP para apenas **2** dentro de sandbox `bubblewrap` (até **-99,4%** de schema medido), filtrando e calculando dados em Python com aprovação explícita antes de qualquer ação sensível.
+- **Atende WhatsApp e Telegram (pessoal e grupos de empresas)** — WhatsApp nativo em Go com fila anti-ban e transcrição + Bot oficial do Telegram sem risco de banimento, leitura de `.xlsx`/`.csv`/`.pdf`, permissões por setor, cota semanal e LGPD.
+- **Recebe webhooks genéricos com filtro inteligente** (`POST /webhook/<slug>`, Bearer ou HMAC-SHA256) para eventos de Stripe, Kiwify, n8n, GitHub ou sistemas próprios, filtrando em código antes de chamar o modelo e avisando só o que importa.
+- **Conecta qualquer ferramenta (MCP + 2.000+ apps Composio) com MCP Code Mode universal** — comprime centenas de ferramentas MCP para apenas **2** dentro de sandbox `bubblewrap` (até **-99,4%** de schema medido), com **observabilidade por missão** (linha do tempo, duração, tokens, custo e replay) e aprovação explícita antes de qualquer ação sensível.
 
 > **Por que construir assim:** assistentes comuns ficam presos a uma janela de chat, misturam credenciais entre clientes, gastam dezenas de milhares de tokens repetindo schemas de ferramentas ou executam ações sem auditoria. O Zérvis roda na sua máquina ou VPS com **10 provedores oficiais** (Claude, Codex, Antigravity/Google, OpenCode, Gemini 3 API, Anthropic API, OpenAI API, OpenRouter, OmniRoute e Ollama local), **Switch Auto**, teto mensal de API e segurança *fail-closed* por código.
 
@@ -135,7 +136,7 @@ Guia completo em [docs/vps.md](docs/vps.md). Para a VPS operar a tela, o mouse e
 
 ## Arquitetura e pilares de engenharia
 
-O Zérvis é mantido com disciplina de engenharia de sistemas: **163 ADRs** documentando decisões com medições reais antes de otimizar ou reescrever.
+O Zérvis é mantido com disciplina de engenharia de sistemas: **166 ADRs** documentando decisões com medições reais antes de otimizar ou reescrever.
 
 1. **Processos isolados por ciclo de vida (`systemd --user` ou `tini` no Docker).**
    Reiniciar o Zé não interrompe agentes trabalhando nem derruba o WhatsApp: os PTYs das sessões vivem no supervisor `zervis-oficina` via Unix socket ([ADR 0068](docs/adr/0068-supervisor-das-sessoes.md)), o WhatsApp nativo roda à parte em `zervis-atendimento` + `WaCalls` em Go ([ADR 0031](docs/adr/0031-atendimento-whatsapp-e-telefonia.md)) e o acesso externo HTTPS fica isolado em `zervis-tunel` (`cloudflared`).
@@ -215,7 +216,7 @@ Uma instalação limpa (PC ou VPS) nasce apenas com o **Zérvis Core** ([ADR 015
 | **Zérvis Core** *(ligado por padrão)* | **Navegador RPA & Cofre** | Playwright MCP lado a lado, Modo Turbo, gravação/aprendizado de roteiros (0 token/clique), lotes CSV/Excel, roteiros agendados, inspeção de front local e Cofre TOTP. |
 | **Zérvis Core** *(ligado por padrão)* | **Memória, Foco, Skills, Apps & MCP** | `ai-memory` FTS5 anti-envenenamento, Foco interativo, `SKILL.md`, Pesquisa Profunda (`SearXNG` + CNPJ), Composio (2.000+ apps), conectores MCP OAuth, Automações e Autodesenvolvimento. |
 | **Opcional** | **Redes sociais** (`atendimento`) | WhatsApp nativo em Go (`WaCalls`) com chamadas de voz, transcrição, anti-ban, atendente de leads e Instagram (comentários, Direct e publicação). |
-| **Opcional** | **Empresas** (`empresas`) | Harness Corporativo multi-empresa em grupos de WhatsApp por setor, leitura de `.xlsx`/`.csv`/`.pdf`, aprovação fail-closed, cotas semanais, relatórios e LGPD ([ADR 0160](docs/adr/0160-harness-corporativo.md)). |
+| **Opcional** | **Empresas** (`empresas`) | Harness Corporativo multi-empresa em grupos de **WhatsApp e Telegram** por setor, leitura de `.xlsx`/`.csv`/`.pdf`, aprovação fail-closed, cotas semanais, relatórios e LGPD ([ADR 0160](docs/adr/0160-harness-corporativo.md), [ADR 0166](docs/adr/0166-telegram-harness-corporativo.md)). |
 | **Opcional** | **Marketing e Prospecção** | Gestão de site/blog por PR, posts/carrosséis, fábrica de vídeos, métricas Google e prospecção B2B (Google Maps/Apify → WhatsApp). |
 | **Opcional** | **Imersão 3D, Projetos 3D e Dispositivos** | Avatar holográfico Three.js + gestos MediaPipe; modelagem/fatiamento + impressora Bambu Lab; câmera IP iCSee com voz bidirecional e Modo TV (hardware só no PC). |
 
@@ -234,7 +235,7 @@ Decisões tomadas de propósito para manter o sistema simples de operar por uma 
 
 ## Em números e eficiência medida
 
-### Base de código (`v0.12.1`, medido em 29/12/2026 no repositório)
+### Base de código (`v0.13.0`, medido em 29/12/2026 no repositório)
 
 | Camada | Stack | Dimensão |
 |---|---|---|
@@ -244,7 +245,7 @@ Decisões tomadas de propósito para manter o sistema simples de operar por uma 
 | **App de voz (`android/`)** | Java / Kotlin | **~2,6 mil linhas** |
 | **Ferramentas MCP internas** | `zervis/cerebro/ferramentas/` | **137 ferramentas** (+ qualquer MCP externo via Code Mode) |
 | **Testes automatizados** | `pytest`, Chromium E2E, `go test` | **2.800+ testes** em 275+ arquivos Python + Imersão + suítes Go |
-| **Decisões de arquitetura** | Markdown com medições | **163 ADRs** em [docs/adr/](docs/adr/) |
+| **Decisões de arquitetura** | Markdown com medições | **166 ADRs** em [docs/adr/](docs/adr/) |
 
 ### Eficiência e qualidade medidas
 
@@ -270,16 +271,17 @@ Medições na máquina real (AMD Ryzen 5 8500G, Linux com Btrfs, 05/12/2026 apó
 
 Comparação factual pela documentação oficial (detalhes e fontes em [docs/matriz-comparativa.md](docs/matriz-comparativa.md)):
 
-| Capacidade | Hermes | OpenClaw | Zérvis (`v0.12.1`) |
+| Capacidade | Hermes | OpenClaw | Zérvis (`v0.13.0`) |
 |---|---|---|---|
-| Conversa por múltiplos mensageiros | ● Telegram, Discord, Slack, WhatsApp | ● +25 canais | ◐ Voz, painel, app Android e WhatsApp |
+| Conversa por múltiplos mensageiros | ● Telegram, Discord, Slack, WhatsApp | ● +25 canais | ◐ Voz, painel, app Android, WhatsApp e **Telegram** |
 | Voz local-first (ativação treinada, Live, interrupção) | ◐ provedores de voz | ◐ Talk Mode | ● pipeline completo local + app Android |
 | MCP Code Mode universal em sandbox (`bwrap` + *fail-closed*) | — | — | ● **-97,7% a -99,4%** de schema em todos os 10 provedores e qualquer MCP |
 | Controle visual do PC (local + remoto VPS → PC) | — | ◐ via node | ● Skydive (visão RAM, zoom 1:1) + `zervis-estacao` Go (~7 MB) |
 | Orquestração de sessões de código (4 agentes) | — | — | ● PTY isolado, `bwrap`/`seccomp`, worktree e conferência por testes |
 | Harness Corporativo multi-empresa no WhatsApp | — | — | ● grupos por setor, `.xlsx`/`.pdf`, aprovação, cotas e LGPD |
 | Navegador assistido + aprendizado de roteiros em lote | — | — | ● lado a lado, pausa/assunção, Cofre TOTP e repetição sem LLM |
-| Auditoria de todas as execuções (inclusive negadas) | ◐ | ◐ | ● `atividade.db` (SQLite) |
+| Auditoria e observabilidade por missão (timeline + replay) | ◐ | ◐ | ● `atividade.db` + aba **Missões** (passos, tempo, custo, replay — [ADR 0164](docs/adr/0164-observabilidade-por-missao.md)) |
+| Webhooks genéricos autenticados com filtro em código | ● hooks | ● hooks e webhooks | ● `POST /webhook/<slug>` (Bearer/HMAC, filtro determinístico — [ADR 0165](docs/adr/0165-webhooks-genericos.md)) |
 | Plugins rodando código de terceiros dentro do núcleo | ● | ● ClawHub | — de propósito (*fail-closed*) |
 
 Legenda: **●** nativo · **◐** parcial · **—** não tem.
@@ -311,7 +313,7 @@ CLI de operação: `zervis status`, `zervis doctor`, `zervis perfis`, `zervis up
 | [docs/04-arquitetura.md](docs/04-arquitetura.md) | Topologia de processos, FSM, cérebros, SQLite e contratos |
 | [docs/06-qualidade.md](docs/06-qualidade.md) | Regras de engenharia obrigatórias e porta de qualidade |
 | [docs/essencia.md](docs/essencia.md) | Invariantes de produto e segurança |
-| [docs/adr/](docs/adr/) | 163 registros de decisão arquitetural com medições |
+| [docs/adr/](docs/adr/) | 166 registros de decisão arquitetural com medições |
 | [docs/placar.md](docs/placar.md) | Avaliação de julgamento do cérebro e latência medida |
 | [docs/matriz-comparativa.md](docs/matriz-comparativa.md) | Comparação detalhada com Hermes e OpenClaw |
 | [docs/roteiro.md](docs/roteiro.md) | Próximos passos em ordem |
