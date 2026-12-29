@@ -2,7 +2,7 @@ import { anexar, atualizarArvore, carregarPasta } from "../modulos/arquivos-sess
 import { conectoresDaNovaSessao } from "../modulos/conectores-sessao.js";
 import { atualizarGrade, marcarGrade } from "../modulos/grade-sessoes.js";
 import { carregarPagina } from "../modulos/navegacao.js";
-import { divisor, larguraSalva } from "../modulos/paineis-sessao.js";
+import { divisor, larguraSalva, pedirTrocaSessao } from "../modulos/paineis-sessao.js";
 import { atualizarPermissao, rotuloSessao } from "../modulos/permissoes-sessao.js";
 import { abrirTerminal, travarAjustes } from "../modulos/terminal.js";
 import { GRUPOS_SESSOES, agruparProvedores, logoMarca } from "../modulos/logos.js";
@@ -117,8 +117,8 @@ function faixaLimite(sessao) {
 
 export async function trocarSessao(motor, conta, continuar) {
   const id = compartilhado.sessaoAberta;
-  const r = await api("sessao/trocar", { id, motor, conta, continuar });
-  if (compartilhado.sessaoAberta !== id) return;
+  const r = await pedirTrocaSessao(id, motor, conta, continuar);
+  if (!r || compartilhado.sessaoAberta !== id) return;
   toast(r.aviso);
   await Promise.all([abrirSessao(compartilhado.sessaoAberta), listaSessoes()]);
 }

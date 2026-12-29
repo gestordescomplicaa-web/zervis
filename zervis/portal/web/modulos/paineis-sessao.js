@@ -1,4 +1,5 @@
 import { compartilhado, carregadas } from "./estado.js";
+import { api } from "../painel.js";
 // Os painéis da sessão: os arquivos à vista ou não, e as larguras ajustáveis. A lista e os arquivos
 // têm uma alça na borda para arrastar (ou setas do teclado; duplo clique volta ao padrão). A largura
 // fica guardada neste navegador. Carregado com a página de sessões.
@@ -89,6 +90,23 @@ document.addEventListener("keydown", (ev) => {
   const sinal = PAINEIS[/** @type {"lista" | "explorador"} */ (alca.dataset.divisor)].lado === "esquerda" ? 1 : -1;
   ajustarLargura(alca, larguraAtual(alca) + sinal * (ev.key === "ArrowRight" ? 16 : -16));
 });
+
+/** Troca o agente; se for sessão protegida indo para o Antigravity, pede confirmação explícita.
+ * @param {string} id @param {string} motor @param {string} conta @param {boolean} continuar */
+export async function pedirTrocaSessao(id, motor, conta, continuar) {
+  try {
+    return await api("sessao/trocar", { id, motor, conta, continuar });
+  } catch (erro) {
+    if (motor !== "antigravity" || !String(erro?.message || "").includes("protegida indisponível no Antigravity")) {
+      throw erro;
+    }
+    const ok = window.confirm(
+      "Esta sessão é protegida (bubblewrap). O Antigravity usa o chaveiro do sistema e precisa rodar sem isolamento.\n\nDesligar a proteção desta sessão e trocar para o Antigravity?"
+    );
+    if (!ok) return null;
+    return await api("sessao/trocar", { id, motor, conta, continuar, desligar_protecao: true });
+  }
+}
 
 // Para o núcleo do painel (as ações, a navegação), que chama este módulo depois que ele carrega.
 Object.assign(carregadas, { mostrarExplorador });

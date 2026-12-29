@@ -1,14 +1,7 @@
-"""As sessões da oficina própria do Zé (docs/plano-oficina.md, fase 1; 09/10/2026).
-
-Cada sessão é um agente de código com nome, uma pasta (o projeto), um motor e a sua conversa,
-como os "bots" do Hermes. O motor Claude é o próprio Claude Code (o Agent SDK que o Zé já usa
-no cérebro), com as ferramentas de código, a pasta como diretório de trabalho e o CLAUDE.md do
-projeto. Funciona pela assinatura ou pela chave, sem o Orca.
-
-Regras herdadas do Hermes e do Orca: no máximo três trabalhando ao mesmo tempo, edição só dentro
-da pasta (`acceptEdits`), comandos por uma lista de proibidos, parar a qualquer momento,
-continuar depois (`resume`) e, opcionalmente, uma cópia isolada (git worktree, branch
-`ze/<id>`) para não mexer no projeto até o usuário aprovar.
+"""As sessões da oficina própria do Zé (docs/plano-oficina.md): cada sessão é um agente de
+código (Claude, Codex, Antigravity ou OpenCode) numa pasta/worktree, com no máximo três
+trabalhando ao mesmo tempo, lista de comandos proibidos, pausa, retomada (`resume`) e isolamento
+opcional (`bubblewrap`, ADR 0074).
 """
 
 import asyncio
@@ -473,14 +466,20 @@ class Sessoes:
     async def _trabalhar(self, s: Sessao, texto: str) -> None:
         await sessoes_envio._trabalhar(self, s, texto)
 
-    def trocar(self, id_: str, motor: str, conta_id: str = "") -> tuple[Sessao, str]:
+    def trocar(
+        self, id_: str, motor: str, conta_id: str = "", *, desligar_protecao: bool = False
+    ) -> tuple[Sessao, str]:
         with self._operacoes:
             self.fallback.cancelar(id_)
             self._consumir_eventos(id_)
-            return self._trocar(id_, motor, conta_id)
+            return self._trocar(id_, motor, conta_id, desligar_protecao=desligar_protecao)
 
-    def _trocar(self, id_: str, motor: str, conta_id: str) -> tuple[Sessao, str]:
-        return sessoes_envio._trocar(self, id_, motor, conta_id)
+    def _trocar(
+        self, id_: str, motor: str, conta_id: str, *, desligar_protecao: bool = False
+    ) -> tuple[Sessao, str]:
+        return sessoes_envio._trocar(
+            self, id_, motor, conta_id, desligar_protecao=desligar_protecao
+        )
 
     def modelos_da_sessao(self, s: Sessao, *, aguardar: bool = True) -> list[dict[str, Any]]:
         """Os modelos que a conta da sessão oferece (com a versão), para a escolha no painel."""

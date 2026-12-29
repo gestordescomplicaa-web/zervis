@@ -306,13 +306,20 @@ class Manutencao:
         self._gravar()
         return aviso
 
-    def trocar(self, id_: str, agente: str, conta: str = "") -> tuple[Sessao, str]:
+    def trocar(
+        self,
+        id_: str,
+        agente: str,
+        conta: str = "",
+        *,
+        desligar_protecao: bool = False,
+    ) -> tuple[Sessao, str]:
         """Troca conta ou agente na mesma cópia, preservando também os pedidos da manutenção."""
         if id_ != self.estado.sessao:
             raise SessaoErro("Abra a sessão atual de autodesenvolvimento para trocar o agente.")
         if self.atualizando():
             raise SessaoErro("Aguarde a atualização terminar para trocar o agente.")
-        sessao, aviso = self.sessoes.trocar(id_, agente, conta)
+        sessao, aviso = self.sessoes.trocar(id_, agente, conta, desligar_protecao=desligar_protecao)
         self.estado.agente = sessao.motor
         self._gravar()
         return sessao, aviso

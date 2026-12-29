@@ -264,7 +264,14 @@ async def _trabalhar(n: "Sessoes", s: ses.Sessao, texto: str) -> None:
             ses.log.exception("aviso do fim da sessão falhou")
 
 
-def _trocar(n: "Sessoes", id_: str, motor: str, conta_id: str) -> tuple[ses.Sessao, str]:
+def _trocar(
+    n: "Sessoes",
+    id_: str,
+    motor: str,
+    conta_id: str,
+    *,
+    desligar_protecao: bool = False,
+) -> tuple[ses.Sessao, str]:
     """Troca o agente ou a conta de uma sessão parada, sem perder a conversa (ADR 0016).
 
     Mesmo agente, outra conta: a conversa nativa é copiada para a pasta da conta nova e o
@@ -277,8 +284,11 @@ def _trocar(n: "Sessoes", id_: str, motor: str, conta_id: str) -> tuple[ses.Sess
     if motor not in ses.MOTORES:
         raise ses.SessaoErro(f"agente desconhecido: {motor}")
     cs = contas.Contas()
+    desligou_protecao = False
     if motor == "antigravity" and s.protegida:  # o login dele fica no chaveiro (ADR 0151)
-        raise ses.SessaoErro("Sessão protegida indisponível no Antigravity.")
+        if not desligar_protecao:
+            raise ses.SessaoErro("Sessão protegida indisponível no Antigravity.")
+        desligou_protecao = True
     try:
         nova = cs.achar(conta_id) if conta_id else cs.em_uso(motor)
     except contas.ContaErro as erro:
@@ -311,6 +321,7 @@ def _trocar(n: "Sessoes", id_: str, motor: str, conta_id: str) -> tuple[ses.Sess
         modelo=s.modelo if mantem else "",
         esforco=s.esforco if mantem else "",
         estado="parada",
+        protegida=False if desligou_protecao else s.protegida,
         limite=False,
         resumo="" if s.limite or "bateu o limite" in s.resumo else s.resumo,
     )
@@ -324,6 +335,8 @@ def _trocar(n: "Sessoes", id_: str, motor: str, conta_id: str) -> tuple[ses.Sess
         else "recebe a passagem do que já foi feito"
     )
     aviso = f"Agora com o {ses.NOMES_MOTORES[motor]} · {nova.nome}: {como}."
+    if desligou_protecao:
+        aviso += " Proteção da sessão desligada (o Antigravity usa o chaveiro do sistema)."
     n.anotar(id_, "sistema", aviso)
     return s, aviso
 

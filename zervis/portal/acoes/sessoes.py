@@ -279,8 +279,14 @@ class AcoesSessoes(Pagina):
                 "Não há limite confirmado nesta conta. Troque a conta sem reenviar o pedido."
             )
         trocar = self.n.manutencao.trocar if atual.origem == ORIGEM else self.n.sessoes.trocar
+        desligar = bool(dados.get("desligar_protecao"))
         s, aviso = self.painel._chamar(
-            lambda: trocar(id_, str(dados.get("motor", "")), str(dados.get("conta", "")))
+            lambda: trocar(
+                id_,
+                str(dados.get("motor", "")),
+                str(dados.get("conta", "")),
+                desligar_protecao=desligar,
+            )
         )
         if dados.get("continuar") and s.ultimo_pedido:
             s = self.painel._chamar(lambda: self.n.sessoes.continuar(id_))
