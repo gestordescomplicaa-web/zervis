@@ -224,9 +224,11 @@ class CatalogoCodeMode:
                     "name": NOME_EXECUTAR,
                     "description": (
                         "Executa um script Python curto em sandbox isolada (sem rede nem disco) "
-                        "com acesso às ferramentas via `mcp.<ferramenta>(arg=...)`. Ideal para "
-                        "encadear várias leituras, filtrar listas grandes, cruzar e somar dados "
-                        "com precisão em 1 única rodada. Atribua o retorno final a `resultado`."
+                        "com acesso às ferramentas via `mcp.<ferramenta>(arg=...)`. Retornos JSON "
+                        "já chegam decodificados como dict/list Python (não precisa `json.loads`). "
+                        "Ideal para encadear várias leituras, filtrar listas grandes, cruzar e "
+                        "somar dados com precisão em 1 única rodada. Atribua o retorno final a "
+                        "`resultado`."
                     ),
                     "parameters": {
                         "type": "object",
