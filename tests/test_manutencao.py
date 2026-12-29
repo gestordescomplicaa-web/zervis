@@ -73,10 +73,14 @@ class SessoesFalsas:
         self.enviados.append((id_, texto))
         return next(s for s in self.criadas if s.id == id_)
 
-    def trocar(self, id_: str, agente: str, conta: str = "") -> tuple[Sessao, str]:
+    def trocar(
+        self, id_: str, agente: str, conta: str = "", *, desligar_protecao: bool = False
+    ) -> tuple[Sessao, str]:
         s = self.ler(id_)
         if self.ocupada:
             raise SessaoErro("essa sessão está trabalhando")
+        if desligar_protecao:
+            s.protegida = False
         s.motor, s.conta = agente, conta
         return s, "Agente alterado."
 

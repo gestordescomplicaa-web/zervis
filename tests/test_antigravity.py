@@ -280,6 +280,27 @@ def test_sem_protecao_e_so_por_escolha(
         sessoes.ajustar_modelo(s.id, "gemini-inventado")
 
 
+def test_troca_manual_de_sessao_protegida_para_antigravity_exige_confirmacao(
+    sessoes: Sessoes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agy: dict[str, str | None]
+) -> None:
+    monkeypatch.setattr(sessoes, "protegida_disponivel", lambda: True)
+    pasta = str(tmp_path / "casa/projetos/loja")
+    protegida = sessoes.criar("Loja", pasta, motor="claude", protegida=True)
+    assert protegida.protegida is True
+
+    # Sem confirmação explícita (ex.: fallback automático), continua bloqueando
+    with pytest.raises(SessaoErro, match="protegida indisponível no Antigravity"):
+        sessoes.trocar(protegida.id, "antigravity")
+    assert sessoes.ler(protegida.id).protegida is True
+
+    # Com confirmação explícita da pessoa (`desligar_protecao=True`), desliga proteção e troca
+    trocada, aviso = sessoes.trocar(protegida.id, "antigravity", desligar_protecao=True)
+    assert trocada.motor == "antigravity"
+    assert trocada.protegida is False
+    assert "Proteção da sessão desligada" in aviso
+    assert sessoes.ler(protegida.id).protegida is False
+
+
 AGY_FALSO = """#!/bin/sh
 printf 'Welcome to the Antigravity CLI. You are currently not signed in.\\nSelect login method:\\n'
 read escolha

@@ -279,7 +279,12 @@ def ferramentas(sessoes: Sessoes | None) -> list[SdkMcpTool[Any]]:
                 if achada is None:
                     raise SessaoErro(f"não há conta {args['conta']} do {agente}")
                 conta = achada.id
-            return sessoes.trocar(sessoes.achar(str(args.get("sessao", ""))).id, agente, conta)
+            return sessoes.trocar(
+                sessoes.achar(str(args.get("sessao", ""))).id,
+                agente,
+                conta,
+                desligar_protecao=True,
+            )
 
         try:
             s, aviso = await asyncio.to_thread(fazer)
