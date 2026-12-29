@@ -124,11 +124,10 @@ jobs:
           echo "$navegador"
           timeout 120 "$navegador" --headless=new --dump-dom about:blank > /dev/null
 
-      - name: Painel e contratos no Chromium
+      - name: Painel no Chromium
         run: |
           set -o pipefail
-          uv run pytest -n 4 \
-            tests/test_painel_contratos.py \
+          uv run pytest -n 2 \
             tests/test_painel_apps.py \
             tests/test_painel_no_navegador.py 2>&1 | tee "$RUNNER_TEMP/check.log"
 
@@ -140,6 +139,42 @@ jobs:
           resumo="${resumo//'%'/'%25'}"
           resumo="${resumo//$'\n'/'%0A'}"
           echo "::error title=painel::${resumo:-sem detalhes no registro}"
+
+  contratos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.11.32"
+          enable-cache: true
+
+      - name: Dependências
+        run: uv sync --frozen
+
+      - name: Chromium
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          navegador=$(command -v chromium || command -v chromium-browser \
+            || command -v google-chrome || command -v google-chrome-stable)
+          echo "$navegador"
+          timeout 120 "$navegador" --headless=new --dump-dom about:blank > /dev/null
+
+      - name: Contratos do painel no Chromium
+        run: |
+          set -o pipefail
+          uv run pytest tests/test_painel_contratos.py 2>&1 | tee "$RUNNER_TEMP/check.log"
+
+      - name: Resumo da falha
+        if: failure()
+        run: |
+          resumo=$(grep -E '^(FAILED|ERROR) |^E  |rror|ZE_SEM_PULOS|SKIPPED' \
+            "$RUNNER_TEMP/check.log" | head -60 || true)
+          resumo="${resumo//'%'/'%25'}"
+          resumo="${resumo//$'\n'/'%0A'}"
+          echo "::error title=contratos::${resumo:-sem detalhes no registro}"
 
   imersivo:
     runs-on: ubuntu-24.04
@@ -166,7 +201,7 @@ jobs:
       - name: Modo imersivo no Chromium
         run: |
           set -o pipefail
-          ZE_TESTES_IMERSIVO=1 uv run pytest -q -n 3 tests/imersivo 2>&1 | tee "$RUNNER_TEMP/check.log"
+          make check-imersivo 2>&1 | tee "$RUNNER_TEMP/check.log"
 
       - name: Resumo da falha
         if: failure()
@@ -268,20 +303,21 @@ jobs:
   # Portão agregador com o mesmo nome exigido pela proteção da branch `master` (`context: "check"`).
   check:
     runs-on: ubuntu-24.04
-    needs: [qualidade, painel, imersivo, go-e-instalador]
+    needs: [qualidade, painel, contratos, imersivo, go-e-instalador]
     if: always()
     env:
       R_QUALIDADE: ${{ needs.qualidade.result }}
       R_PAINEL: ${{ needs.painel.result }}
+      R_CONTRATOS: ${{ needs.contratos.result }}
       R_IMERSIVO: ${{ needs.imersivo.result }}
       R_GO_INST: ${{ needs.go-e-instalador.result }}
     steps:
       - name: Conferir todos os portões
         run: |
-          for resultado in "$R_QUALIDADE" "$R_PAINEL" "$R_IMERSIVO" "$R_GO_INST"; do
+          for resultado in "$R_QUALIDADE" "$R_PAINEL" "$R_CONTRATOS" "$R_IMERSIVO" "$R_GO_INST"; do
             if [ "$resultado" != "success" ]; then
-              echo "::error::Portão falhou (qualidade=$R_QUALIDADE, painel=$R_PAINEL, imersivo=$R_IMERSIVO, go-e-instalador=$R_GO_INST)."
+              echo "::error::Portão falhou (qualidade=$R_QUALIDADE, painel=$R_PAINEL, contratos=$R_CONTRATOS, imersivo=$R_IMERSIVO, go-e-instalador=$R_GO_INST)."
               exit 1
             fi
           done
-          echo "Todos os 4 portões da CI passaram em paralelo."
+          echo "Todos os 5 portões da CI passaram em paralelo."
