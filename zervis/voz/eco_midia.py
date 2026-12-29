@@ -6,8 +6,17 @@ conhece a voz do próprio Zé, e `eco.py` (`n.voz.eco`) também só guardava a f
 
 Este módulo abre um monitor leve (`parec --device @DEFAULT_SINK@.monitor`, 16 kHz mono) apenas
 enquanto o Zé está ouvindo no PC local (microfone local ou voz pelo navegador do PC; fecha em
-repouso/INATIVO para zero custo, ADR 0156) e alimenta a mesma `eco.Referencia` espectral já
-provada em `eco.py` (62/62 ecos barrados e falas por cima aceitas).
+repouso/INATIVO para zero custo, ADR 0156) e compara os quadros ativos do microfone com a saída
+de áudio nas mesmas 4 faixas espectrais de `eco.py`:
+
+- apara o silêncio final antes da comparação (no Live, o Silero VAD fecha 0,25 a 0,8 s depois da
+  voz; no recorte, o `Segmentador` acrescenta 0,6 a 3 s de silêncio);
+- mede ganho, semelhança e sobra apenas nos quadros ativos do microfone, para que um portão de
+  ruído fechado (`omarchy_mic_fx` em -50 dB) não distorça o ganho em palavras soltas vazadas;
+- calibrado em gravação real (Dell WH1022 + `omarchy_mic_fx` + WebRTC APM do navegador):
+  vazamento contínuo ou rajada de 0,4 s dá semelhança 0,82 a 0,95 e sobra 4 a 13,7 dB; voz real
+  por cima (mesmo baixa a -41 dBFS ou palavra curta de 0,5 s) dá sobra >= 15,4 dB / semelhança
+  <= 0,74.
 
 Em VPS, contêineres ou máquinas sem PipeWire/PulseAudio, vira no-op silencioso.
 """
@@ -36,11 +45,24 @@ BYTES_QUADRO = 2560  # 80 ms em s16le mono
 DURACAO_QUADRO_S = BYTES_QUADRO / 2 / TAXA  # 0.08 s
 MONITOR_PADRAO = "@DEFAULT_SINK@.monitor"
 LIMIAR_SILENCIO = 32  # ~ -60 dBFS em int16: silêncio digital do fone não entra na referência
+LIMIAR_ATIVO_MIC = 64  # ~ -54 dBFS em int16: quadros de silêncio no fim (VAD/gate) são aparados
+PISO_ATIVO_DB = 33.0  # acima do piso de silêncio digital em eco._faixas (10*log10(1e3) = 30 dB)
+MINIMO_QUADROS_ATIVOS = 18  # 0,36 s de áudio ativo mínimo (pega palavra solta sem falso positivo)
+QUADROS_CURTO = 40  # abaixo de 0,8 s ativo, exige margem mais rígida para evitar falso positivo
+MAX_QUADROS_FIM = round(eco.FIM_S * TAXA / eco.QUADRO)  # últimos 1,2 s ativos (60 quadros de 20 ms)
+ANTES_MIDIA_S = 0.8  # cobre fone USB (40 ms), PipeWire FX (140 ms), Chrome (160 ms) e Bluetooth
+ANTES_CURTO_S = 0.4  # em rajada curta (< 0,8 s), limita busca de atraso para não casar sílabas
+DEPOIS_MIDIA_S = 0.12  # `parec` lê junto com a saída; só tolera jitter de buffer
+SEMELHANCA_MINIMA = 0.78
+SEMELHANCA_CURTA = 0.81
+SOBRA_MAXIMA_DB = 14.5
+SOBRA_CURTA_DB = 12.5
 JANELA_MIC_S = (
     10.0  # histórico circular do microfone para alinhar FalaAoVivo/recorte com fim_fala_em
 )
-JANELA_AVALIACAO_S = 3.0  # janela máxima avaliada no fim da fala
-MINIMO_AVALIACAO_BYTES = int(eco.FIM_S * TAXA * 2)  # 1,2 s mínimo para eco.julgar()
+JANELA_AVALIACAO_S = 3.0  # janela ativa máxima avaliada
+FOLGA_SILENCIO_S = 1.5  # margem extra puxada do histórico antes de aparar o silêncio do VAD
+MINIMO_AVALIACAO_BYTES = MINIMO_QUADROS_ATIVOS * eco.QUADRO * 2
 
 
 def _socket_audio() -> str:
@@ -51,6 +73,66 @@ def _disponivel() -> bool:
     if os.environ.get("ZERVIS_SEM_MONITOR_MIDIA", "").strip() == "1":
         return False
     return Path("/usr/bin/parec").is_file() and Path(_socket_audio()).exists()
+
+
+def _aparar_silencio_final(microfone: bytes, fim: float) -> tuple[bytes, float]:
+    """Remove quadros finais de 20 ms abaixo do piso de atividade e recua `fim` na mesma medida."""
+    amostras = np.frombuffer(microfone[: len(microfone) // 2 * 2], dtype="<i2")
+    n = len(amostras) // eco.QUADRO
+    if n == 0:
+        return b"", fim
+    quadros = amostras[: n * eco.QUADRO].reshape(n, eco.QUADRO)
+    picos = np.max(np.abs(quadros), axis=1)
+    ultimo = n
+    while ultimo > 0 and int(picos[ultimo - 1]) < LIMIAR_ATIVO_MIC:
+        ultimo -= 1
+    if ultimo == 0:
+        return b"", fim
+    cortado_s = (n - ultimo) * eco.QUADRO / TAXA
+    return quadros[:ultimo].tobytes(), fim - cortado_s
+
+
+def julgar_midia(microfone: bytes, referencia: eco.Amostras) -> eco.Veredito | None:
+    """Compara os quadros ativos do microfone com a saída de mídia nas 4 faixas de `eco.py`."""
+    m = eco._faixas(np.frombuffer(microfone, dtype="<i2").astype(np.float64))
+    r = eco._faixas(referencia.astype(np.float64) * 32768)
+    antes = round(ANTES_MIDIA_S * TAXA / eco.QUADRO)
+    depois = round(DEPOIS_MIDIA_S * TAXA / eco.QUADRO)
+    if len(m) < MINIMO_QUADROS_ATIVOS or len(r) < len(m) + antes:
+        return None
+    ativos = m.max(axis=1) > PISO_ATIVO_DB
+    n_ativos = int(ativos.sum())
+    if n_ativos < MINIMO_QUADROS_ATIVOS:
+        return None
+    curto = n_ativos < QUADROS_CURTO
+    max_atraso = round(ANTES_CURTO_S * TAXA / eco.QUADRO) if curto else antes
+    idx = np.flatnonzero(ativos)
+    ultimos = idx[-MAX_QUADROS_FIM:]
+    melhor: tuple[float, Any] | None = None
+    for atraso in range(-min(depois, len(r) - len(m) - antes), max_atraso + 1):
+        inicio = antes - atraso
+        alinhada = r[inicio : inicio + len(m)]
+        if len(alinhada) < len(m):
+            continue
+        sem = eco._correlacao(m[idx], alinhada[idx])
+        if melhor is None or sem > melhor[0]:
+            melhor = (sem, alinhada)
+    if melhor is None:
+        return None
+    alinhada = melhor[1]
+    ma, ra = m[idx], alinhada[idx]
+    soando = ra > np.percentile(ra, 20, axis=0) + 4
+    diferenca = np.where(soando, ma - ra, np.nan)
+    ganho = np.nan_to_num(np.nanmedian(diferenca, axis=0), nan=float(np.median(ma - ra)))
+    piso = np.percentile(ma, 10, axis=0) + 3
+    esperado = np.maximum(alinhada + ganho, piso)
+    sobra = (m[ultimos] - esperado[ultimos]).max(axis=1)
+    sem_fim = eco._correlacao(m[ultimos], alinhada[ultimos])
+    sobra_db = float(np.percentile(sobra, 90))
+    sem_min = SEMELHANCA_CURTA if curto else SEMELHANCA_MINIMA
+    sobra_max = SOBRA_CURTA_DB if curto else SOBRA_MAXIMA_DB
+    eh_eco = sem_fim >= sem_min and sobra_db < sobra_max
+    return eco.Veredito(eh_eco, round(sem_fim, 3), round(sobra_db, 1))
 
 
 class MonitorMidia:
@@ -176,16 +258,20 @@ class MonitorMidia:
         if not microfone:
             return None
         fim_real = self.relogio() if fim is None else fim
+        trecho, fim_ativo = _aparar_silencio_final(microfone, fim_real)
         max_bytes = int(JANELA_AVALIACAO_S * TAXA * 2)
-        trecho = microfone[-max_bytes:] if len(microfone) > max_bytes else microfone
+        if len(trecho) > max_bytes:
+            trecho = trecho[-max_bytes:]
         if len(trecho) < MINIMO_AVALIACAO_BYTES:
-            # Trecho curto (ex.: frase rápida): completa com o histórico imediato para 1,2 s+
-            extra = self.trecho_microfone(fim_real, duracao_s=2.0)
-            if len(extra) >= MINIMO_AVALIACAO_BYTES:
-                trecho = extra
-            else:
+            extra = self.trecho_microfone(fim_real, duracao_s=JANELA_AVALIACAO_S)
+            trecho, fim_ativo = _aparar_silencio_final(extra, fim_real)
+            if len(trecho) < MINIMO_AVALIACAO_BYTES:
                 return None
-        return self.referencia.avaliar(trecho, fim_real)
+        inicio = fim_ativo - len(trecho) / 2 / TAXA
+        referencia = self.referencia.trecho(inicio - ANTES_MIDIA_S, fim_ativo + DEPOIS_MIDIA_S)
+        if referencia is None or not np.any(referencia):
+            return None
+        return julgar_midia(trecho, referencia)
 
     def avaliar_recorte(
         self, microfone: bytes, fim_fala_em: float | None = None
@@ -203,15 +289,20 @@ class MonitorMidia:
             trecho = self.trecho_microfone(fim_fala_em, duracao_s=JANELA_AVALIACAO_S)
         return self.avaliar(trecho, fim=fim_fala_em)
 
-    def avaliar_live(self, fim_fala_em: float) -> eco.Veredito | None:
-        """Verifica se a fala recém-fechada no modo Ao Vivo (terminada em `fim_fala_em`) é
-        vazamento de áudio do navegador/sistema no headset."""
-        if fim_fala_em <= 0:
-            return None
-        trecho = self.trecho_microfone(fim_fala_em, duracao_s=JANELA_AVALIACAO_S)
+    def avaliar_live(
+        self, fim_fala_em: float, fechado_em: float | None = None
+    ) -> eco.Veredito | None:
+        """Verifica se a fala recém-fechada no modo Ao Vivo é vazamento de mídia do PC.
+        Protege contra `fim_fala_em` antigo (quando o VAD não alternou no turno curto) e apara
+        a cauda de silêncio do Silero (0,25 a 0,8 s) antes de comparar."""
+        ancora = fechado_em if fechado_em and fechado_em > 0 else self.relogio()
+        fim = fim_fala_em
+        if fim <= 0 or abs(ancora - fim) > JANELA_MIC_S / 2:
+            fim = ancora
+        trecho = self.trecho_microfone(fim, duracao_s=JANELA_AVALIACAO_S + FOLGA_SILENCIO_S)
         if len(trecho) < MINIMO_AVALIACAO_BYTES:
             return None
-        return self.referencia.avaliar(trecho, fim_fala_em)
+        return self.avaliar(trecho, fim=fim)
 
 
 PADRAO = MonitorMidia()

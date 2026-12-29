@@ -272,3 +272,66 @@ def test_recorte_pelo_botao_nao_e_bloqueado_pelo_monitor(
     assert n.transcrevendo is not None
     n.transcrevendo.result(timeout=2)
     assert len(transcreveu) == 1
+
+
+def test_live_apara_silencio_final_do_silero_e_recupera_fim_fala_antigo(
+    nucleo: NucleoCronometrado, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mesmo quando o Silero fecha 0,6 s após a fala (cauda de silêncio) ou `fim_fala_em` veio
+    de um turno antigo, `avaliar_live` apara o silêncio e bloqueia o vazamento."""
+    n = nucleo
+    fim_voz = 10.0
+    silencio_s = 0.65
+    fechado = fim_voz + silencio_s
+    video = _fala_banda_cheia(81, 6.0)
+    vazamento = no_microfone(video)[int(2.0 * TAXA) : int(5.0 * TAXA)]
+    mic_com_cauda = np.concatenate([vazamento, np.zeros(int(silencio_s * TAXA))])
+
+    monitor = MonitorMidia(relogio=lambda: fechado)
+    _alimentar_cenario(monitor, video, mic_com_cauda, inicio_midia=5.0, fim_mic=fechado)
+    monkeypatch.setattr(n, "eco_midia", monitor, raising=False)
+    n._fonte = SimpleNamespace(do_app=False, conectada=True)
+    acompanhados: list[tuple[bool, int]] = []
+    n.live = SimpleNamespace(  # type: ignore[assignment]
+        ativo=True,
+        acompanhar=lambda acabou, vistos: acompanhados.append((acabou, vistos)),
+    )
+    monkeypatch.setattr(
+        n.maquina, "tratar", lambda ev, _t: pytest.fail(f"não deveria acionar o cérebro: {ev}")
+    )
+
+    # Caso 1: `fim_fala_em` inclui a cauda de silêncio do Silero
+    ouvir.tratar(n, e.FalaAoVivo("vídeo com pausa", fim_fala_em=fechado, fechado_em=fechado))
+    assert acompanhados == [(True, 1)]
+
+    # Caso 2: `fim_fala_em` obsoleto (de 2 minutos atrás) -> cai para `fechado_em`
+    ouvir.tratar(n, e.FalaAoVivo("palavra solta", fim_fala_em=fechado - 120.0, fechado_em=fechado))
+    assert acompanhados == [(True, 1), (True, 2)]
+
+
+def test_rajada_curta_com_portao_fechado_e_bloqueada_mas_palavra_da_pessoa_passa() -> None:
+    """Portão de ruído (`omarchy_mic_fx`) fechado antes e depois de uma palavra vazada de 0,5 s
+    não engana o cálculo de ganho; já uma palavra real de 0,5 s da pessoa passa."""
+    agora = 10.0
+    video = _fala_banda_cheia(91, 6.0)
+    vaz = no_microfone(video)[int(2.0 * TAXA) : int(5.0 * TAXA)]
+
+    # Apenas 0,5 s vazaram pelo portão (-50 dB), cercados por silêncio digital
+    rajada = np.zeros(len(vaz), dtype=np.float64)
+    fim_rajada = int(2.6 * TAXA)
+    rajada[fim_rajada - int(0.5 * TAXA) : fim_rajada] = vaz[
+        fim_rajada - int(0.5 * TAXA) : fim_rajada
+    ]
+    m_eco = MonitorMidia(relogio=lambda: agora)
+    _alimentar_cenario(m_eco, video, rajada, inicio_midia=5.0, fim_mic=agora)
+    v_eco = m_eco.avaliar_live(agora, agora)
+    assert v_eco is not None and v_eco.eco, v_eco
+
+    # Palavra real de 0,5 s da pessoa enquanto o mesmo vídeo toca no fone -> aceita
+    palavra = np.zeros(len(vaz), dtype=np.float64)
+    voz_real = _fala_banda_cheia(99, 0.5) * 0.5
+    palavra[fim_rajada - len(voz_real) : fim_rajada] = voz_real
+    m_voz = MonitorMidia(relogio=lambda: agora)
+    _alimentar_cenario(m_voz, video, palavra, inicio_midia=5.0, fim_mic=agora)
+    v_voz = m_voz.avaliar_live(agora, agora)
+    assert v_voz is None or not v_voz.eco, v_voz
