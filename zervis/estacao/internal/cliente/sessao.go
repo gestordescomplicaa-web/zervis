@@ -244,6 +244,7 @@ func ConectarUmaVez(ctx context.Context, cfg Config, drv driver.Driver) error {
 			}
 			res, err := driver.Despachar(drv, msg.Acao, msg.Args)
 			if err != nil {
+				log.Printf("acao %s -> erro: %v", msg.Acao, err)
 				erroJSON, _ := json.Marshal(map[string]any{
 					"tipo":     "erro",
 					"id":       msg.ID,

@@ -20,6 +20,7 @@ const cmdTimeout = 8 * time.Second
 
 type driverLinux struct {
 	hyprland bool
+	hyprLua  bool
 	wayland  bool
 }
 
@@ -28,7 +29,48 @@ func Novo() Driver {
 	_, temHypr := exec.LookPath("hyprctl")
 	hypr := temHypr == nil && os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") != ""
 	wayland := hypr || os.Getenv("WAYLAND_DISPLAY") != ""
-	return &driverLinux{hyprland: hypr, wayland: wayland}
+	d := &driverLinux{hyprland: hypr, wayland: wayland}
+	d.garantirSocketYdotool()
+	return d
+}
+
+func (d *driverLinux) garantirSocketYdotool() {
+	if os.Getenv("YDOTOOL_SOCKET") != "" {
+		return
+	}
+	candidatos := []string{
+		filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), ".ydotool_socket"),
+		fmt.Sprintf("/run/user/%d/.ydotool_socket", os.Getuid()),
+		"/tmp/.ydotool_socket",
+	}
+	for _, c := range candidatos {
+		if c == "" || c == ".ydotool_socket" {
+			continue
+		}
+		if _, err := os.Stat(c); err == nil {
+			_ = os.Setenv("YDOTOOL_SOCKET", c)
+			return
+		}
+	}
+}
+
+func (d *driverLinux) hyprDispatch(luaExpr string, legacyArgs ...string) error {
+	if d.hyprLua {
+		_, err := rodar("", "hyprctl", "dispatch", luaExpr)
+		return err
+	}
+	args := append([]string{"dispatch"}, legacyArgs...)
+	out, err := rodar("", "hyprctl", args...)
+	if err == nil {
+		return nil
+	}
+	texto := strings.ToLower(out + " " + err.Error())
+	if strings.Contains(texto, "hl.dispatch") || strings.Contains(texto, "lua") || strings.Contains(texto, "exit status 7") {
+		d.hyprLua = true
+		_, errLua := rodar("", "hyprctl", "dispatch", luaExpr)
+		return errLua
+	}
+	return err
 }
 
 func tem(bin string) bool {
@@ -250,7 +292,8 @@ func (d *driverLinux) FocarJanela(alvo string) (*Janela, error) {
 		return nil, fmt.Errorf("janela %q não encontrada", alvo)
 	}
 	if d.hyprland {
-		if _, err := rodar("", "hyprctl", "dispatch", "focuswindow", "address:"+escolhida.ID); err != nil {
+		lua := fmt.Sprintf(`hl.dsp.focus({window="address:%s"})`, escolhida.ID)
+		if err := d.hyprDispatch(lua, "focuswindow", "address:"+escolhida.ID); err != nil {
 			return nil, err
 		}
 		return escolhida, nil
@@ -293,11 +336,8 @@ func (d *driverLinux) PosicaoCursor() (int, int, bool) {
 
 func (d *driverLinux) Mover(x, y int) error {
 	if d.hyprland {
-		if _, err := rodar("", "hyprctl", "dispatch", "hl.dsp.cursor.move", fmt.Sprintf("%d %d", x, y)); err == nil {
-			return nil
-		}
-		_, err := rodar("", "hyprctl", "dispatch", "movecursor", strconv.Itoa(x), strconv.Itoa(y))
-		return err
+		lua := fmt.Sprintf("hl.dsp.cursor.move({x=%d, y=%d})", x, y)
+		return d.hyprDispatch(lua, "movecursor", strconv.Itoa(x), strconv.Itoa(y))
 	}
 	if d.wayland {
 		_, err := rodar("", "ydotool", "mousemove", "--absolute", "-x", strconv.Itoa(x), "-y", strconv.Itoa(y))
@@ -414,6 +454,21 @@ func (d *driverLinux) Tecla(nome string) error {
 	return err
 }
 
+func modWtype(m string) string {
+	switch strings.ToLower(strings.TrimSpace(m)) {
+	case "super", "meta", "win", "logo":
+		return "logo"
+	case "control", "ctrl":
+		return "ctrl"
+	case "alt", "altgr":
+		return "alt"
+	case "shift":
+		return "shift"
+	default:
+		return strings.ToLower(strings.TrimSpace(m))
+	}
+}
+
 func (d *driverLinux) Atalho(teclas []string) error {
 	if len(teclas) == 0 {
 		return errors.New("atalho vazio")
@@ -423,11 +478,11 @@ func (d *driverLinux) Atalho(teclas []string) error {
 		mods := teclas[:len(teclas)-1]
 		ultima := teclas[len(teclas)-1]
 		for _, m := range mods {
-			args = append(args, "-M", strings.ToLower(m))
+			args = append(args, "-M", modWtype(m))
 		}
 		args = append(args, "-k", ultima)
 		for i := len(mods) - 1; i >= 0; i-- {
-			args = append(args, "-m", strings.ToLower(mods[i]))
+			args = append(args, "-m", modWtype(mods[i]))
 		}
 		_, err := rodar("", "wtype", args...)
 		return err
@@ -438,8 +493,8 @@ func (d *driverLinux) Atalho(teclas []string) error {
 
 func (d *driverLinux) AbrirApp(nome string) error {
 	if d.hyprland {
-		_, err := rodar("", "hyprctl", "dispatch", "exec", nome)
-		return err
+		appJSON, _ := json.Marshal(nome)
+		return d.hyprDispatch(fmt.Sprintf("hl.dsp.exec_cmd(%s)", string(appJSON)), "exec", nome)
 	}
 	cmd := exec.Command(nome)
 	return cmd.Start()
@@ -447,8 +502,19 @@ func (d *driverLinux) AbrirApp(nome string) error {
 
 func (d *driverLinux) IrWorkspace(alvo string) error {
 	if d.hyprland {
-		_, err := rodar("", "hyprctl", "dispatch", "workspace", alvo)
-		return err
+		destino := strings.TrimSpace(alvo)
+		switch destino {
+		case "+1":
+			destino = "r+1"
+		case "-1":
+			destino = "r-1"
+		}
+		wsLua := destino
+		if _, err := strconv.Atoi(destino); err != nil {
+			raw, _ := json.Marshal(destino)
+			wsLua = string(raw)
+		}
+		return d.hyprDispatch(fmt.Sprintf("hl.dsp.focus({workspace=%s})", wsLua), "workspace", destino)
 	}
 	return errors.New("troca de workspace suportada apenas no Hyprland")
 }
@@ -457,26 +523,28 @@ func (d *driverLinux) Maximizar() error {
 	if !d.hyprland {
 		return errors.New("maximizar nativo suportado apenas no Hyprland")
 	}
-	if _, err := rodar("", "hyprctl", "dispatch", "hl.dsp.window.fullscreen", "1"); err == nil {
-		return nil
-	}
-	_, err := rodar("", "hyprctl", "dispatch", "fullscreen", "1")
-	return err
+	return d.hyprDispatch(`hl.dsp.window.fullscreen({mode="maximized", action="toggle"})`, "fullscreen", "1")
 }
 
 func (d *driverLinux) Redimensionar(largura, altura int) error {
 	if !d.hyprland {
 		return errors.New("redimensionar nativo suportado apenas no Hyprland")
 	}
-	alvo := fmt.Sprintf("exact %d %d", largura, altura)
-	if _, err := rodar("", "hyprctl", "dispatch", "hl.dsp.window.resize", alvo); err == nil {
-		_, _ = rodar("", "hyprctl", "dispatch", "hl.dsp.window.center")
-		return nil
+	if largura < 320 {
+		largura = 320
+	} else if largura > 3840 {
+		largura = 3840
 	}
-	if _, err := rodar("", "hyprctl", "dispatch", "resizeactive", "exact", strconv.Itoa(largura), strconv.Itoa(altura)); err != nil {
+	if altura < 240 {
+		altura = 240
+	} else if altura > 2160 {
+		altura = 2160
+	}
+	lua := fmt.Sprintf("hl.dsp.window.resize({x=%d, y=%d, relative=false})", largura, altura)
+	if err := d.hyprDispatch(lua, "resizeactive", "exact", strconv.Itoa(largura), strconv.Itoa(altura)); err != nil {
 		return err
 	}
-	_, _ = rodar("", "hyprctl", "dispatch", "centerwindow")
+	_ = d.hyprDispatch("hl.dsp.window.center()", "centerwindow")
 	return nil
 }
 
