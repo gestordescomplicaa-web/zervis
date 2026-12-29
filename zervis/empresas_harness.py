@@ -242,7 +242,7 @@ def criar_cerebro_grupo(
             chave = rapido.ler_chave(info.chave_motor, "") or ""
             if chave:
                 return api_brain.ApiBrain(
-                    prov, mod or info.modelo_padrao, pasta_estado, chave, **comuns
+                    prov, mod or info.modelo_padrao, pasta_estado, chave, limiar_codigo=10, **comuns
                 )
             return None
         if pid == "antigravity" and agy.instalado():
