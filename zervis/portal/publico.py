@@ -21,6 +21,7 @@ from typing import Any
 
 PREFIXO = "/publico/"
 AVISOS = "/instagram/webhook"  # o mesmo `redes.instagram_webhook.CAMINHO`
+PREFIXO_WEBHOOK = "/webhook/"  # webhooks genéricos autenticados (ADR 0165)
 MAXIMO_AVISO = 64 * 1024
 PRAZO_S = 15 * 60.0
 TIPOS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".mp4": "video/mp4"}
@@ -102,12 +103,29 @@ def e_publico(caminho: str) -> bool:
     return caminho.startswith(PREFIXO) or caminho == AVISOS
 
 
+def e_post_publico(caminho: str) -> bool:
+    """Rotas POST acessíveis externamente sem sessão do painel (Meta e webhooks autenticados)."""
+    return caminho == AVISOS or caminho.startswith(PREFIXO_WEBHOOK)
+
+
 def responder(pedido: Any, metodo: str) -> None:
-    """O GET de um link público (o arquivo, pelo segredo do link, dentro do prazo, ADR 0093) e o
-    GET e o POST dos avisos do Instagram (ADR 0122). `pedido` é o tratador do painel."""
+    """O GET de um link público (o arquivo, pelo segredo do link, dentro do prazo, ADR 0093),
+    os avisos do Instagram (ADR 0122) e os webhooks genéricos (ADR 0165)."""
+    from zervis import webhooks
     from zervis.redes import instagram_webhook
 
     caminho, _, consulta = str(pedido.path).partition("?")
+    if caminho.startswith(PREFIXO_WEBHOOK) and metodo == "POST":
+        tamanho = int(pedido.headers.get("Content-Length") or 0)
+        if tamanho > webhooks.MAX_CORPO:
+            pedido._json(413, {"erro": "payload grande demais"})
+            return
+        corpo = pedido.rfile.read(tamanho)
+        slug = caminho.removeprefix(PREFIXO_WEBHOOK).strip("/")
+        cabecalhos = {k: v for k, v in pedido.headers.items()}
+        status, resp = webhooks.PADRAO.receber(slug, corpo, cabecalhos)
+        pedido._json(status, resp)
+        return
     if caminho != AVISOS:
         achado = PADRAO.arquivo(caminho)
         if achado is None:

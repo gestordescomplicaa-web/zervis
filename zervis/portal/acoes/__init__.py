@@ -38,6 +38,7 @@ from zervis.portal.acoes.prospeccao import AcoesProspeccao
 from zervis.portal.acoes.sessoes import AcoesSessoes
 from zervis.portal.acoes.tela_tv import AcoesTelaTV
 from zervis.portal.acoes.voz import AcoesVoz
+from zervis.portal.acoes.webhooks import AcoesWebhooks
 from zervis.portal.servidor import Escrita, Fluxo, Leitura, PedidoInvalido
 
 
@@ -75,6 +76,7 @@ class Acoes:
             AcoesAbertura,
             AcoesNavegador,
             AcoesDesktop,
+            AcoesWebhooks,
         ):
             pagina = tipo(
                 self, Servicos({nome: partial(getattr, nucleo, nome) for nome in tipo.dependencias})
@@ -117,6 +119,7 @@ class Acoes:
             "memoria": self.memoria,
             "skills/agentes": skills_dos_agentes,
             "automacoes": self.automacoes,
+            "webhooks": self.webhooks,
             "foco": self.foco,
             "sessoes": self.sessoes,
             "pastas": self.pastas,
@@ -183,6 +186,10 @@ class Acoes:
             "voz/evento": self.evento_voz,
             "atividade/registro": self.registro_tecnico,
             "atividade/repetir": self.repetir_missao,
+            "webhooks/salvar": self.salvar_webhook,
+            "webhooks/alternar": self.alternar_webhook,
+            "webhooks/remover": self.remover_webhook,
+            "webhooks/testar": self.testar_webhook,
             "ze/melhorias": self.melhorias,
             "ze/diagnosticar": self.diagnosticar,
             "ze/manutencao": self.manutencao,

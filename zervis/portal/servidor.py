@@ -711,7 +711,7 @@ class Portal:
                 if caminho == "/sessoes/permissao":
                     self._permissao_da_sessao()
                     return
-                if caminho == publico.AVISOS:
+                if publico.e_post_publico(caminho):
                     publico.responder(self, "POST")
                     return
                 if caminho.startswith(f"/{CONECTORES}/"):

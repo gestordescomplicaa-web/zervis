@@ -215,6 +215,7 @@
     ]
   },
   "automacoes": {
+    "Agenda": [],
     "Editar": [],
     "Editar (2)": [],
     "Editar (3)": [],
@@ -222,7 +223,8 @@
     "Remover": [],
     "Remover (2)": [],
     "Remover (3)": [],
-    "Remover (4)": []
+    "Remover (4)": [],
+    "Webhooks": []
   },
   "camera": {
     "Procurar na rede": [
