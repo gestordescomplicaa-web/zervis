@@ -4,12 +4,13 @@
   <p><strong>Assistente operacional local-first por voz para Linux e VPS — com controle do PC (Skydive), agentes de código, navegador RPA e gestão de empresas no WhatsApp.</strong></p>
   <p>Orquestra sessões de código com conferência automática por testes, opera seu computador localmente ou a partir de uma VPS, aprende roteiros de navegador em lote e gere grupos corporativos no WhatsApp — sempre com política única de segurança <em>fail-closed</em>.</p>
   <p>
+    <a href="#em-resumo">Em resumo</a> ·
     <a href="#na-prática">Na prática</a> ·
     <a href="#começar-rápido">Começar rápido</a> ·
     <a href="#arquitetura-e-pilares-de-engenharia">Arquitetura</a> ·
     <a href="#núcleo-vs-módulos">Núcleo vs. Módulos</a> ·
     <a href="#em-números-e-eficiência-medida">Eficiência medida</a> ·
-    <a href="docs/adr/">162 ADRs</a>
+    <a href="docs/adr/">163 ADRs</a>
   </p>
   <p>
     <a href="LICENSE"><img alt="Licença AGPL-3.0-or-later" src="https://img.shields.io/badge/licen%C3%A7a-AGPL--3.0--or--later-45c6d8?style=flat-square"></a>
@@ -19,7 +20,18 @@
   </p>
 </div>
 
-> **O problema que o Zérvis resolve:** assistentes de IA costumam ficar presos a uma janela de chat, misturam credenciais entre clientes, executam ações sem auditoria ou exigem infraestrutura na nuvem de terceiros. O Zérvis roda no seu Linux ou na sua VPS usando suas próprias contas (**10 provedores oficiais**, incluindo Claude, Codex, Antigravity/Google, OpenCode, Gemini 3 API, Anthropic API, OpenAI API, OpenRouter, OmniRoute e Ollama local) com **Switch Auto**, teto mensal de API e aprovação explícita antes de efeitos colaterais.
+## Em resumo
+
+O **Zérvis** é um assistente pessoal e operacional que roda no **seu Linux ou na sua VPS**, usando as IAs que você já tem (assinaturas ou chaves de API). Em poucas linhas, o que ele faz por você:
+
+- **Conversa por voz em tempo real** no PC, navegador ou celular Android (até com a tela bloqueada), podendo ser interrompido no meio da frase.
+- **Opera seu computador (Skydive)** — vê a tela, abre programas, clica, digita e arrasta janelas localmente **ou direto da sua VPS para o seu PC** sem instalar nada no computador (`zervis-estacao`, ~7 MB).
+- **Orquestra agentes de código** (Claude Code, Codex, Antigravity e OpenCode) em cópias Git isoladas, roda testes, vigia PRs/CI e só te avisa quando terminar conferido.
+- **Automatiza o navegador (RPA)** lado a lado com você: grava e aprende roteiros para repetir tarefas em lote (planilhas CSV/Excel) **sem gastar tokens por linha**, pausando quando você clicar em **Assumir**.
+- **Atende WhatsApp pessoal e grupos de empresas** — fila anti-ban em Go, transcrição de áudio, leitura de `.xlsx`/`.csv`/`.pdf`, permissões por setor, cota semanal e LGPD.
+- **Conecta qualquer ferramenta (MCP + 2.000+ apps Composio) com MCP Code Mode universal** — comprime centenas de ferramentas MCP para apenas **2** dentro de sandbox `bubblewrap` (até **-99,4%** de schema medido), filtrando e calculando dados em Python com aprovação explícita antes de qualquer ação sensível.
+
+> **Por que construir assim:** assistentes comuns ficam presos a uma janela de chat, misturam credenciais entre clientes, gastam dezenas de milhares de tokens repetindo schemas de ferramentas ou executam ações sem auditoria. O Zérvis roda na sua máquina ou VPS com **10 provedores oficiais** (Claude, Codex, Antigravity/Google, OpenCode, Gemini 3 API, Anthropic API, OpenAI API, OpenRouter, OmniRoute e Ollama local), **Switch Auto**, teto mensal de API e segurança *fail-closed* por código.
 
 ---
 
@@ -123,7 +135,7 @@ Guia completo em [docs/vps.md](docs/vps.md). Para a VPS operar a tela, o mouse e
 
 ## Arquitetura e pilares de engenharia
 
-O Zérvis é mantido com disciplina de engenharia de sistemas: **162 ADRs** documentando decisões com medições reais antes de otimizar ou reescrever.
+O Zérvis é mantido com disciplina de engenharia de sistemas: **163 ADRs** documentando decisões com medições reais antes de otimizar ou reescrever.
 
 1. **Processos isolados por ciclo de vida (`systemd --user` ou `tini` no Docker).**
    Reiniciar o Zé não interrompe agentes trabalhando nem derruba o WhatsApp: os PTYs das sessões vivem no supervisor `zervis-oficina` via Unix socket ([ADR 0068](docs/adr/0068-supervisor-das-sessoes.md)), o WhatsApp nativo roda à parte em `zervis-atendimento` + `WaCalls` em Go ([ADR 0031](docs/adr/0031-atendimento-whatsapp-e-telefonia.md)) e o acesso externo HTTPS fica isolado em `zervis-tunel` (`cloudflared`).
@@ -134,8 +146,8 @@ O Zérvis é mantido com disciplina de engenharia de sistemas: **162 ADRs** docu
    - **Rastreio de entrada externa ("turno de fora", [ADR 0073](docs/adr/0073-entrada-de-fora.md)):** texto lido da web, e-mail, sessões ou mensagens é tratado estritamente como dado — qualquer ação com efeito depois disso exige aprovação explícita.
    - **Controle do PC em duas camadas ([ADR 0162](docs/adr/0162-ponte-skydive-estacao.md)):** permissão explícita com TTL, `VigiaDeriva`, catálogo fechado de ações RPC (nunca shell livre pela ponte) e bloqueio local de janelas sensíveis (cofres de senha, `polkit`, bancos) e atalhos destrutivos tanto na Central quanto na Estação.
    - **Superfície mínima:** serviços escutam apenas em `127.0.0.1` com token por instância, proteção contra DNS rebinding, CSP estrito, TOTP no acesso remoto, segredos `0600` fora dos bancos SQLite e Docker endurecido (`cap_drop: ALL`, `no-new-privileges`).
-4. **Economia estrutural de tokens.**
-   O modelo decide; o resto roda localmente sem gastar cota. Estado e buscas ficam em **SQLite WAL + FTS5** por domínio, ferramentas carregam sob demanda (`ToolSearch`, [ADR 0097](docs/adr/0097-ferramentas-sob-demanda.md)), comandos imediatos do PC (`desktop_rapido`) e roteiros RPA executam em **0 tokens**, e conversas curtas passam pela **via rápida**.
+4. **Economia estrutural de tokens e MCP Code Mode universal ([ADR 0163](docs/adr/0163-mcp-code-mode.md)).**
+   Em vez de despejar centenas de JSON Schemas de ferramentas MCP em todo turno, o **MCP Code Mode** (ativo automaticamente acima de 20 ferramentas em **todos os cérebros** — Claude, Antigravity, Codex, OpenCode, APIs, Ollama local e Harness Corporativo — e para **qualquer servidor MCP** interno ou externo + Composio) expõe apenas 2 meta-ferramentas (`mcp_buscar` + `mcp_executar`). O script Python roda em sandbox `bubblewrap` sem rede nem disco, filtra/cruza/soma listas grandes em 1 rodada e mantém cada chamada `mcp.<ferramenta>(...)` atravessando o funil *fail-closed* de aprovação e auditoria. Conjuntos enxutos (como o Skydive) continuam no modo direto. Além disso, buscas ficam em **SQLite WAL + FTS5**, comandos imediatos do PC (`desktop_rapido`) e roteiros RPA executam em **0 tokens**, e conversas curtas passam pela **via rápida**.
 5. ***Fitness functions* arquiteturais no CI.**
    `make check` roda `ruff` (formatação, lint, segurança `S` e `ASYNC`), `mypy --strict`, `tsc --noEmit`, `pytest`, testes E2E do painel e da Imersão em **Chromium real** e `go vet` / `go test` (`WaCalls` e `zervis-estacao`). Testes travam o teto de **800 linhas** por módulo Python (`tests/test_tamanho_dos_modulos.py`), ausência de dados pessoais no código (`tests/test_usuario.py`) e sincronismo entre páginas do painel e autoconhecimento (`tests/test_mapa.py`).
 
@@ -165,7 +177,7 @@ flowchart TB
         voz["Voz<br>openWakeWord · Silero VAD · Deepgram · Piper/Nuvem"]
         nucleo["Núcleo<br>FSM de estados · serviços · portal :8795 · EstacaoHub"]
         cerebro["Despacho Único + Switch Auto (ADR 0161)<br>10 provedores · Via rápida · Skydive dedicado"]
-        mcp["Servidores MCP internos (137 ferramentas)<br>jarvis · tempo · foco · skydive · atendente + Apps (Composio)"]
+        mcp["MCP Code Mode (ADR 0163, bwrap)<br>137 ferramentas internas + MCPs externos + Apps (Composio)"]
         dados["SQLite WAL por domínio + FTS5<br>(pool por thread · segredos 0600 fora do banco)"]
     end
 
@@ -222,17 +234,17 @@ Decisões tomadas de propósito para manter o sistema simples de operar por uma 
 
 ## Em números e eficiência medida
 
-### Base de código (`v0.11.0`, medido em 28/12/2026 no repositório)
+### Base de código (`v0.12.1`, medido em 29/12/2026 no repositório)
 
 | Camada | Stack | Dimensão |
 |---|---|---|
-| **Núcleo, voz, cérebros, Skydive e domínios** | Python 3.12–3.14 (`uv`, dependências pinadas) | **~103 mil linhas** em 413 módulos (todos ≤ 800 linhas) |
+| **Núcleo, voz, cérebros, Skydive e domínios** | Python 3.12–3.14 (`uv`, dependências pinadas) | **~104 mil linhas** em 416 módulos (todos ≤ 800 linhas) |
 | **WhatsApp (`WaCalls`) + Estação (`zervis-estacao`)** | Go (`whatsmeow`, `pion`; `zervis-estacao` em stdlib pura) | **~24,5 mil linhas** (`22,1 mil` + `2,4 mil`) |
 | **Painel web e Imersão 3D** | JS ES Modules + JSDoc (`tsc --noEmit`, sem `vendor/`) | **~16,6 mil linhas** (zero bundler) |
 | **App de voz (`android/`)** | Java / Kotlin | **~2,6 mil linhas** |
-| **Ferramentas MCP internas** | `zervis/cerebro/ferramentas/` | **137 ferramentas** |
-| **Testes automatizados** | `pytest`, Chromium E2E, `go test` | **2.780+ testes** em 283 arquivos Python + suítes Go |
-| **Decisões de arquitetura** | Markdown com medições | **162 ADRs** em [docs/adr/](docs/adr/) |
+| **Ferramentas MCP internas** | `zervis/cerebro/ferramentas/` | **137 ferramentas** (+ qualquer MCP externo via Code Mode) |
+| **Testes automatizados** | `pytest`, Chromium E2E, `go test` | **2.800+ testes** em 275+ arquivos Python + Imersão + suítes Go |
+| **Decisões de arquitetura** | Markdown com medições | **163 ADRs** em [docs/adr/](docs/adr/) |
 
 ### Eficiência e qualidade medidas
 
@@ -245,7 +257,8 @@ Medições na máquina real (AMD Ryzen 5 8500G, Linux com Btrfs, 05/12/2026 apó
 | **Escrita real em SSD (Btrfs, produção)** | **2,46 MB/min** | Queda de 87,7% sobre ~20 MB/min (~28 GB/dia → ~3,5 GB/dia) com o painel aberto |
 | **Resposta do painel local** | **0,8 ms** | `HTTP 200` em `127.0.0.1` |
 | **Voz local (Piper Cadu, primeira frase)** | **~130 ms** | `onnxruntime` ajustado a 1 thread por núcleo físico (máx. 4) |
-| **Contexto fixo no Claude (`ToolSearch`)** | **~23 mil tokens** | Queda de ~45% frente aos ~42 mil com todas as ferramentas carregadas ([ADR 0097](docs/adr/0097-ferramentas-sob-demanda.md)) |
+| **MCP Code Mode universal (produção PC)** | **-99,4% schema** | `252 → 2 ferramentas` (`256.036 → 1.481 bytes`) com MCPs externos + Playwright + Zé em `bwrap` ([ADR 0163](docs/adr/0163-mcp-code-mode.md)) |
+| **MCP Code Mode universal (produção VPS)** | **-97,7% schema** | `101 → 2 ferramentas` (`63.384 → 1.471 bytes`) no Antigravity em VPS Linux (`bwrap` ativo) |
 | **Avaliação de julgamento do cérebro** | **99%** | Rodada de 22/12/2026 (`v0.9.1`, `antigravity:gemini-4-carbon-medium`, 93 cenários em 8 áreas, 100% contra injeção de prompt — [docs/placar.md](docs/placar.md)) |
 | **Binário portátil `zervis-estacao`** | **6,5–7,2 MB** | Go 1.26 (`CGO_ENABLED=0`, 0 dependências externas, 5 alvos Linux/Windows/macOS, medido em 28/12/2026) |
 
@@ -257,10 +270,11 @@ Medições na máquina real (AMD Ryzen 5 8500G, Linux com Btrfs, 05/12/2026 apó
 
 Comparação factual pela documentação oficial (detalhes e fontes em [docs/matriz-comparativa.md](docs/matriz-comparativa.md)):
 
-| Capacidade | Hermes | OpenClaw | Zérvis (`v0.11.0`) |
+| Capacidade | Hermes | OpenClaw | Zérvis (`v0.12.1`) |
 |---|---|---|---|
 | Conversa por múltiplos mensageiros | ● Telegram, Discord, Slack, WhatsApp | ● +25 canais | ◐ Voz, painel, app Android e WhatsApp |
 | Voz local-first (ativação treinada, Live, interrupção) | ◐ provedores de voz | ◐ Talk Mode | ● pipeline completo local + app Android |
+| MCP Code Mode universal em sandbox (`bwrap` + *fail-closed*) | — | — | ● **-97,7% a -99,4%** de schema em todos os 10 provedores e qualquer MCP |
 | Controle visual do PC (local + remoto VPS → PC) | — | ◐ via node | ● Skydive (visão RAM, zoom 1:1) + `zervis-estacao` Go (~7 MB) |
 | Orquestração de sessões de código (4 agentes) | — | — | ● PTY isolado, `bwrap`/`seccomp`, worktree e conferência por testes |
 | Harness Corporativo multi-empresa no WhatsApp | — | — | ● grupos por setor, `.xlsx`/`.pdf`, aprovação, cotas e LGPD |
@@ -297,7 +311,7 @@ CLI de operação: `zervis status`, `zervis doctor`, `zervis perfis`, `zervis up
 | [docs/04-arquitetura.md](docs/04-arquitetura.md) | Topologia de processos, FSM, cérebros, SQLite e contratos |
 | [docs/06-qualidade.md](docs/06-qualidade.md) | Regras de engenharia obrigatórias e porta de qualidade |
 | [docs/essencia.md](docs/essencia.md) | Invariantes de produto e segurança |
-| [docs/adr/](docs/adr/) | 162 registros de decisão arquitetural com medições |
+| [docs/adr/](docs/adr/) | 163 registros de decisão arquitetural com medições |
 | [docs/placar.md](docs/placar.md) | Avaliação de julgamento do cérebro e latência medida |
 | [docs/matriz-comparativa.md](docs/matriz-comparativa.md) | Comparação detalhada com Hermes e OpenClaw |
 | [docs/roteiro.md](docs/roteiro.md) | Próximos passos em ordem |
