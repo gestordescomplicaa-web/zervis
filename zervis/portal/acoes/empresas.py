@@ -53,21 +53,35 @@ class AcoesEmpresas(Pagina):
         }
 
     def grupos_whatsapp(self, dados: dict[str, Any]) -> dict[str, Any]:
-        """Os grupos do número do Zé (bloqueia: pergunta à Central)."""
+        """Os grupos do WhatsApp e os grupos do Telegram vistos pelo bot."""
+        from zervis.atendimento import telegram
+
+        grupos: list[dict[str, Any]] = []
+        erro_wa: str | None = None
         try:
-            grupos = self.n.central.grupos()
+            grupos = list(self.n.central.grupos())
         except cliente.CentralErro as erro:
-            raise PedidoInvalido(str(erro) or "WhatsApp indisponível.") from None
+            erro_wa = str(erro) or "WhatsApp indisponível."
+        for g_tg in telegram.PADRAO.grupos_vistos():
+            grupos.append(
+                {
+                    "chat": str(g_tg["chat"]),
+                    "nome": f"[Telegram] {g_tg.get('nome') or g_tg['chat']}",
+                    "canal": "telegram",
+                }
+            )
+        if not grupos and erro_wa:
+            raise PedidoInvalido(erro_wa)
         ligados: dict[str, tuple[str, str]] = {}
         for e in empresas.PADRAO.listar():
             for g in e.grupos:
                 if g.chat:
                     ligados[g.chat] = (e.nome, g.area)
-        for g in grupos:
-            dono = ligados.get(str(g.get("chat", "")))
-            g["empresa"] = dono[0] if dono else ""
+        for item_g in grupos:
+            dono = ligados.get(str(item_g.get("chat", "")))
+            item_g["empresa"] = dono[0] if dono else ""
             if dono and dono[1]:
-                g["area"] = dono[1]
+                item_g["area"] = dono[1]
         return {"grupos": grupos}
 
     def salvar_empresa(self, dados: dict[str, Any]) -> dict[str, Any]:

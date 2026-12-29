@@ -1,20 +1,9 @@
-"""As empresas que quem usa gere, cada uma com um ou mais grupos de WhatsApp (ADR 0105/0108).
+"""As empresas geridas, com grupos de WhatsApp e Telegram por área (ADR 0105/0108/0166).
 
-Uma empresa reúne:
-- nome, pasta do projeto nesta máquina (opcional), teto mensal de tokens e motor/modelo opcional;
-- a **vitrine** (`<dados>/empresas/<id>/vitrine/`, fora de qualquer projeto: dado de cliente não
-  vai para repositório);
-- os **grupos / áreas** (`grupos: tuple[GrupoEmpresa, ...]`), por exemplo Financeiro, Design e
-  Estratégia. Um grupo de WhatsApp (`...@g.us`) nunca pode estar em duas empresas nem repetido na
-  mesma empresa.
-
-Cada grupo tem instruções próprias da área, modo de operação (`vitrine`, `leitura_conectores` ou
-`execucao_com_aprovacao`), subconjunto de conectores MCP e apps Composio permitidos, lista opcional
-de telefones autorizados e cotas próprias de tokens (diária e mensal) e mensagens por hora.
-
-Cadastros antigos com um único campo `grupo` são migrados automaticamente na leitura. A lista de
-todos os grupos ligados de todas as empresas ligadas vai para `GRUPOS_LIGADOS`, que o WaCalls lê a
-cada envio (`WACALLS_GRUPOS`): um grupo fora dela não recebe nada.
+Cada empresa reúne nome, pasta do projeto (opcional), vitrine (`<dados>/empresas/<id>/vitrine/`),
+limites de tokens, motor/modelo e grupos/áreas (`grupos: tuple[GrupoEmpresa, ...]`). Os grupos
+WhatsApp ligados vão para `GRUPOS_LIGADOS` (lido pelo WaCalls); grupos Telegram (`tg:-...`) são
+atendidos pelo bot oficial no mesmo `EmpresasHarness`.
 """
 
 from __future__ import annotations
@@ -45,9 +34,14 @@ LIMITE_HORA_PADRAO = 20
 MAX_TOKENS_LIMITE = 1_000_000_000
 TEXTOS = (".md", ".txt")
 GRUPO = re.compile(r"\d{6,40}(-\d{6,20})?@g\.us")
+GRUPO_TG = re.compile(r"^tg:-\d{5,20}$")
 MODOS_GRUPO = ("vitrine", "leitura_conectores", "execucao_com_aprovacao")
 ACOES_LIMITE = ("bloquear", "avisar")
-CANAIS_GRUPO = ("whatsapp",)  # preparado para futuros canais (ex.: telegram) sem migrar o cadastro
+CANAIS_GRUPO = ("whatsapp", "telegram")
+
+
+def _chat_grupo_valido(chat: str) -> bool:
+    return bool(GRUPO.fullmatch(chat) or GRUPO_TG.fullmatch(chat))
 
 
 class EmpresaErro(ValueError):
@@ -68,7 +62,9 @@ def _limpar_lista_texto(valores: Iterable[str] | str | None, maximo: int = 80) -
     return tuple(saida)
 
 
-def _limpar_telefones(valores: Iterable[str] | str | None) -> tuple[str, ...]:
+def _limpar_telefones(
+    valores: Iterable[str] | str | None, *, min_digitos: int = 8
+) -> tuple[str, ...]:
     if valores is None:
         return ()
     itens = re.split(r"[\n,;]+", valores) if isinstance(valores, str) else list(valores)
@@ -76,7 +72,7 @@ def _limpar_telefones(valores: Iterable[str] | str | None) -> tuple[str, ...]:
     vistos: set[str] = set()
     for item in itens:
         digitos = re.sub(r"\D+", "", str(item))
-        if 8 <= len(digitos) <= 20 and digitos not in vistos:
+        if min_digitos <= len(digitos) <= 20 and digitos not in vistos:
             vistos.add(digitos)
             saida.append(digitos)
     return tuple(saida)
@@ -199,7 +195,7 @@ def identificador(nome: str) -> str:
 
 def _grupo_do_dict(d: Mapping[str, Any]) -> GrupoEmpresa | None:
     chat = str(d.get("chat", "")).strip()
-    if not chat or not GRUPO.fullmatch(chat):
+    if not chat or not _chat_grupo_valido(chat):
         return None
     area = " ".join(str(d.get("area", "")).split())[:AREA_MAXIMO]
     nome = " ".join(str(d.get("nome", "")).split())[:120]
@@ -227,12 +223,18 @@ def _grupo_do_dict(d: Mapping[str, Any]) -> GrupoEmpresa | None:
     except (TypeError, ValueError):
         limite_hora = LIMITE_HORA_PADRAO
     limite_hora = max(1, min(200, limite_hora))
+    canal = (
+        "telegram"
+        if GRUPO_TG.fullmatch(chat)
+        else (str(d.get("canal", "whatsapp")).strip() or "whatsapp")
+    )
+    min_id = 5 if canal == "telegram" else 8
     return GrupoEmpresa(
         id=ident,
         chat=chat,
         nome=nome,
         area=area,
-        canal=str(d.get("canal", "whatsapp")).strip() or "whatsapp",
+        canal=canal,
         instrucoes=str(d.get("instrucoes", "")).strip()[:INSTRUCOES_MAXIMO],
         pre_prompt=str(d.get("pre_prompt", "")).strip()[:INSTRUCOES_MAXIMO],
         modo=modo,
@@ -243,7 +245,7 @@ def _grupo_do_dict(d: Mapping[str, Any]) -> GrupoEmpresa | None:
         limite_tokens_mes=limite_mes,
         limite_hora=limite_hora,
         acao_limite=acao,
-        autorizados=_limpar_telefones(d.get("autorizados")),
+        autorizados=_limpar_telefones(d.get("autorizados"), min_digitos=min_id),
         ligado=d.get("ligado", True) is not False,
         responder_sem_chamar=d.get("responder_sem_chamar") is True,
         acoes_diretas=empresas_permissoes.limpar_regras_acoes(
@@ -252,7 +254,7 @@ def _grupo_do_dict(d: Mapping[str, Any]) -> GrupoEmpresa | None:
         acoes_bloqueadas=empresas_permissoes.limpar_regras_acoes(
             d.get("acoes_bloqueadas"), estrito=False
         ),
-        operadores_diretos=_limpar_telefones(d.get("operadores_diretos")),
+        operadores_diretos=_limpar_telefones(d.get("operadores_diretos"), min_digitos=min_id),
     )
 
 
@@ -272,13 +274,14 @@ def _empresa_do_dict(d: Mapping[str, Any]) -> Empresa | None:
                 grupos_lidos.append(g)
     grupo_legado = str(d.get("grupo", "")).strip()
     grupo_nome_legado = " ".join(str(d.get("grupo_nome", "")).split())[:120]
-    if not grupos_lidos and grupo_legado and GRUPO.fullmatch(grupo_legado):
+    if not grupos_lidos and grupo_legado and _chat_grupo_valido(grupo_legado):
         grupos_lidos.append(
             GrupoEmpresa(
                 id="geral",
                 chat=grupo_legado,
                 nome=grupo_nome_legado,
                 area="Geral",
+                canal="telegram" if GRUPO_TG.fullmatch(grupo_legado) else "whatsapp",
                 ligado=True,
             )
         )
@@ -436,7 +439,7 @@ class Empresas:
         if len(nome) > NOME_MAXIMO:
             raise EmpresaErro(f"Nome longo demais (até {NOME_MAXIMO} caracteres).")
         grupo_limpo = None if grupo is None else grupo.strip()
-        if grupo_limpo and not GRUPO.fullmatch(grupo_limpo):
+        if grupo_limpo and not _chat_grupo_valido(grupo_limpo):
             raise EmpresaErro("Grupo inválido.")
         limite_sem_valido = (
             None
@@ -530,7 +533,16 @@ class Empresas:
                 area=primeiro.area or "Geral",
             )
             return (atualizado, *antes.grupos[1:])
-        return (GrupoEmpresa(id="geral", chat=grupo, nome=nome_limpo, area="Geral", ligado=True),)
+        return (
+            GrupoEmpresa(
+                id="geral",
+                chat=grupo,
+                nome=nome_limpo,
+                area="Geral",
+                canal="telegram" if GRUPO_TG.fullmatch(grupo) else "whatsapp",
+                ligado=True,
+            ),
+        )
 
     def salvar_grupo(
         self,
@@ -559,8 +571,10 @@ class Empresas:
     ) -> tuple[Empresa, GrupoEmpresa]:
         """Adiciona ou atualiza um grupo/área dentro de uma empresa."""
         chat = chat.strip()
-        if not chat or not GRUPO.fullmatch(chat):
+        if not chat or not _chat_grupo_valido(chat):
             raise EmpresaErro("Grupo inválido.")
+        canal = "telegram" if GRUPO_TG.fullmatch(chat) else "whatsapp"
+        min_id = 5 if canal == "telegram" else 8
         area_limpa = " ".join(area.split())[:AREA_MAXIMO]
         nome_limpo = " ".join(nome.split())[:120]
         instrucoes_limpas = instrucoes.strip()[:INSTRUCOES_MAXIMO]
@@ -624,7 +638,7 @@ class Empresas:
             except ValueError as erro:
                 raise EmpresaErro(str(erro)) from None
             op_diretos = (
-                _limpar_telefones(operadores_diretos)
+                _limpar_telefones(operadores_diretos, min_digitos=min_id)
                 if operadores_diretos is not None
                 else (existentes[indice].operadores_diretos if indice >= 0 else ())
             )
@@ -638,6 +652,7 @@ class Empresas:
                 chat=chat,
                 nome=nome_limpo,
                 area=area_limpa or nome_limpo or "Geral",
+                canal=canal,
                 instrucoes=instrucoes_limpas,
                 pre_prompt=pre_prompt_final,
                 modo=modo_limpo,
@@ -652,7 +667,7 @@ class Empresas:
                 limite_tokens_mes=mes,
                 limite_hora=hora,
                 acao_limite=acao_limpa,
-                autorizados=_limpar_telefones(autorizados),
+                autorizados=_limpar_telefones(autorizados, min_digitos=min_id),
                 ligado=ligado,
                 responder_sem_chamar=sem_chamar,
                 acoes_diretas=diretas,

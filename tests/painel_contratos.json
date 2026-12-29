@@ -280,7 +280,10 @@
     "Painel": [
       "empresas/historico(id)"
     ],
-    "Remover": []
+    "Remover": [],
+    "Salvar Telegram": [
+      "telegram/salvar(ativo,chats_pessoais,token)"
+    ]
   },
   "foco": {
     "Adicionar": [],

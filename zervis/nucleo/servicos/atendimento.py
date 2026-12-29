@@ -394,8 +394,10 @@ class ServicoAtendimento:
         return catalogo.montar(self.n.cfg, pasta, escolha, self.n.extras)[0]
 
     def parar_atendimento(self) -> None:
-        """O Zé desligando: para de ouvir a Central (que continua atendendo) e fecha a conversa
-        pelo WhatsApp."""
+        """Encerra Central e conversas de WhatsApp/Telegram."""
+        from zervis.atendimento import telegram_ponte
+
+        telegram_ponte.parar(self.n)
         self.n.central.parar()
         self.aprovacoes.negar_todas()  # o cérebro que espera a decisão para de esperar
         if (harness := getattr(self.n, "harness_empresas", None)) is not None:
