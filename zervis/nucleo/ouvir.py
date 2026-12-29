@@ -39,7 +39,7 @@ from zervis.nucleo.apoio import ler_json as ler_json
 from zervis.nucleo.apoio import nivel_de_pico as nivel_de_pico
 from zervis.nucleo.apoio import primeiro_de as primeiro_de
 from zervis.nucleo.apoio import versoes_das_skills as versoes_das_skills
-from zervis.voz import nivel_chamado
+from zervis.voz import eco_midia, nivel_chamado
 from zervis.voz.live import live_ativo
 
 # O mesmo nome de antes: o registro do serviço continua igual.
@@ -85,6 +85,24 @@ def tratar(n: "Nucleo", evento: e.Evento) -> None:
     if isinstance(evento, e.FimDeFala | e.FalaAoVivo) and eco is not None and eco.eco(evento.texto):
         # A própria fala do Zé voltou pelo microfone, transcrita (ADR 0062): não é pedido.
         log.info("eco: a própria fala voltou transcrita (%d caracteres)", len(evento.texto))
+        return
+    if (
+        isinstance(evento, e.FalaAoVivo)
+        and not getattr(getattr(n, "_fonte", None), "do_app", False)
+        and (vm := eco_midia.obter(n).avaliar_live(evento.fim_fala_em)) is not None
+        and vm.eco
+    ):
+        # Áudio de mídia do PC (vídeo do navegador/música) vazando do headset no modo Ao Vivo.
+        log.info(
+            "eco de mídia (live): vazamento do fone ignorado (semelhança %.2f, sobra %.1f dB,"
+            " %d caracteres)",
+            vm.semelhanca,
+            vm.sobra_db,
+            len(evento.texto),
+        )
+        n._pedidos_ao_vivo = getattr(n, "_pedidos_ao_vivo", 0) + 1
+        if (live := live_ativo(n)) is not None:
+            live.acompanhar(True, n._pedidos_ao_vivo)
         return
     if isinstance(evento, e.FimDeFala | e.FalaAoVivo | e.Digitado) and evento.texto.strip():
         n._ultimo_pedido_cru = evento.texto.strip()
@@ -190,6 +208,9 @@ def _relatar_fala_perdida(n: "Nucleo") -> None:
 
 
 def _quadro(n: "Nucleo", dados: bytes) -> None:
+    fonte = getattr(n, "_fonte", None)
+    if fonte is None or not fonte.conectada:
+        eco_midia.obter(n).gravar_microfone(dados)
     if n.maquina.transcrevendo:
         if n.transcrevendo is not None:
             return  # um pedido por vez; o que vier durante a transcrição é descartado
@@ -223,16 +244,26 @@ def _quadro(n: "Nucleo", dados: bytes) -> None:
         if n.maquina.detector_ligado and n.detector.processar(np.frombuffer(dados, dtype="<i2")):
             nivel = nivel_de_pico(b"".join(n._antes_do_chamado))
             minimo = float(n.cfg["ativacao"].get("nivel_minimo_dbfs", -45.0))
-            local = n._fonte is None or not n._fonte.conectada  # o microfone deste computador
+            local = fonte is None or not fonte.conectada  # o microfone deste computador
+            nao_do_app = not getattr(fonte, "do_app", False)
             if local:
                 minimo = nivel_chamado.PADRAO.minimo(minimo)
-            veredito = n.voz.eco.avaliar(b"".join(n._antes_do_chamado))
+            pcm_chamado = b"".join(n._antes_do_chamado)
+            veredito = n.voz.eco.avaliar(pcm_chamado)
+            origem_eco = "a própria voz do Zé"
+            if (
+                (veredito is None or not veredito.eco)
+                and nao_do_app
+                and (vm := eco_midia.obter(n).avaliar(pcm_chamado)) is not None
+                and vm.eco
+            ):
+                veredito, origem_eco = vm, "áudio de mídia do computador"
             eco = veredito is not None and veredito.eco
             n._guardar_chamado(nivel < minimo or eco)
             if eco and veredito is not None:
                 log.info(
-                    "chamado ignorado: a própria voz do Zé no microfone (nota %.3f, semelhança"
-                    " %.2f, sobra %.1f dB)",
+                    "chamado ignorado: %s no microfone (nota %.3f, semelhança %.2f, sobra %.1f dB)",
+                    origem_eco,
                     n.detector.nota_disparo,
                     veredito.semelhanca,
                     veredito.sobra_db,

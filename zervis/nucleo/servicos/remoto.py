@@ -23,6 +23,7 @@ from zervis.transporte import servidor_livekit
 from zervis.transporte.navegador import ASSUMIDA, VozNavegador
 from zervis.transporte.remoto import SalaRemota
 from zervis.transporte.websocket import Conexao
+from zervis.voz import eco_midia
 
 log = logging.getLogger(__name__)
 ENTREGA_S = 2.0  # o app acabou de conectar: as fotos que esperavam vão depois disto
@@ -172,6 +173,8 @@ class ServicoRemoto:
         if fonte is not self.n._fonte or self.n.microfone_travado:
             return
         live = getattr(self.n, "live", None)
+        if not getattr(fonte, "do_app", False):
+            eco_midia.obter(self.n).gravar_microfone(quadro)
         if live is not None and live.ativo and live.fonte is fonte:
             live.receber(quadro)  # o Live ouve sem parar, inclusive com o Zé falando
         else:
@@ -186,10 +189,12 @@ class ServicoRemoto:
             return
         voz = VozNavegador(conexao, taxa)
         log.info("voz pelo navegador: conectada (%d Hz)", voz.taxa)
+        eco_midia.obter(self.n).ligar("navegador")
         self.n._fonte_remota(voz, True)
         try:
             voz.ouvir(lambda quadro: self.n._quadro_remoto(voz, quadro))
         finally:
+            eco_midia.obter(self.n).desligar("navegador")
             self.n._fonte_remota(voz, False)
             log.info("voz pelo navegador: desconectada")
 

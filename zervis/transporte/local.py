@@ -11,6 +11,8 @@ import queue
 import subprocess
 import threading
 
+from zervis.voz import eco_midia
+
 log = logging.getLogger(__name__)
 
 SERVIDOR = f"unix:/run/user/{os.getuid()}/pulse/native"
@@ -70,6 +72,7 @@ class Captura:
                 self.indisponivel = str(erro)
                 return
             self.indisponivel = None
+            eco_midia.PADRAO.ligar("local")
             threading.Thread(target=self._ler, args=(self.processo,), daemon=True).start()
             log.info("microfone aberto")
 
@@ -105,6 +108,7 @@ class Captura:
                 processo.kill()
                 processo.wait()
             self._esvaziar()
+            eco_midia.PADRAO.desligar("local")
             log.info("microfone fechado")
 
     def _esvaziar(self) -> None:

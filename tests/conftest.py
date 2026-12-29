@@ -14,6 +14,8 @@ for _antigo in ("JARVIS_RAIZ", "JARVIS_PERFIL", "JARVIS_FUSO", "JARVIS_PAINEL_PO
 os.environ["ZERVIS_RAIZ"] = tempfile.mkdtemp(prefix="ze-testes-")
 os.environ.pop("ZERVIS_PERFIL", None)
 os.environ["ZERVIS_FUSO"] = "America/Recife"  # as datas dos testes foram escritas nesse fuso
+# Os testes não abrem `parec` no monitor de áudio da máquina; test_eco_midia usa processo falso.
+os.environ.setdefault("ZERVIS_SEM_MONITOR_MIDIA", "1")
 # A captura das sessões não pode alcançar a memória da pessoa que roda os testes.
 os.environ["AI_MEMORY_DATA_DIR"] = os.path.join(os.environ["ZERVIS_RAIZ"], "ai-memory")
 os.environ["AI_MEMORY_SERVER_URL"] = "http://127.0.0.1:1"
