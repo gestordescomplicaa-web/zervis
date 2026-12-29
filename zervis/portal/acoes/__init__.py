@@ -37,6 +37,7 @@ from zervis.portal.acoes.projetos3d import AcoesProjetos3D
 from zervis.portal.acoes.prospeccao import AcoesProspeccao
 from zervis.portal.acoes.sessoes import AcoesSessoes
 from zervis.portal.acoes.tela_tv import AcoesTelaTV
+from zervis.portal.acoes.telegram import AcoesTelegram
 from zervis.portal.acoes.voz import AcoesVoz
 from zervis.portal.acoes.webhooks import AcoesWebhooks
 from zervis.portal.servidor import Escrita, Fluxo, Leitura, PedidoInvalido
@@ -77,6 +78,7 @@ class Acoes:
             AcoesNavegador,
             AcoesDesktop,
             AcoesWebhooks,
+            AcoesTelegram,
         ):
             pagina = tipo(
                 self, Servicos({nome: partial(getattr, nucleo, nome) for nome in tipo.dependencias})
@@ -134,6 +136,7 @@ class Acoes:
             "tv": self.modo_tv,
             "pc": self.pc_dados,
             "empresas": self.empresas,
+            "telegram": self.telegram,
             "prospeccao": self.prospeccao,
             "camera": self.camera,
             "navegador": self.navegador,
@@ -287,6 +290,8 @@ class Acoes:
             "empresas/grupos": self.grupos_whatsapp,
             "empresas/salvar": self.salvar_empresa,
             "empresas/remover": self.remover_empresa,
+            "telegram/salvar": self.salvar_telegram,
+            "telegram/desconectar": self.desconectar_telegram,
             "empresas/grupo/salvar": self.salvar_grupo_empresa,
             "empresas/grupo/remover": self.remover_grupo_empresa,
             "empresas/historico": self.historico_empresa,

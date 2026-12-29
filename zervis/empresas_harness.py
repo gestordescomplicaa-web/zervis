@@ -773,6 +773,10 @@ def do_nucleo(
             return atual
 
         def enviar(chat: str, texto: str, chave: str, responder_a: str = "") -> Any:
+            from zervis.atendimento import telegram
+
+            if telegram.eh_chat_telegram(chat):
+                return telegram.PADRAO.enviar(chat, texto, responder_a=responder_a)
             return n.central.enviar_ao_grupo(chat, texto, chave, responder_a=responder_a)
 
         novo = HarnessEmpresas(

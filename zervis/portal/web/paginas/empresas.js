@@ -1,6 +1,7 @@
 import { ACOES } from "../modulos/acoes.js";
 import { acoesRecursosEmpresa, blocoAprovacoes, garantirEstiloEmpresas, listaGrupos, opcoesGrupoWa, resumoCota, workspaceEmpresa } from "../modulos/empresas-grupos.js";
 import { acoesPainelEmpresa, painelEmpresa } from "../modulos/empresas-painel.js";
+import { acoesTelegram, blocoTelegram } from "../modulos/empresas-telegram.js";
 import { PAGINAS, $, api, botao, cabeca, cartao, confirmar, esc, item, mostrar, ocupado, sub, toast, vazio } from "../painel.js";
 
 // As empresas geridas (ADR 0105, 0108 e Harness Corporativo): workspace unificado com abas
@@ -8,6 +9,8 @@ import { PAGINAS, $, api, botao, cabeca, cartao, confirmar, esc, item, mostrar, 
 
 /** @type {{empresas: any[], pastas: string[], motores?: any[], aprovacoes?: any[]}} */
 let ultimo = { empresas: [], pastas: [], motores: [], aprovacoes: [] };
+/** @type {any} */
+let estadoTg = { configurado: false, ativo: false, bot_username: "", bot_nome: "", chats_pessoais: [], grupos_vistos: [], pendentes: [] };
 /** @type {any[] | null} */
 let gruposWa = null;
 /** Empresa aberta no workspace ("" = criando nova, null = nenhuma aberta). @type {string | null} */
@@ -118,7 +121,8 @@ function desenhar() {
   lugar.innerHTML =
     blocoAprovacoes(ultimo.aprovacoes)
     + topo
-    + cartao("", `<div class="lista">${lista}</div>`);
+    + cartao("", `<div class="lista">${lista}</div>`)
+    + blocoTelegram(estadoTg);
 }
 
 /** Atualiza só o `<select>` de grupos do WhatsApp sem redesenhar nem perder o que já foi marcado. */
@@ -185,14 +189,14 @@ function garantirOuvinteAutoModo() {
 PAGINAS.empresas = async () => {
   garantirEstiloEmpresas();
   garantirOuvinteAutoModo();
-  ultimo = await api("empresas");
+  [ultimo, estadoTg] = await Promise.all([api("empresas"), api("telegram")]);
   empresaAberta = null;
   abaEmpresa = "grupos";
   editandoGrupo = null;
   historicoAtual = null;
   carregandoPainel = false;
   catalogoApps = null;
-  return `${cabeca("Empresas", botao("Adicionar empresa", "empresa-nova", "", "principal"))}${sub("Gerencie cada empresa num só lugar: grupos de WhatsApp, conectores MCP, Apps Composio, permissões e relatórios.")}<div id="empresas">${blocoAprovacoes(ultimo.aprovacoes)}${cartao("", `<div class="lista">${ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.")}</div>`)}</div>`;
+  return `${cabeca("Empresas", botao("Adicionar empresa", "empresa-nova", "", "principal"))}${sub("Gerencie cada empresa num só lugar: grupos de WhatsApp e Telegram, conectores MCP, Apps Composio, permissões e relatórios.")}<div id="empresas">${blocoAprovacoes(ultimo.aprovacoes)}${cartao("", `<div class="lista">${ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.")}</div>`)}${blocoTelegram(estadoTg)}</div>`;
 };
 
 Object.assign(ACOES, acoesRecursosEmpresa({
@@ -211,6 +215,7 @@ Object.assign(ACOES, acoesRecursosEmpresa({
   },
 }), {
   "empresa-fechar": () => { empresaAberta = null; editandoGrupo = null; desenhar(); },
+  ...acoesTelegram({ atualizar: (dados) => { estadoTg = dados; desenhar(); } }),
   "empresa-cancelar": () => { empresaAberta = null; desenhar(); },
   "empresa-aba": (/** @type {HTMLButtonElement} */ b) => {
     const nova = b.dataset.aba || "grupos";

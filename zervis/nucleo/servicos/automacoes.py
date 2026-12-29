@@ -95,6 +95,7 @@ class ServicoAutomacoes:
             threading.Thread(target=self._procurar_versao, name="versoes", daemon=True).start()
         self._comentarios_do_instagram(agora)
         self._webhooks_genericos()
+        self._telegram()
         self._prospeccao(agora)
         if agora - self.n._agenda_em >= 30:
             self.n._agenda_em = agora
@@ -178,6 +179,24 @@ class ServicoAutomacoes:
             threading.Thread(target=resumir, name="webhook-resumo", daemon=True).start()
 
         w.avisar = notificar_evento
+
+    def _telegram(self) -> None:
+        """Conecta o bot do Telegram (ADR 0166) se configurado e ativo (0 threads se desligado)."""
+        from zervis.atendimento import telegram, telegram_ponte
+
+        if telegram.PADRAO.on_grupo_chamado is not None:
+            return
+        ao_evento = getattr(self.n, "_evento_do_grupo", None)
+        if ao_evento is None:
+            return
+        aprovacoes = getattr(self.n, "aprovacoes", None)
+        telegram_ponte.conectar(
+            self.n,
+            ao_evento,
+            aprovar_painel=aprovacoes.esperar if aprovacoes is not None else None,
+            aprovar_privado=getattr(self.n, "_aprovar_no_painel", None),
+            contexto_voz=getattr(self.n, "_contexto_da_voz", None),
+        )
 
     def _prospeccao(self, agora: float) -> None:
         """O funil da prospecção (ADR 0127), numa thread: busca, qualifica e envia (no limite
