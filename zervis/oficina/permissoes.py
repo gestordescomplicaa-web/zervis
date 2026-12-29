@@ -425,6 +425,12 @@ class Permissoes:
         ferramenta = str(entrada.get("tool_name", ""))
         bruto = entrada.get("tool_input")
         argumentos: dict[str, Any] = bruto if isinstance(bruto, dict) else {}
+        if (
+            ferramenta.startswith("mcp__")
+            and self.mcp_livre is not None
+            and self.mcp_livre(sessao, ferramenta)
+        ):
+            return resposta("aprovado", "automatico")
         protegida = self.protegida is not None and self.protegida(sessao)
         texto, falavel = frase(ferramenta, argumentos, protegida)
         if self.frase_extra is not None and (
@@ -482,6 +488,47 @@ class Permissoes:
         elif p.decisao == "aprovado" and p.tipo == "plano":
             final = dict(argumentos)
         return resposta(p.decisao, p.por, final)
+
+    def aprovar_ferramenta(self, sessao: str, ferramenta: str, argumentos: dict[str, Any]) -> bool:
+        """Pede aprovação fail-closed para uma ferramenta chamada dentro do Code Mode da ponte
+        (ADR 0163): mostra nome/consequência reais no painel/voz e devolve True só se aprovado."""
+        protegida = self.protegida is not None and self.protegida(sessao)
+        texto, falavel = frase(ferramenta, argumentos, protegida)
+        if self.frase_extra is not None and (
+            melhor := self.frase_extra(sessao, ferramenta, argumentos)
+        ):
+            texto = melhor
+        p = Pedido(
+            id=uuid.uuid4().hex[:12],
+            sessao=sessao,
+            ferramenta=ferramenta,
+            frase=texto,
+            detalhe=json.dumps(argumentos, ensure_ascii=False)[:DETALHE],
+            falavel=falavel,
+            assinatura=assinatura(ferramenta, argumentos),
+            turno="",
+            criado=self._relogio(),
+            tipo="permissao",
+        )
+        decidido = self.politica(sessao, ferramenta, argumentos) if self.politica else None
+        if decidido is not None:
+            p.decisao, p.por = decidido[0], "permissão do app"
+            self._avisar(p)
+            return p.decisao == "aprovado"
+        with self._mudou:
+            self._pedidos[p.id] = p
+            self._mudou.notify_all()
+        if self.ao_pedir is not None:
+            self.ao_pedir(p)
+        with self._mudou:
+            limite = time.monotonic() + self._prazos.get(sessao, self.prazo_s)
+            while not p.decisao and (falta := limite - time.monotonic()) > 0:
+                self._mudou.wait(falta)
+            if not p.decisao:
+                p.decisao = "expirou"
+            self._pedidos.pop(p.id, None)
+        self._avisar(p)
+        return p.decisao == "aprovado"
 
     def _pedir_antigravity(self, chave: str, entrada: dict[str, Any]) -> dict[str, Any]:
         """O `PreToolUse` do Antigravity (ADR 0151): comando e MCP passam pela voz e pelo painel,

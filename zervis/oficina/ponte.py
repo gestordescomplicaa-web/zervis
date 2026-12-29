@@ -17,6 +17,7 @@ cliente MCP) e fecha depois de 10 minutos sem uso, ou quando a sessão perde a c
 
 import asyncio
 import contextlib
+import json
 import logging
 import threading
 import time
@@ -31,9 +32,9 @@ from mcp import ClientSession
 from mcp.server.lowlevel import Server
 from mcp.server.transport_security import TransportSecuritySettings
 
-from zervis import apps
+from zervis import apps, atividade
 from zervis.apps import sessao as apps_da_sessao
-from zervis.cerebro import mcp_externo
+from zervis.cerebro import code_mode, code_mode_ponte, mcp_externo
 from zervis.cerebro.codex_mcp import abrir_transporte
 
 log = logging.getLogger(__name__)
@@ -42,10 +43,13 @@ CAMINHO = "sessoes/conectores"
 OCIOSA_S = 600.0
 ABRIR_S = 30.0
 CHAMAR_S = 120.0
+ESPERA_APROVACAO_S = 310.0  # permite esperar decisão no painel/voz dentro do Code Mode
 VARRER_S = 60.0
+LIMIAR_CODE_MODE = 10  # conectores grandes (ex.: n8n com 62 tools) entram em Code Mode (ADR 0163)
 CABECALHOS = ("accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id")
 
 Conectores = Callable[[str], tuple[mcp_externo.Externos, Path]]
+Aprovar = Callable[[str, str, dict[str, Any]], bool]
 
 
 class ConectorIndisponivel(RuntimeError):
@@ -67,6 +71,9 @@ class _Ligacao:
             asyncio.Queue()
         )
         self.pronta: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        self.codigo: (
+            tuple[tuple[str, ...], code_mode.CatalogoCodeMode, code_mode.MotorCodeMode] | None
+        ) = None
         self.tarefa = asyncio.create_task(self._rodar(str(pasta)))
 
     @property
@@ -134,12 +141,20 @@ class Ponte:
         sessao_da_chave: Callable[[str], str | None],
         conectores: Conectores,
         tem_chave: Callable[[str], bool] = lambda _sessao: True,
+        *,
+        aprovar: Aprovar | None = None,
+        limiar_codigo: int = LIMIAR_CODE_MODE,
+        modo_codigo: bool | str = "auto",
     ) -> None:
         self.endereco = ""  # a rota no painel; vazio = sem painel, os segredos seguem diretos
         self._sessao_da_chave = sessao_da_chave
         self._conectores = conectores
         self._tem_chave = tem_chave
+        self._aprovar = aprovar
+        self._limiar_codigo = limiar_codigo
+        self._modo_codigo = modo_codigo
         self._ligacoes: dict[tuple[str, str], _Ligacao] = {}
+        self._ativos_codigo: set[tuple[str, str]] = set()  # (sessao, nome) em Code Mode
         self._loop: asyncio.AbstractEventLoop | None = None
         self._vida: asyncio.Task[None] | None = None
         self._trava = threading.Lock()
@@ -151,6 +166,18 @@ class Ponte:
             # O painel já confere o Host; aqui o pedido chega de dentro do próprio Zé.
             transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
         )
+
+    def eh_meta_livre(self, sessao: str, ferramenta: str) -> bool:
+        """True para `mcp_buscar`/`mcp_executar` de um conector desta sessão em Code Mode: a busca
+        é só leitura e cada chamada interna de `mcp_executar` passa pelo funil fail-closed."""
+        if not ferramenta.startswith("mcp__") or ferramenta.count("__") < 2:
+            return False
+        _, servidor, acao = ferramenta.split("__", 2)
+        if acao not in (code_mode.NOME_BUSCAR, code_mode.NOME_EXECUTAR):
+            return False
+        with self._trava:
+            ativos = [n for s, n in self._ativos_codigo if s == sessao]
+        return any(n == servidor or n.replace("-", "_") == servidor for n in ativos)
 
     # --- para o agente -------------------------------------------------------------------------
 
@@ -203,8 +230,9 @@ class Ponte:
         futuro = asyncio.run_coroutine_threadsafe(
             self._asgi(metodo, repassar, corpo, (sessao, nome)), self._em_pe()
         )
+        prazo = ABRIR_S + CHAMAR_S + (ESPERA_APROVACAO_S if self._aprovar else 10.0)
         try:
-            return futuro.result(timeout=ABRIR_S + CHAMAR_S + 10)
+            return futuro.result(timeout=prazo)
         except TimeoutError:
             futuro.cancel()
             raise
@@ -299,9 +327,86 @@ class Ponte:
             return atual, bloqueadas
         if atual is not None:
             await atual.fechar()
+            with self._trava:
+                self._ativos_codigo.discard((sessao, nome))
         nova = _Ligacao(config, pasta)
         self._ligacoes[(sessao, nome)] = nova
         return nova, bloqueadas
+
+    async def _codigo(
+        self,
+        sessao: str,
+        nome: str,
+        ligacao: _Ligacao,
+        bloqueadas: list[str],
+        ferramentas: list[types.Tool] | None = None,
+    ) -> tuple[code_mode.CatalogoCodeMode, code_mode.MotorCodeMode] | None:
+        """Ativa MCP Code Mode (ADR 0163) para conectores grandes desta sessão, mantendo cada
+        chamada interna sob o funil fail-closed (`bloqueadas`, `livres` e `aprovar`)."""
+        chave_bloq = tuple(sorted(bloqueadas))
+        if ligacao.codigo is not None and ligacao.codigo[0] == chave_bloq:
+            return ligacao.codigo[1], ligacao.codigo[2]
+        if not code_mode_ponte.pode_ativar(self._modo_codigo):
+            return None
+        lista = await ligacao.fazer(_todas_as_ferramentas) if ferramentas is None else ferramentas
+        permitidas = [f for f in lista if f"mcp__{nome}__{f.name}" not in bloqueadas]
+        if not code_mode_ponte.deve_ativar(self._modo_codigo, len(permitidas), self._limiar_codigo):
+            ligacao.codigo = None
+            with self._trava:
+                self._ativos_codigo.discard((sessao, nome))
+            return None
+        definicoes = [
+            {
+                "name": f.name,
+                "description": f.description or "",
+                "inputSchema": f.input_schema or {"type": "object", "properties": {}},
+            }
+            for f in permitidas
+        ]
+        curtos = {f.name: f.name.replace("-", "_") for f in permitidas if "-" in f.name}
+        catalogo = code_mode.CatalogoCodeMode(definicoes, curtos or None)
+
+        async def despachar(ferramenta: str, argumentos: dict[str, Any]) -> tuple[bool, Any]:
+            externos, _ = await asyncio.to_thread(self._conectores, sessao)
+            completo = f"mcp__{nome}__{ferramenta}"
+            if completo in externos.bloqueadas:
+                return False, "Ferramenta bloqueada neste conector."
+            if completo not in externos.livres:
+                if self._aprovar is None:
+                    return (
+                        False,
+                        f"Ferramenta '{ferramenta}' exige aprovação e o canal de aprovação "
+                        "está indisponível.",
+                    )
+                aprovado = await asyncio.to_thread(self._aprovar, sessao, completo, argumentos)
+                if not aprovado:
+                    return False, f"Aprovação negada para {ferramenta}."
+            res: types.CallToolResult = await ligacao.fazer(
+                lambda s: s.call_tool(ferramenta, argumentos)
+            )
+            textos = [str(getattr(c, "text", c)) for c in (res.content or [])]
+            ok = not bool(res.is_error)
+            conteudo = "\n".join(t for t in textos if t).strip() or ("Feito." if ok else "Falhou.")
+            return ok, conteudo
+
+        tempo_s = max(
+            code_mode.TEMPO_EXECUCAO_S, CHAMAR_S + (ESPERA_APROVACAO_S if self._aprovar else 0.0)
+        )
+        motor = code_mode.MotorCodeMode(catalogo, despachar, tempo_limite_s=tempo_s)
+        ligacao.codigo = (chave_bloq, catalogo, motor)
+        with self._trava:
+            self._ativos_codigo.add((sessao, nome))
+        eco = catalogo.metricas_economia()
+        log.info(
+            "ponte %s (%s): code mode ativo (%d -> 2 ferramentas, %d -> %d bytes, -%s%%)",
+            nome,
+            sessao,
+            eco["ferramentas"],
+            eco["bytes_tradicional"],
+            eco["bytes_code_mode"],
+            eco["reducao_pct"],
+        )
+        return catalogo, motor
 
     async def _listar(self, ctx: Any, _params: Any) -> types.ListToolsResult:
         sessao, nome = self._quem(ctx)
@@ -309,6 +414,19 @@ class Ponte:
             return types.ListToolsResult(tools=apps_da_sessao.FERRAMENTAS)
         ligacao, bloqueadas = await self._ligacao(sessao, nome)
         ferramentas = await ligacao.fazer(_todas_as_ferramentas)
+        codigo = await self._codigo(sessao, nome, ligacao, bloqueadas, ferramentas)
+        if codigo is not None:
+            catalogo, _ = codigo
+            return types.ListToolsResult(
+                tools=[
+                    types.Tool(
+                        name=d["name"],
+                        description=d["description"],
+                        input_schema=d["input_schema"],
+                    )
+                    for d in catalogo.definicoes_anthropic()
+                ]
+            )
         return types.ListToolsResult(
             tools=[f for f in ferramentas if f"mcp__{nome}__{f.name}" not in bloqueadas]
         )
@@ -321,6 +439,10 @@ class Ponte:
                 apps_da_sessao.chamar, params.name, params.arguments or {}, externos.projeto
             )
         ligacao, bloqueadas = await self._ligacao(sessao, nome)
+        if params.name in (code_mode.NOME_BUSCAR, code_mode.NOME_EXECUTAR):
+            codigo = await self._codigo(sessao, nome, ligacao, bloqueadas)
+            if codigo is not None:
+                return await self._chamar_codigo(sessao, nome, codigo, params)
         if f"mcp__{nome}__{params.name}" in bloqueadas:
             return types.CallToolResult(
                 content=[types.TextContent(text="Ferramenta bloqueada neste conector.")],
@@ -332,6 +454,52 @@ class Ponte:
         )
         return resultado
 
+    async def _chamar_codigo(
+        self,
+        sessao: str,
+        nome: str,
+        codigo: tuple[code_mode.CatalogoCodeMode, code_mode.MotorCodeMode],
+        params: types.CallToolRequestParams,
+    ) -> types.CallToolResult:
+        catalogo, motor = codigo
+        args = params.arguments or {}
+        if params.name == code_mode.NOME_BUSCAR:
+            consulta = str(args.get("consulta") or "")
+            try:
+                limite = int(args.get("limite") or 12)
+            except (TypeError, ValueError):
+                limite = 12
+            return types.CallToolResult(
+                content=[types.TextContent(text=catalogo.buscar(consulta, limite=limite))]
+            )
+        inicio = time.monotonic()
+        ret = await motor.executar(str(args.get("codigo") or ""))
+        duracao_ms = max(0, int((time.monotonic() - inicio) * 1000))
+        ok = bool(ret.get("ok"))
+        chamadas = int(ret.get("chamadas") or 0)
+        if ok:
+            saida = {"resultado": ret.get("resultado")}
+            if ret.get("stdout"):
+                saida["stdout"] = ret["stdout"]
+            texto = json.dumps(saida, ensure_ascii=False)
+        else:
+            texto = str(ret.get("erro") or "Falha na execução do Code Mode.")
+        if chamadas > 0 or not ok:
+            with contextlib.suppress(Exception):
+                atividade.PADRAO.registrar(
+                    "execucao" if ok else "erro",
+                    f"Sessão {sessao}: Code Mode {nome} ({chamadas} chamadas)",
+                    origem="sessao",
+                    ferramenta="code_mode",
+                    autorizacao="sandbox",
+                    resultado=texto[:300],
+                    duracao_ms=duracao_ms,
+                )
+        return types.CallToolResult(
+            content=[types.TextContent(text=texto)],
+            is_error=not ok,
+        )
+
     async def _varrer(self) -> None:
         """Fecha o que ficou parado e o que é de uma sessão sem chave (o terminal fechou)."""
         agora = time.monotonic()
@@ -339,11 +507,14 @@ class Ponte:
             parada = agora - ligacao.usada > OCIOSA_S
             if parada or not ligacao.viva or not self._tem_chave(quem[0]):
                 del self._ligacoes[quem]
+                with self._trava:
+                    self._ativos_codigo.discard(quem)
                 await ligacao.fechar()
 
     def parar(self) -> None:
         with self._trava:
             loop, self._loop = self._loop, None
+            self._ativos_codigo.clear()
         if loop is None:
             return
 
