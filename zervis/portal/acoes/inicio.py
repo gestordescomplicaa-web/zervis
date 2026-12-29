@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from zervis import atividade, usuario, visuais
+from zervis import atividade, modulos, usuario, visuais
 from zervis.avisos import lidos, mensagens
 from zervis.cerebro import rapido
 from zervis.memoria import anexos
@@ -333,6 +333,11 @@ class AcoesInicio(Pagina):
                 "respostas": int(hoje.get("respostas") or 0) + int(hoje.get("locais") or 0),
                 "tokens_mil": round(lido / 1000),
                 "voz_s": round(min(totais) / 1000, 1) if totais else None,
+            },
+            "primeiros_passos": {
+                "cerebro_pronto": getattr(self.n, "cerebro", None) is not None,
+                "voz_pronta": bool(os.environ.get("DEEPGRAM_API_KEY")),
+                "prospeccao_ativa": bool(modulos.ler().get("prospeccao")),
             },
         }
 

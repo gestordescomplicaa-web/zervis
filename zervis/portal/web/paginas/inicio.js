@@ -10,7 +10,32 @@ export { vigiarNavegador }; // o navegador do Zé, como um player no Início (AD
 // O Início é a conversa com o Zé (ADR 0136): o chat no centro, com as sugestões quando o dia
 // começa; ao lado, o que precisa de você, o que o Zé está fazendo, o foco e os números de hoje.
 const PEDIDOS = ["O que precisa de mim?", "Como está a prospecção?", "Resuma o meu dia", "O que as sessões estão fazendo?"];
+const PEDIDOS_CORE = ["O que precisa de mim?", "O que você consegue fazer?", "Resuma o meu dia", "O que as sessões estão fazendo?"];
+const PEDIDOS_INICIAL = ["O que você consegue fazer?", "Pesquise o preço atual do dólar", "Crie um lembrete para daqui a 10 minutos"];
 const NO_LADO = 5;
+
+/** Sugestões exibidas no chat vazio conforme o estado real do usuário. @param {any} e */
+function pedidosDoInicio(e) {
+  const p = e?.primeiros_passos;
+  if (p && p.cerebro_pronto === false) return PEDIDOS_INICIAL;
+  if (p && p.prospeccao_ativa === false) return PEDIDOS_CORE;
+  return PEDIDOS;
+}
+
+/** Guia curto exibido apenas antes de conectar o primeiro cérebro (some automaticamente depois). @param {any} e */
+function guiaInicial(e) {
+  const p = e?.primeiros_passos;
+  if (!p || p.cerebro_pronto !== false) return "";
+  const seloVoz = p.voz_pronta ? '<span class="etiqueta bom">Configurado</span>' : '<span class="etiqueta">Opcional</span>';
+  return `<div class="guia-inicial" role="region" aria-label="Primeiros passos">
+    <div class="guia-cabeca"><strong>Comece em 1 minuto</strong><span class="etiqueta alerta">Falta o cérebro</span></div>
+    <ol class="guia-passos">
+      <li><div><strong>1. Conecte um cérebro</strong><small>Cole 1 chave de API (Gemini, OpenAI, Anthropic) ou conecte Claude, Codex ou Google.</small></div><a class="guia-link" href="#modelos">Abrir Modelos →</a></li>
+      <li><div><strong>2. Envie seu primeiro comando</strong><small>Use um dos atalhos abaixo ou escreva o que precisa no campo do chat.</small></div><span class="etiqueta">Abaixo</span></li>
+      <li><div><strong>3. Voz e Controle do PC</strong><small>Ative a entrada por voz ou conecte seu computador ao Skydive quando quiser.</small></div><span class="guia-extras">${seloVoz} <a class="guia-link" href="#voz">Voz</a> · <a class="guia-link" href="#pc">Controle do PC</a></span></li>
+    </ol>
+  </div>`;
+}
 
 /** Uma linha do lado: o ícone da área, o título e o detalhe; leva à página.
  * @param {{ secao: string, titulo: string, detalhe?: string, area?: string, link?: string, vivo?: boolean, hora?: string, quando?: string | number }} a */
@@ -39,6 +64,7 @@ function lado(e) {
 PAGINAS.inicio = async function() {
   const e = await api("inicio");
   const estado = /** @type {HTMLElement | null} */ (document.querySelector(".topo .icone-ze"))?.dataset.estado || e.ze;
+  const pedidos = pedidosDoInicio(e);
   return `<div class="pagina-inicio vazia">
     <div class="coluna-chat">
       <div class="rolagem-chat" id="rolagem-chat">
@@ -47,13 +73,14 @@ PAGINAS.inicio = async function() {
             <span class="icone-ze grande" data-espelho data-estado="${esc(estado)}" title="Zé ${esc(ESTADOS[estado] || estado)}"><img class="anel" src="/ze.webp" alt="" width="72" height="72"></span>
             <h1>${esc(e.saudacao)} O que vamos fazer?</h1>
             <p class="sub">${e.chamado === "botao" ? "Escreva abaixo ou toque no microfone." : "Escreva abaixo ou diga “Ei Zé”."}</p>
+            ${guiaInicial(e)}
           </section>
           ${chat()}
         </div>
       </div>
       <div class="pe-chat">
         ${campoEscrever()}
-        <div class="pedidos">${PEDIDOS.map((p) => `<button type="button" class="pedido" data-acao="inicio-pedir" data-texto="${esc(p)}">${esc(p)}</button>`).join("")}</div>
+        <div class="pedidos">${pedidos.map((p) => `<button type="button" class="pedido" data-acao="inicio-pedir" data-texto="${esc(p)}">${esc(p)}</button>`).join("")}</div>
       </div>
     </div>
     <aside class="lado-inicio" id="lado-inicio" aria-label="Resumo">${lado(e)}</aside>
@@ -83,6 +110,15 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .boas-vindas { display: none; justify-items: center; text-align: center; gap: 10px; }
 .boas-vindas h1 { font-size: 28px; }
 .boas-vindas .sub { margin: 0; }
+.guia-inicial { width: min(620px, 100%); margin-top: 8px; padding: 14px 16px; border: 1px solid var(--borda-forte); border-radius: 12px; background: var(--fundo-2); text-align: left; display: grid; gap: 10px; }
+.guia-cabeca { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.guia-passos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.guia-passos li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 8px; border-top: 1px solid var(--borda); }
+.guia-passos strong { display: block; font-size: 13.5px; }
+.guia-passos small { display: block; font-size: 12px; color: var(--suave); }
+.guia-link { white-space: nowrap; font-weight: 500; font-size: 13px; color: var(--destaque, #45c6d8); text-decoration: none; }
+.guia-link:hover { text-decoration: underline; }
+.guia-extras { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .icone-ze.grande { margin-bottom: 6px; }
 .icone-ze.grande .anel { width: 72px; height: 72px; }
 .icone-ze.grande::before, .icone-ze.grande::after { border-width: 2px; }
