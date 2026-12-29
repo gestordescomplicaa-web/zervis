@@ -86,24 +86,29 @@ def tratar(n: "Nucleo", evento: e.Evento) -> None:
         # A própria fala do Zé voltou pelo microfone, transcrita (ADR 0062): não é pedido.
         log.info("eco: a própria fala voltou transcrita (%d caracteres)", len(evento.texto))
         return
-    if (
-        isinstance(evento, e.FalaAoVivo)
-        and not getattr(getattr(n, "_fonte", None), "do_app", False)
-        and (vm := eco_midia.obter(n).avaliar_live(evento.fim_fala_em)) is not None
-        and vm.eco
+    if isinstance(evento, e.FalaAoVivo) and not getattr(
+        getattr(n, "_fonte", None), "do_app", False
     ):
-        # Áudio de mídia do PC (vídeo do navegador/música) vazando do headset no modo Ao Vivo.
-        log.info(
-            "eco de mídia (live): vazamento do fone ignorado (semelhança %.2f, sobra %.1f dB,"
-            " %d caracteres)",
-            vm.semelhanca,
-            vm.sobra_db,
-            len(evento.texto),
-        )
-        n._pedidos_ao_vivo = getattr(n, "_pedidos_ao_vivo", 0) + 1
-        if (live := live_ativo(n)) is not None:
-            live.acompanhar(True, n._pedidos_ao_vivo)
-        return
+        vm = eco_midia.obter(n).avaliar_live(evento.fim_fala_em, evento.fechado_em)
+        if vm is not None and vm.eco:
+            # Áudio de mídia do PC (vídeo do navegador/música) vazando do headset no modo Ao Vivo.
+            log.info(
+                "eco de mídia (live): vazamento do fone ignorado (semelhança %.2f, sobra %.1f dB,"
+                " %d caracteres)",
+                vm.semelhanca,
+                vm.sobra_db,
+                len(evento.texto),
+            )
+            n._pedidos_ao_vivo = getattr(n, "_pedidos_ao_vivo", 0) + 1
+            if (live := live_ativo(n)) is not None:
+                live.acompanhar(True, n._pedidos_ao_vivo)
+            return
+        if vm is not None:
+            log.info(
+                "eco de mídia (live): mantido como voz (semelhança %.2f, sobra %.1f dB)",
+                vm.semelhanca,
+                vm.sobra_db,
+            )
     if isinstance(evento, e.FimDeFala | e.FalaAoVivo | e.Digitado) and evento.texto.strip():
         n._ultimo_pedido_cru = evento.texto.strip()
     if isinstance(evento, e.FalaAoVivo):
