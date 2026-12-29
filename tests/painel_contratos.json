@@ -190,16 +190,19 @@
     ]
   },
   "atividade": {
-    "Execuções": [],
+    "Com falha/recusa": [],
+    "Concluídas": [],
     "Execuções e sinais": [],
-    "Pedidos": [],
-    "Problemas": [
-      "atividade/registro(nivel)"
-    ],
+    "Missões": [],
     "Registro técnico": [
       "atividade/registro(nivel)"
     ],
-    "Tudo": []
+    "Repetir missão": [
+      "atividade/repetir(pedido)"
+    ],
+    "Todas": [
+      "atividade/registro(nivel)"
+    ]
   },
   "atualizacoes": {
     "Atualizar agora": [],

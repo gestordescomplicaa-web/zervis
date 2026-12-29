@@ -155,6 +155,7 @@ class ServicoMemoria:
 
     def _registrar_turno(self, turno: dict[str, str]) -> None:
         """O pedido e a resposta, com a hora do pedido; a página do dia sai em segundo plano."""
+        from zervis import missoes
         from zervis.memoria import protecao
 
         if fontes := protecao.PADRAO.resumo():
@@ -165,13 +166,25 @@ class ServicoMemoria:
         if self.n.voz.muda and turno["jarvis"]:
             self.n._mostrar(turno["jarvis"])
         gasto, self.n._gasto_do_turno = getattr(self.n, "_gasto_do_turno", None), None
+        inicio_mono = getattr(self.n, "_pedido_em", None)
+        duracao_ms = (
+            max(0, int((time.monotonic() - float(inicio_mono)) * 1000))
+            if inicio_mono is not None
+            else None
+        )
         # O custo de cada pedido na Atividade (plano de maturidade, Frente 3): os tokens de todas
         # as partes (via rápida, cérebro, ferramentas que chamam um modelo) e quem respondeu.
         atividade.PADRAO.registrar(
-            "pedido", pedido, resposta=turno["jarvis"], **da_atividade(gasto)
+            "pedido",
+            pedido,
+            resposta=turno["jarvis"],
+            duracao_ms=duracao_ms,
+            **da_atividade(gasto),
+            **missoes.metadados_missao(gasto),
         )
         if atividade.e_correcao(pedido):
             atividade.PADRAO.registrar("correcao", pedido)
+        atividade.PADRAO.encerrar_missao()
         tokens = int(da_atividade(gasto).get("consumo") or 0)
         correcao_id = ""
         if correcao := navegador_ze.CONTROLE.correcao_do_pedido():

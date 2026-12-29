@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from zervis import atividade, modulos, usuario, visuais
+from zervis import atividade, missoes, modulos, usuario, visuais
 from zervis.avisos import lidos, mensagens
 from zervis.cerebro import rapido
 from zervis.memoria import anexos
@@ -266,6 +266,20 @@ class AcoesInicio(Pagina):
     def atividade(self) -> dict[str, Any]:
         """O que o Zé fez e onde tropeçou (ADR 0025), do mais recente ao mais antigo."""
         return {"itens": atividade.PADRAO.listar(300), "resumo": atividade.PADRAO.resumo()}
+
+    def atividade_missoes(self) -> dict[str, Any]:
+        """Linha do tempo agrupada por missão (ADR 0164): passos, tempo, tokens e custo."""
+        return missoes.agrupar(atividade.PADRAO.listar(600))
+
+    def repetir_missao(self, dados: dict[str, Any]) -> dict[str, Any]:
+        """Reenvia um pedido anterior pelo caminho padrão (`escrever`), com aprovação intacta."""
+        pedido = str(dados.get("pedido", "")).strip()
+        if not pedido:
+            raise PedidoInvalido("Informe o pedido da missão para repetir.")
+        if len(pedido) > 2000:
+            raise PedidoInvalido("Pedido longo demais para repetir.")
+        aviso = self.n.escrever(pedido)
+        return {"aviso": aviso or "Missão reenviada ao Zé."}
 
     def autoconhecimento(self) -> dict[str, Any]:
         """O Zé por ele mesmo, em dados (ADR 0045): as apresentações da Imersão saem daqui."""

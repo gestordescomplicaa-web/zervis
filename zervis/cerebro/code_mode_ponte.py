@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from zervis import atividade
 from zervis.cerebro import code_mode
 
 log = logging.getLogger(__name__)
@@ -216,18 +218,41 @@ class PonteCodeModeApi:
 
         codigo = str(argumentos.get("codigo") or "")
         self._imagens_turno = []
+        inicio = time.monotonic()
         res = await self.motor.executar(codigo)
+        duracao_ms = max(0, int((time.monotonic() - inicio) * 1000))
         imagens = list(self._imagens_turno)
         self._imagens_turno = []
+        chamadas = int(res.get("chamadas") or 0)
         if not res.get("ok"):
             erro = str(res.get("erro") or "Falha ao executar script.")
+            if atividade.PADRAO.missao:
+                atividade.PADRAO.registrar(
+                    "falha",
+                    f"Code Mode ({chamadas} chamadas MCP)",
+                    ferramenta="code_mode",
+                    entrada={"codigo": codigo},
+                    erro=erro,
+                    duracao_ms=duracao_ms,
+                )
             return False, f"[erro] {erro}", imagens
         saida_obj: dict[str, Any] = {"resultado": res.get("resultado")}
         if res.get("logs"):
             saida_obj["logs"] = res["logs"]
         if res.get("chamadas"):
             saida_obj["chamadas_mcp"] = res["chamadas"]
-        return True, json.dumps(saida_obj, ensure_ascii=False), imagens
+        conteudo = json.dumps(saida_obj, ensure_ascii=False)
+        if atividade.PADRAO.missao:
+            atividade.PADRAO.registrar(
+                "execucao",
+                f"Code Mode ({chamadas} chamadas MCP)",
+                ferramenta="code_mode",
+                autorizacao="sandbox",
+                entrada={"codigo": codigo},
+                resultado=conteudo,
+                duracao_ms=duracao_ms,
+            )
+        return True, conteudo, imagens
 
     async def executar_meta(
         self, call_id: str, nome: str, argumentos: Any
