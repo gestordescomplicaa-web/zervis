@@ -177,3 +177,35 @@ def test_sandbox_respeita_timeout_e_limite_de_chamadas() -> None:
         motor_curto.executar("for _ in range(5):\n    mcp.sessoes_listar()\nresultado = 'ok'")
     )
     assert res_limite["ok"] is False and "Limite de 3 chamadas" in res_limite["erro"]
+
+
+def test_json_loads_idempotente_evita_falha_em_retorno_ja_parseado() -> None:
+    """Se o modelo chamar `json.loads(mcp.<ferramenta>())` por hábito mesmo com o retorno JSON
+    já decodificado como dict/list, a sandbox aceita de 1ª sem desperdício de rodada."""
+    defs = _definicoes_amostra(1)
+    cat = code_mode.CatalogoCodeMode(defs, _curtos(defs))
+    chamadas = 0
+
+    async def chamar(_nome: str, _args: dict[str, Any]) -> tuple[bool, Any]:
+        nonlocal chamadas
+        chamadas += 1
+        return True, json.dumps([{"id": 1, "valor": 10}, {"id": 2, "valor": 25}])
+
+    motor = code_mode.MotorCodeMode(cat, chamar)
+    res_ja_parseado = asyncio.run(
+        motor.executar(
+            "itens = json.loads(mcp.sessoes_listar())\nresultado = sum(x['valor'] for x in itens)\n"
+        )
+    )
+    assert res_ja_parseado["ok"] is True
+    assert res_ja_parseado["resultado"] == 35
+    assert chamadas == 1
+
+    res_str = asyncio.run(motor.executar('resultado = json.loads(\'{"a": 2}\')["a"]'))
+    assert res_str["ok"] is True and res_str["resultado"] == 2
+
+    res_tipo_errado = asyncio.run(motor.executar("resultado = json.loads(123)"))
+    assert res_tipo_errado["ok"] is False and "TypeError" in res_tipo_errado["erro"]
+
+    res_invalido = asyncio.run(motor.executar('resultado = json.loads("{invalido")'))
+    assert res_invalido["ok"] is False and "JSONDecodeError" in res_invalido["erro"]

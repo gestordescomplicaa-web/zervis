@@ -153,6 +153,22 @@ class _ProxyMcp:
         return _invocar
 
 
+class _JsonSeguro:
+    """Wrapper seguro de `json` na sandbox: aceita dict/list já decodificados em `loads`."""
+
+    JSONDecodeError = json.JSONDecodeError
+
+    @staticmethod
+    def loads(valor: Any, *args: Any, **kwargs: Any) -> Any:
+        if isinstance(valor, (dict, list)):
+            return valor
+        return json.loads(valor, *args, **kwargs)
+
+    @staticmethod
+    def dumps(valor: Any, *args: Any, **kwargs: Any) -> str:
+        return json.dumps(valor, *args, **kwargs)
+
+
 def _aplicar_limites() -> None:
     with contextlib.suppress(OSError, ValueError):
         resource.setrlimit(resource.RLIMIT_CPU, (MAX_CPU_S, MAX_CPU_S))
@@ -185,7 +201,7 @@ def main() -> int:
     escopo: dict[str, Any] = {
         "__builtins__": {**_BUILTINS_SEGUROS, "print": _print},
         "mcp": proxy,
-        "json": json,
+        "json": _JsonSeguro,
         "math": math,
         "re": re,
         "statistics": statistics,
