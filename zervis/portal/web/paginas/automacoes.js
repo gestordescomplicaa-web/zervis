@@ -1,18 +1,23 @@
-import { ACOES } from "../modulos/acoes.js";
-import { PAGINAS, $, api, botao, cabeca, esc, item, liga, mostrar, ocupado, quando, sub, toast, vazio, xis } from "../painel.js";
+import { ACOES, recarregar } from "../modulos/acoes.js";
+import { PAGINAS, $, api, botao, cabeca, cartao, esc, item, liga, mostrar, ocupado, quando, sub, toast, vazio, xis } from "../painel.js";
 
-// As Automações (ADR 0141): tudo o que roda sozinho, de lembretes ao marketing, num lugar só. Cada
-// uma abre em "Editar": o nome, quando roda e o que ela faz (os temas, a duração, publicar sozinho).
-// Criar é pela voz; mudar, por aqui ou pela voz.
+// As Automações (ADR 0141) e os Webhooks genéricos com filtro (ADR 0165).
 
 /** @type {any[]} */
 let lista = [];
 /** @type {string | null} */
 let editando = null;
+let abaAutomacoes = "agenda";
+/** @type {string} */
+let ultimoSegredo = "";
+/** @type {string} */
+let ultimoSegredoUrl = "";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const MODOS = [["semana", "Dias da semana"], ["uma_vez", "Uma vez"], ["intervalo", "Intervalo"]];
 const UNIDADES = [["m", "minutos"], ["h", "horas"], ["d", "dias"]];
+const MODOS_WEBHOOK = [["avisar", "Avisar (voz/painel · 0 tokens)"], ["resumir", "Resumir com IA (de fora)"], ["registrar", "Só registrar"]];
+const STATUS_WH = { avisado: "Avisado", registrado: "Registrado", filtrado: "Filtrado" };
 
 const dois = (/** @type {number} */ n) => String(n).padStart(2, "0");
 /** @param {Date} d */
@@ -87,10 +92,52 @@ function desenhar() {
   if (lugar) lugar.innerHTML = corpo();
 }
 
+/** @param {any} g */
+function linhaWebhook(g) {
+  const filtro = [
+    g.filtro_campo ? `campo ${g.filtro_campo}` : "",
+    g.filtro_contem ? `contém "${g.filtro_contem}"` : "",
+    g.filtro_valor_min != null ? `>= ${g.filtro_valor_min}` : "",
+  ].filter(Boolean).join(" · ") || "sem filtro";
+  const titulo = `${esc(g.nome)} <span class="etiqueta">${esc(g.modo)}</span>${g.prioridade === "alta" ? ' <span class="etiqueta bom">Alta</span>' : ""}`;
+  const detalhe = `${esc(g.url)} · ${esc(filtro)}`;
+  const direita = botao("Testar", "wh-testar", `data-slug="${esc(g.slug)}"`, "discreta")
+    + liga(Boolean(g.ativo), "wh-alternar", `data-slug="${esc(g.slug)}"`, "Ativo")
+    + xis("wh-remover", `data-slug="${esc(g.slug)}"`, "Remover");
+  return item(titulo, detalhe, direita, !g.ativo);
+}
+
+/** @param {any} ev */
+function linhaEventoWh(ev) {
+  const hora = new Date((ev.quando || 0) * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const st = STATUS_WH[ev.status] || ev.status;
+  const extra = ev.motivo ? ` · ${ev.motivo}` : "";
+  return item(`${esc(ev.mensagem || ev.nome)} <span class="etiqueta">${esc(st)}</span>`, `${hora} · /webhook/${esc(ev.slug)}${esc(extra)}`, "");
+}
+
 PAGINAS.automacoes = async function() {
+  const abas = `<div class="segmentos" role="group" aria-label="Automações">${botao("Agenda", "auto-aba", `data-aba="agenda" aria-pressed="${abaAutomacoes === "agenda"}"`)}${botao("Webhooks", "auto-aba", `data-aba="webhooks" aria-pressed="${abaAutomacoes === "webhooks"}"`)}</div>`;
+  if (abaAutomacoes === "webhooks") {
+    const r = await api("webhooks");
+    const segredoBox = ultimoSegredo
+      ? cartao("Segredo gerado (mostrado só desta vez)", `<p class="nota">Envie em <code>Authorization: Bearer ${esc(ultimoSegredo)}</code> ou assine com HMAC-SHA256 em <code>X-Zervis-Signature-256</code> para <code>${esc(ultimoSegredoUrl)}</code>.</p><div class="linha">${botao("Copiar segredo", "wh-copiar-segredo")}</div>`)
+      : "";
+    const form = cartao("Novo webhook", `<div class="campos">
+      <label>Nome<input id="wh-nome" maxlength="80" placeholder="Ex.: Alertas n8n" autocomplete="off"></label>
+      <label>Slug<input id="wh-slug" maxlength="40" placeholder="alertas-n8n (opcional)" autocomplete="off"></label>
+      <label>Ação<select id="wh-modo">${MODOS_WEBHOOK.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select></label>
+      <label>Prioridade<select id="wh-prioridade"><option value="normal">Normal</option><option value="alta">Alta (fala mesmo em foco)</option></select></label>
+      <label>Campo JSON do filtro<input id="wh-campo" maxlength="80" placeholder="Ex.: status ou data.valor" autocomplete="off"></label>
+      <label>Avisar só se contiver<input id="wh-contem" maxlength="200" placeholder="Ex.: erro, falha, down" autocomplete="off"></label>
+      <label>Valor mínimo<input id="wh-min" type="number" step="any" placeholder="Opcional (ex.: 500)"></label>
+    </div><div class="linha">${botao("Criar webhook", "wh-salvar", "", "principal")}</div><p class="resultado" id="wh-resultado"></p>`);
+    const listaWh = cartao("Webhooks ativos", r.gatilhos?.length ? `<div class="itens">${r.gatilhos.map(linhaWebhook).join("")}</div>` : vazio("Nenhum webhook cadastrado ainda."));
+    const hist = cartao("Últimos eventos", r.eventos?.length ? `<div class="itens">${r.eventos.slice(0, 15).map(linhaEventoWh).join("")}</div>` : vazio("Nenhum evento recebido ainda."));
+    return `${cabeca("Automações")}${sub("Receba eventos externos (n8n, pagamentos, servidores) com filtro antes de te avisar.")}${abas}${segredoBox}${form}${listaWh}${hist}`;
+  }
   lista = await api("automacoes");
   if (editando && !lista.some((j) => j.id === editando)) editando = null;
-  return `${cabeca("Automações")}${sub("Tudo o que roda sozinho, na agenda. Para criar, peça ao Zé.")}<div id="automacoes-lista">${corpo()}</div>`;
+  return `${cabeca("Automações")}${sub("Tudo o que roda sozinho, na agenda ou por webhooks externos.")}${abas}<div id="automacoes-lista">${corpo()}</div>`;
 };
 
 /** O que o formulário diz, só com os campos que existem. @param {any} j */
@@ -133,5 +180,43 @@ Object.assign(ACOES, {
       desenhar();
       toast("Salvo.");
     } catch (erro) { mostrar("ae-resultado", false, erro.message); }
+  },
+  "auto-aba": async (/** @type {HTMLButtonElement} */ b) => { abaAutomacoes = b.dataset.aba || "agenda"; await recarregar(); },
+  "wh-salvar": async (/** @type {HTMLButtonElement} */ b) => {
+    const val = (/** @type {string} */ id) => (/** @type {HTMLInputElement | null} */ ($(id))?.value || "").trim();
+    try {
+      const r = await ocupado(b, () => api("webhooks/salvar", {
+        nome: val("wh-nome"),
+        slug: val("wh-slug"),
+        modo: val("wh-modo") || "avisar",
+        prioridade: val("wh-prioridade") || "normal",
+        filtro_campo: val("wh-campo"),
+        filtro_contem: val("wh-contem"),
+        filtro_valor_min: val("wh-min") || null,
+      }));
+      if (r.segredo) { ultimoSegredo = r.segredo; ultimoSegredoUrl = r.gatilho?.url || ""; }
+      toast(r.aviso || "Webhook salvo.");
+      await recarregar();
+    } catch (erro) { mostrar("wh-resultado", false, erro.message); }
+  },
+  "wh-alternar": async (/** @type {HTMLInputElement} */ el) => {
+    const r = await api("webhooks/alternar", { slug: el.dataset.slug, ativo: el.checked });
+    toast(r.aviso || "Atualizado.");
+    await recarregar();
+  },
+  "wh-testar": async (/** @type {HTMLButtonElement} */ b) => {
+    const r = await ocupado(b, () => api("webhooks/testar", { slug: b.dataset.slug }));
+    toast(r.aviso || "Testado.");
+    await recarregar();
+  },
+  "wh-remover": async (/** @type {HTMLButtonElement} */ b) => {
+    await api("webhooks/remover", { slug: b.dataset.slug });
+    toast("Webhook removido.");
+    await recarregar();
+  },
+  "wh-copiar-segredo": async () => {
+    if (!ultimoSegredo) return;
+    await navigator.clipboard.writeText(ultimoSegredo);
+    toast("Segredo copiado.");
   },
 });
