@@ -22,18 +22,25 @@ Corporativo multi-empresa, paridade universal de cérebros (incluindo API e Anti
 avaliação determinística sem tokens no `make check` e rodada oficial da `v0.9.1` em `docs/placar.md`
 (**99%**, 93 cenários nas 8 áreas).
 
+Revisão de 28/12/2026, conferida no código da **0.11.0**: nota **8,6**, com **2.780+ testes** na
+CI, **162 ADRs**, **Skydive** completo (visão em RAM, zoom 1:1, arrastar/janelas, `VigiaDeriva`,
+seletor próprio de cérebro), **Skydive Remoto** VPS → PC pelo binário portátil Go `zervis-estacao`
+(~7 MB, 0 dependências, provado em produção real VPS → Omarchy), Navegador Modo Turbo + roteiros
+agendados RPA, Orquestração completa (Vigia de PR/CI + Revisor) e publicação automática da imagem
+Docker (`ghcr.io`) e dos binários `zervis-estacao` a cada etiqueta `v*`.
+
 ## Placar
 
-| Critério | Peso | 06/11 | 11/11 | 22/12 (0.9.1) | Meta | Frente |
-|---|---:|---:|---:|---:|---:|---|
-| Arquitetura e engenharia | 20% | 7,5 | 8,3 | 9,0 | 8,5 | 5 |
-| Proposta e diferencial | 15% | 8,0 | 8,2 | 9,1 | 8,5 | 5 |
-| Funciona de verdade | 15% | 7,5 | 7,6 | 8,2 | 8,0 | 1 e 3 |
-| Segurança | 15% | 6,5 | 7,8 | 8,8 | 8,0 | 2 |
-| Confiabilidade | 10% | 6,0 | 7,3 | 8,4 | 8,0 | 1 |
-| Avaliação mensurável | 10% | 4,5 | 6,5 | 8,0 | 7,5 | 3 |
-| Alcance e ecossistema | 15% | 3,5 | 4,0 | 5,3 | 5,0 | 4 |
-| **Média ponderada** | | **6,4** | **7,2** | **8,2** | **7,7** | |
+| Critério | Peso | 06/11 | 11/11 | 22/12 (0.9.1) | 28/12 (0.11.0) | Meta | Frente |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Arquitetura e engenharia | 20% | 7,5 | 8,3 | 9,0 | 9,2 | 8,5 | 5 |
+| Proposta e diferencial | 15% | 8,0 | 8,2 | 9,1 | 9,5 | 8,5 | 5 |
+| Funciona de verdade | 15% | 7,5 | 7,6 | 8,2 | 8,6 | 8,0 | 1 e 3 |
+| Segurança | 15% | 6,5 | 7,8 | 8,8 | 9,0 | 8,0 | 2 |
+| Confiabilidade | 10% | 6,0 | 7,3 | 8,4 | 8,6 | 8,0 | 1 |
+| Avaliação mensurável | 10% | 4,5 | 6,5 | 8,0 | 8,1 | 7,5 | 3 |
+| Alcance e ecossistema | 15% | 3,5 | 4,0 | 5,3 | 6,2 | 5,0 | 4 |
+| **Média ponderada** | | **6,4** | **7,2** | **8,2** | **8,6** | **7,7** | |
 
 Notas do Zérvis: do código e dos testes. Dos concorrentes: documentação e reviews, sem execução.
 
@@ -286,10 +293,13 @@ Ordem revista em 11/11/2026, do que destrava mais para o que depende de fora:
 
 - [x] **Instalação do zero no CI, no Ubuntu 24.04:** o `check` roda o instalador do PC numa
   máquina limpa e confere o serviço, o atalho e o painel (ADR 0079).
-- [x] **Imagem Docker para a VPS:** desde 17/11/2026 ([ADR 0096](adr/0096-imagem-docker.md)), um
-  volume só com a casa do usuário, sem systemd e com o primeiro acesso pelo endereço seguro; a
-  CI `imagem` sobe a imagem com o volume vazio e passa no `doctor`. Falta a prova numa VPS de
-  verdade e publicar a imagem pronta a cada versão.
+- [x] **Imagem Docker para a VPS publicada no `ghcr.io`:** desde 17/11/2026
+  ([ADR 0096](adr/0096-imagem-docker.md)), um volume só com a casa do usuário, sem systemd e com
+  o primeiro acesso pelo endereço seguro; a CI `imagem` sobe a imagem com o volume vazio, passa no
+  `doctor` e publica `ghcr.io/gestordescomplicaa-web/zervis:v*` / `:latest` a cada etiqueta.
+- [x] **Estação portátil `zervis-estacao` (VPS → PC, ADR 0162):** executável único Go (~7 MB, 0
+  dependências) publicado na Release para Linux, Windows e macOS; provado em produção real VPS →
+  Omarchy em 28/12/2026 (validação nativa em Windows, macOS e GNOME/KDE Wayland pendente).
 - [x] **Cérebro pela API** (`zervis/cerebro/api_brain.py`, ADR 0161): alternativa testada às CLIs
   por assinatura para Gemini API, OpenAI, Anthropic e OpenRouter, com paridade garantida em
   `tests/test_paridade_dos_cerebros.py`.
