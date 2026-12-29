@@ -19,6 +19,7 @@ descarte eventos.
 import re
 import threading
 import time
+import uuid
 from collections import Counter
 from datetime import datetime, timedelta, tzinfo
 from pathlib import Path
@@ -69,8 +70,20 @@ class Atividade:
         self._dados.importar(antigo.with_suffix(".jsonl.1"), linhas_json, "atividade")
         self._dados.importar(antigo, linhas_json, "atividade")
         self.origem = "voz"  # de onde vem o pedido em curso: voz, celular, texto, automação
+        self.missao = ""  # identificador da missão/turno em curso (ADR 0164)
         self._autorizacoes: dict[str, str] = {}
         self._trava = threading.Lock()
+
+    def iniciar_missao(self, ident: str = "") -> str:
+        """Abre uma missão para correlacionar todos os eventos do mesmo pedido (ADR 0164)."""
+        chave = ident.strip() or uuid.uuid4().hex[:12]
+        with self._trava:
+            self.missao = chave
+        return chave
+
+    def encerrar_missao(self) -> None:
+        with self._trava:
+            self.missao = ""
 
     def autorizada(self, ferramenta: str, como: str) -> None:
         """Como a próxima execução desta ferramenta foi autorizada (o cérebro decide antes)."""
@@ -82,11 +95,13 @@ class Atividade:
             return self._autorizacoes.pop(ferramenta, "livre")
 
     def registrar(self, tipo: str, titulo: str, **detalhes: Any) -> dict[str, Any]:
+        missao = str(detalhes.pop("missao", None) or self.missao or "").strip()
         linha = {
             "quando": time.time(),
             "tipo": tipo if tipo in TIPOS else "falha",
             "titulo": limpar(titulo),
             "origem": detalhes.pop("origem", self.origem),
+            **({"missao": missao} if missao else {}),
             **{k: limpar(v, k) for k, v in detalhes.items() if v not in (None, "", {}, [])},
         }
         self._dados.guardar("atividade", linha)

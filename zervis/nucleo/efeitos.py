@@ -140,6 +140,8 @@ def _executar(n: "Nucleo", efeito: e.Efeito) -> None:
 
             if (resposta_pc := desktop_rapido.tentar(texto)) is not None:
                 atividade.PADRAO.origem = n._origem()
+                atividade.PADRAO.iniciar_missao()
+                n._pedido_em = time.monotonic()
                 n.consumo.somar_local()
                 n.marca += 1
                 _registrar_local(n, texto, resposta_pc, ferramenta="pc_rapido")
@@ -147,6 +149,7 @@ def _executar(n: "Nucleo", efeito: e.Efeito) -> None:
                 n.eventos.put(e.RespostaFim())
                 return
             atividade.PADRAO.origem = n._origem()
+            atividade.PADRAO.iniciar_missao()
             n._abrir_latencia("cerebro")
             n.marca += 1
             n.status.pedidos += 1
