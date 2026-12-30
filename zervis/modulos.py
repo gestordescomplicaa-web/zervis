@@ -42,7 +42,7 @@ OPCIONAIS: tuple[Modulo, ...] = (
     Modulo(
         "empresas",
         "Empresas",
-        "Empresas geridas, grupos de WhatsApp e vitrines.",
+        "Grupos de WhatsApp e Telegram, vitrines, memória isolada e resposta em áudio.",
         ("empresas",),
         (),
     ),

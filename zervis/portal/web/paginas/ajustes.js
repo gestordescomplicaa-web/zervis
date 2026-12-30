@@ -15,6 +15,9 @@ const ASSUNTOS = [
     [["Quem faz o quê", "#modelos-painel-papeis"], ["Switch Auto (Fila)", "#modelos-painel-fila"], ["Cérebro", "#cartao-acesso"], ["Respostas rápidas", "Respostas rápidas"], ["Contas", "#cartao-contas"], ["Orçamento mensal de API", "#cartao-orcamento"], ["Sessões de código", "Sessões de código"], ["Reconhecimento de fala", "#cartao-escuta"]]],
   ["perfil", "Perfil", "Quem você é e como o dia começa.", "nome jeito sobre horario dia",
     [["Nome e fuso", ""], ["Abertura do dia", "#cartao-abertura"]]],
+  ["pc", "Controle do PC", "Skydive visual e Estação Remota na VPS.", "skydive mouse teclado tela estacao remota desktop windows mac linux", []],
+  ["automacoes", "Automações e Webhooks", "Agendamentos, webhooks externos e gatilhos.", "cron agenda tarefa webhook evento alerta gatilho", []],
+  ["empresas", "Empresas", "Grupos WhatsApp/Telegram, memória isolada e áudio.", "empresa grupo telegram whatsapp audio memoria vitrine cota harness", []],
   ["atendimento", "Redes sociais", "WhatsApp, Instagram e o atendimento.", "zap direct comentarios leads agente clientes",
     [["WhatsApp", "WhatsApp"], ["Instagram", "Instagram"], ["Atendimento", "Atendimento"], ["Agente", "Agente"], ["Avisos", "Avisos"]]],
   ["marketing", "Marketing", "Site, vídeos, marca e chaves.", "blog reels carrossel pixabay publicar",
@@ -29,7 +32,7 @@ const ASSUNTOS = [
     [["Canal", "Canal"], ["Versão", "Versão"]]],
 ];
 
-const OPCIONAIS = new Set(["atendimento", "marketing", "prospeccao"]);
+const OPCIONAIS = new Set(["atendimento", "empresas", "marketing", "prospeccao"]);
 
 /** Sem acento e em minúsculas, para a busca. @param {string} t */
 const simples = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();

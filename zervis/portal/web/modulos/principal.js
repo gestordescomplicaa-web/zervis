@@ -9,3 +9,4 @@ import { iniciarNavegacao } from "./navegacao.js";
 
 iniciarNavegacao();
 import("./avisos.js"); // o sino e a central de avisos, logo depois da abertura
+import("./paleta.js"); // busca rápida Ctrl+K / ⌘K
