@@ -27,7 +27,7 @@
 :root[data-tema="claro"] .lateral,
 :root[data-tema="claro"] .sessoes-lista,
 :root[data-tema="claro"] .explorador,
-:root[data-tema="claro"] .gaveta-avisos {
+:root[data-tema="claro"] .avisos {
   background: var(--fundo-2);
 }
 :root[data-tema="claro"] nav a,
@@ -150,16 +150,17 @@
 :root[data-tema="claro"] .guia-link {
   color: var(--acento);
 }
-:root[data-tema="claro"] .cartao-melhoria.sugerida {
-  background: rgb(11 125 133 / .06);
+:root[data-tema="claro"] .faixa.melhorias {
+  background: rgb(11 125 133 / .07);
+  border-color: var(--borda);
 }
 
 /* --- paleta, avisos, conversa, apps, modelos/roteamento e navegador --- */
 :root[data-tema="claro"] .paleta-rodape {
   background: var(--fundo-2);
 }
-:root[data-tema="claro"] .gaveta-avisos,
-:root[data-tema="claro"] .ap-gaveta {
+:root[data-tema="claro"] .avisos,
+:root[data-tema="claro"] .ap-folha {
   box-shadow: -16px 0 40px rgb(15 27 34 / .14);
 }
 :root[data-tema="claro"] .escrever {
@@ -177,12 +178,12 @@
 :root[data-tema="claro"] .navegador-ze.player-cheia {
   background: rgb(244 247 249 / .96);
 }
-:root[data-tema="claro"] .m-cabeca,
-:root[data-tema="claro"] .m-rodape,
-:root[data-tema="claro"] .m-detalhe,
+:root[data-tema="claro"] .m-cab,
+:root[data-tema="claro"] .m-ctrl-rodape,
+:root[data-tema="claro"] .m-papel-fixo,
 :root[data-tema="claro"] .m-fila-linha.apagado,
 :root[data-tema="claro"] .m-tag,
-:root[data-tema="claro"] .m-badge {
+:root[data-tema="claro"] .m-input-modelo {
   background: var(--fundo-2);
 }
 :root[data-tema="claro"] .m-tag.tipo-assinatura {

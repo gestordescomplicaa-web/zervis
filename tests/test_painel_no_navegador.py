@@ -3300,6 +3300,16 @@ def test_tema_claro_alterna_e_persiste(tmp_path: Path) -> None:
                 == "true"
             )
 
+            # 2b) A gaveta de Avisos acompanha o tema claro (não fica presa em #0a0f13).
+            await nav.avaliar("document.getElementById('sino').click()")
+            await _esperar(nav, "!!document.querySelector('.avisos.aberto')")
+            assert (
+                await nav.avaliar(
+                    "getComputedStyle(document.querySelector('.avisos')).backgroundColor"
+                )
+                == "rgb(237, 242, 245)"
+            )
+
             # 3) Recarregar em outra página mantém o tema claro.
             await _carregar(nav, endereco + "#ajustes")
             await _esperar(
