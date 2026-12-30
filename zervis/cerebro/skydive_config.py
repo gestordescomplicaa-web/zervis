@@ -8,12 +8,18 @@ sem reiniciar o serviço.
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from zervis import lugares
-from zervis.cerebro import api_brain, roteamento
+from zervis.cerebro import agy, api_brain, catalogo, roteamento
+from zervis.cerebro.base import Brain
+from zervis.cerebro.claude import ClaudeBrain
+from zervis.cerebro.codex import CodexBrain
+
+log = logging.getLogger(__name__)
 
 ARQUIVO = lugares.CONFIG / "skydive.json"
 MODO_PADRAO = "rapido"
@@ -64,8 +70,11 @@ MODOS: tuple[ModoSkydive, ...] = (
     ),
     ModoSkydive(
         id="principal",
-        titulo="Cérebro principal (assinatura)",
-        detalhe="Desliga o atalho do Skydive e usa o mesmo cérebro principal escolhido em Modelos.",
+        titulo="Assinatura enxuta · Cérebro principal",
+        detalhe=(
+            "Usa o cérebro escolhido em Modelos (Antigravity, Claude ou Codex) em sessão enxuta "
+            "dedicada: só as 5 ferramentas de PC, sem memória nem MCPs externos (0 gasto de API)."
+        ),
     ),
 )
 
@@ -112,7 +121,7 @@ def em_uso_texto(
     info = MODOS_POR_ID.get(modo, MODOS_POR_ID[MODO_PADRAO])
     if info.id == "principal":
         alvo = " · ".join(p for p in (cerebro_principal, modelo_principal) if p)
-        return f"Cérebro principal ({alvo})" if alvo else "Cérebro principal (Modelos)"
+        return f"Assinatura enxuta ({alvo})" if alvo else "Assinatura enxuta (Cérebro principal)"
     if roteamento._orcamento_api_atingido():
         return "Teto mensal de API atingido — usando fallback/cérebro principal"
     if not api_brain.ler_chave("gemini_api"):
@@ -146,3 +155,76 @@ def resumo_painel(
         "detalhe": info.detalhe,
         "opcoes": [{"id": m.id, "titulo": m.titulo, "detalhe": m.detalhe} for m in MODOS],
     }
+
+
+def criar_principal_enxuto(
+    principal: Any,
+    pasta: Path,
+    extras: catalogo.Extras,
+) -> Brain | None:
+    """Cria uma sessão Skydive enxuta (só 5 ferramentas `pc_*`, sem memória nem MCPs externos)
+    reaproveitando o mesmo provedor, modelo e conta do cérebro principal escolhido em Modelos."""
+    if principal is None:
+        return None
+    comum: dict[str, Any] = {
+        "mcp": extras.mcp,
+        "livres": list(extras.livres),
+        "prechecar": extras.prechecar,
+        "descrever_extra": extras.descrever_extra,
+        "autoaprovar": extras.autoaprovar,
+        "autoaprovar_de_fora": extras.autoaprovar_de_fora,
+        "de_fora": extras.de_fora,
+        "com_efeito": extras.com_efeito,
+    }
+    if isinstance(principal, agy.AntigravityBrain):
+        log.info("skydive: usando Antigravity enxuto da assinatura (modelo=%s)", principal.modelo)
+        return agy.AntigravityBrain(
+            principal.modelo,
+            [],
+            pasta / "skydive-agy",
+            conta=principal.conta,
+            tempo_limite_s=45.0,
+            enxuto=True,
+            **comum,
+        )
+    if isinstance(principal, CodexBrain):
+        log.info("skydive: usando Codex enxuto da assinatura (modelo=%s)", principal.modelo)
+        return CodexBrain(
+            principal.modelo,
+            [],
+            pasta / "skydive-codex",
+            conta=principal.conta,
+            tempo_limite_s=45.0,
+            enxuto=True,
+            **comum,
+        )
+    if isinstance(principal, api_brain.ApiBrain):
+        log.info(
+            "skydive: usando API principal enxuta (%s, modelo=%s)",
+            principal.provedor_api,
+            principal.modelo,
+        )
+        return api_brain.ApiBrain(
+            principal.provedor_api,
+            principal.modelo,
+            pasta / "skydive-api",
+            chave=principal.chave,
+            raciocinio=principal.raciocinio,
+            max_imagens=1,
+            tempo_limite_s=35.0,
+            enxuto=True,
+            **comum,
+        )
+    if isinstance(principal, ClaudeBrain):
+        log.info("skydive: usando Claude enxuto da assinatura (modelo=%s)", principal.modelo)
+        return ClaudeBrain(
+            principal.modelo,
+            [],
+            pasta / "skydive-claude",
+            env=dict(principal.env),
+            assinatura=principal.assinatura,
+            tempo_limite_s=45.0,
+            enxuto=True,
+            **comum,
+        )
+    return None

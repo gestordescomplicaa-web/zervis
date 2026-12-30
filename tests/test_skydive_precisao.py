@@ -97,3 +97,60 @@ def test_normalizar_passos_aceita_id_em_focar_e_aliases_de_modificadores() -> No
         desktop_passos.normalizar_passos(
             [{"acao": "atalho", "teclas": ["Super_L", "Shift_L", "q"]}]
         )
+
+
+def test_desktop_rapido_intercepta_clique_em_area_de_trabalho_e_skydive_aceita_va(
+    tmp_path: Path,
+) -> None:
+    from zervis.sistema import desktop_rapido
+
+    drv = _DriverFullHD()
+    ctrl = ControladorDesktop(drv, pasta_prints=tmp_path, dormir=lambda _s: None)
+    ctrl.iniciar_controle(duracao_s=300)
+
+    assert desktop_rapido.tentar("Clique agora na área de trabalho três.", ctrl) == "Workspace 3."
+    assert desktop_rapido.tentar("Clique na área de trabalho 1", ctrl) == "Workspace 1."
+    assert desktop_rapido.tentar("Beleza, clique na área de trabalho dois", ctrl) == "Workspace 2."
+    assert ("workspace", "3") in drv.eventos
+    assert ("workspace", "1") in drv.eventos
+    assert ("workspace", "2") in drv.eventos
+
+    # "vá para a área de trabalho três onde está o WhatsApp" deve ficar no Skydive!
+    assert (
+        skydive.eh_pedido_pc(
+            "Beleza, agora vá para a área de trabalho três onde está o WhatsApp.", ctrl
+        )
+        is True
+    )
+
+
+def test_modo_principal_cria_sessao_enxuta_da_assinatura(tmp_path: Path) -> None:
+    from zervis.cerebro import agy, api_brain
+    from zervis.cerebro.claude import ClaudeBrain
+    from zervis.cerebro.codex import CodexBrain
+    from zervis.config import carregar
+
+    cfg = carregar(tmp_path / "nao-existe.toml")
+    ctrl = ControladorDesktop(_DriverFullHD(), pasta_prints=tmp_path, dormir=lambda _s: None)
+
+    for principal, tipo_esperado in (
+        (agy.AntigravityBrain("gemini-4-neon-low", [], tmp_path / "a"), agy.AntigravityBrain),
+        (CodexBrain("gpt-6-luna", [], tmp_path / "c"), CodexBrain),
+        (
+            ClaudeBrain("claude-sonnet-4-6", [], tmp_path / "cl", env={"CLAUDE_CONFIG_DIR": "/x"}),
+            ClaudeBrain,
+        ),
+        (
+            api_brain.ApiBrain("anthropic_api", "claude-sonnet-4-6", tmp_path / "api", chave="k"),
+            api_brain.ApiBrain,
+        ),
+    ):
+        ex = skydive.criar_executor_enxuto(
+            cfg, tmp_path / "sky", ctrl, modo="principal", principal=principal
+        )
+        assert isinstance(ex, tipo_esperado)
+        assert ex is not principal
+        assert ex.modelo == principal.modelo
+        assert list(ex.mcp.keys()) == ["jarvis"]
+        if isinstance(ex, ClaudeBrain):
+            assert ex.enxuto is True
