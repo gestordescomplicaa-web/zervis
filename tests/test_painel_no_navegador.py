@@ -3119,18 +3119,44 @@ def test_menu_enxuto_integracoes_canais_e_memoria_com_hashes_antigos(tmp_path: P
                     == "page"
                 )
 
-            # 2) Canais no Core com abas WhatsApp · Telegram · Instagram + hash antigo #atendimento.
+            # 2) Canais no Core com abas WhatsApp · Telegram · Instagram + logos + #atendimento.
             await _carregar(nav, endereco + "#canais")
             await _esperar(nav, "document.querySelectorAll('[data-acao=canais-aba]').length === 3")
+            marcas_abas = await nav.avaliar(
+                "[...document.querySelectorAll('[data-acao=canais-aba] svg.logo-marca')]"
+                ".map((el) => el.dataset.marca)"
+            )
+            assert marcas_abas == ["whatsapp", "telegram", "instagram"]
+            assert (
+                await nav.avaliar(
+                    "!!document.querySelector("
+                    "'#cartao-whatsapp h2 svg.logo-marca[data-marca=whatsapp]')"
+                )
+                is True
+            )
             await nav.avaliar(
                 "document.querySelector('[data-acao=canais-aba][data-aba=telegram]').click()"
             )
             await _esperar(nav, "!document.querySelector('[data-painel-canal=telegram]').hidden")
             assert await nav.avaliar("!!document.getElementById('tg-token')")
+            assert (
+                await nav.avaliar(
+                    "!!document.querySelector("
+                    "'[data-painel-canal=telegram] h2 svg.logo-marca[data-marca=telegram]')"
+                )
+                is True
+            )
             await nav.avaliar(
                 "document.querySelector('[data-acao=canais-aba][data-aba=instagram]').click()"
             )
             await _esperar(nav, "!document.querySelector('[data-painel-canal=instagram]').hidden")
+            assert (
+                await nav.avaliar(
+                    "!!document.querySelector("
+                    "'[data-painel-canal=instagram] h2 svg.logo-marca[data-marca=instagram]')"
+                )
+                is True
+            )
 
             await _carregar(nav, endereco + "#atendimento")
             await _esperar(nav, "!!document.getElementById('cartao-whatsapp')")

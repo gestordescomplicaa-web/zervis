@@ -58,7 +58,12 @@ Escrita = Callable[[dict[str, Any]], Any]
 Envio = Callable[[bytes, dict[str, str]], Any]  # corpo cru (um arquivo) e os parâmetros da URL
 # Uma transmissão (o vídeo ao vivo da câmera, ADR 0101): da consulta, o tipo, as partes e, se
 # quiser, a regra da página (os visuais do chat, isolados e sem rede, ADR 0138).
-Fluxo = Callable[[dict[str, str]], tuple[str, Iterator[bytes]] | tuple[str, Iterator[bytes], str]]
+Fluxo = Callable[
+    [dict[str, str]],
+    tuple[str, Iterator[bytes]]
+    | tuple[str, Iterator[bytes], str]
+    | tuple[str, Iterator[bytes], str, str],
+]
 PREFIXO_FLUXO = "/fluxo/"
 # A ponte dos conectores (`oficina.ponte`): método, conector, cabeçalhos e corpo; volta o status,
 # os cabeçalhos e o corpo da resposta.
@@ -431,21 +436,21 @@ class Portal:
                     return
                 consulta = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items() if v}
                 try:
-                    tipo, partes, *regra = fluxo(consulta)
+                    tipo, partes, *extras = fluxo(consulta)
                 except (PedidoInvalido, ValueError) as erro:
                     self._json(400, {"erro": str(erro)})
                     return
                 except Exception as erro:
                     self._json(503, {"erro": str(erro) or "Transmissão indisponível."})
                     return
+                regra = extras[0] if extras else "frame-ancestors 'self'"
+                cache = extras[1] if len(extras) > 1 else "no-store"
                 try:
                     self.send_response(200)
                     self.send_header("Content-Type", tipo)
-                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Cache-Control", cache)
                     self.send_header("X-Content-Type-Options", "nosniff")
-                    self.send_header(
-                        "Content-Security-Policy", *(regra or ["frame-ancestors 'self'"])
-                    )
+                    self.send_header("Content-Security-Policy", regra)
                     self.end_headers()
                     for pedaco in partes:
                         self.wfile.write(pedaco)

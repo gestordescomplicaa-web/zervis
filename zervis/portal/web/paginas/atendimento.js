@@ -2,8 +2,9 @@ import { ACOES, ESCOLHAS, MUDAR, recarregar } from "../modulos/acoes.js";
 import { $, PAGINAS, api, botao, cabeca, cartao, confirmar, esc, escolha, item, liga, mostrar, ocupado, sub, toast, valorCampo, vazio } from "../painel.js";
 import { cartaoConversa } from "../modulos/conversa-ze.js";
 import { compartilhado } from "../modulos/estado.js";
+import { logoMarca } from "../modulos/logos.js";
 
-// Página Redes sociais (ADR 0031, 0057): WhatsApp, Instagram, Avisos e Agente de atendimento.
+// Redes sociais (ADR 0031, 0057).
 
 const ESTADO_WHATSAPP = {
   conectado: ["Conectado", "bom"],
@@ -54,10 +55,8 @@ PAGINAS.atendimento = async () => {
   return `${cabeca("Redes sociais")}${sub("O WhatsApp e o Instagram ligados ao Zé.")}${blocoWhatsapp(a, cartaoInstagram(a.instagram))}`;
 };
 
-// --- Instagram (ADR 0057): só leitura -------------------------------------------------------------
-
 export function cartaoInstagram(ig) {
-  const topo = `<div class="cabeca"><h2>Instagram</h2>${etiquetaDe(ig.conectado, ig.conectado ? "Conectado" : "Não conectado")}</div>`;
+  const topo = `<div class="cabeca"><h2>${logoMarca("instagram", 20)}Instagram</h2>${etiquetaDe(ig.conectado, ig.conectado ? "Conectado" : "Não conectado")}</div>`;
   if (ig.conectado) {
     return cartao("", topo + item("", `Conta: <span class="mono">@${esc(ig.usuario)}</span> · métricas do perfil e das publicações`, botao("Desconectar", "instagram-desconectar", "", "perigo")));
   }
@@ -70,11 +69,9 @@ export function cartaoInstagram(ig) {
 
 const etiquetaDe = (bom, texto) => `<span class="etiqueta ${bom ? "bom" : "alerta"}">${texto}</span>`;
 
-// --- WhatsApp -------------------------------------------------------------------------------------
-
 function cartaoWhatsapp(w) {
   const [rotulo, tom] = ESTADO_WHATSAPP[w.estado] || [w.estado, "alerta"];
-  const topo = `<div class="cabeca"><h2>WhatsApp</h2><span class="etiqueta ${tom}">${esc(rotulo)}</span></div>`;
+  const topo = `<div class="cabeca"><h2>${logoMarca("whatsapp", 20)}WhatsApp</h2><span class="etiqueta ${tom}">${esc(rotulo)}</span></div>`;
   let corpo;
   if (w.estado === "conectado") {
     corpo = item("", `Número conectado: <span class="mono">+${esc(w.numero)}</span>`, botao("Desconectar", "whatsapp-desconectar", "", "perigo"));
