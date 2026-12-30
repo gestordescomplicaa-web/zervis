@@ -3016,7 +3016,13 @@ def test_perfis_de_modulos_e_primeiro_acesso_guiado(tmp_path: Path) -> None:
                 nav, "document.querySelectorAll('[data-acao=modulo-perfil]').length === 4"
             )
             await nav.avaliar("document.querySelector('[data-perfil=empresas]').click()")
-            await _esperar(nav, "!document.querySelector('nav a[data-secao=empresas]').hidden")
+            await _esperar(
+                nav,
+                "!document.querySelector('nav a[data-secao=empresas]').hidden"
+                " && document.querySelector('[data-perfil=empresas]')"
+                "?.getAttribute('aria-pressed') === 'true'"
+                " && !!document.querySelector('[data-modulo=atendimento]')?.checked",
+            )
             assert await nav.avaliar("!document.querySelector('nav a[data-secao=canais]').hidden")
             assert await nav.avaliar("document.querySelector('[data-modulo=atendimento]').checked")
             assert await nav.avaliar("document.querySelector('nav a[data-secao=marketing]').hidden")
