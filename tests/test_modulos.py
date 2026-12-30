@@ -86,10 +86,10 @@ def test_ferramentas_e_autoconhecimento_omitem_modulos_desligados(tmp_path: Path
     skills = Skills(tmp_path / "skills")
     todos = ferramentas.por_grupo(None, memoria, skills)
     nucleo = ferramentas.por_grupo(None, memoria, skills, modulos_ativos=modulos.padrao())
-    assert "prospeccao" in todos and "tela" in todos and "metricas" in todos
+    assert "prospeccao" in todos and "tela" in todos and "marketing" in todos
     assert "prospeccao" not in nucleo
     assert "tela" not in nucleo
-    assert "metricas" not in nucleo
+    assert "marketing" not in nucleo
     assert "navegador" in nucleo and "apps" in nucleo and "conectores" in nucleo
 
     com_prospeccao = ferramentas.por_grupo(

@@ -10,6 +10,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from zervis import lugares
+
+ARQUIVO = lugares.CONFIG / "marketing.json"
+
 # A paleta de quem não declarou marca: neutra, escura, com um azul de destaque.
 CORES_PADRAO = {
     "fundo": "#111114", "superficie": "#1b1b20", "texto": "#f4f4f6", "suave": "#a3a3ad",
@@ -72,3 +76,46 @@ def ler_marca(texto: str) -> Marca | None:
         titulo=_fonte(fontes.get("titulo")),
         texto=_fonte(fontes.get("texto")),
     )
+
+
+def ler_salva(arquivo: Path = ARQUIVO) -> Marca:
+    """A marca salva pelo usuário em Marketing (paleta própria ou padrão neutra)."""
+    try:
+        dados = json.loads(arquivo.read_text()) if arquivo.is_file() else {}
+    except (OSError, ValueError):
+        dados = {}
+    if not isinstance(dados, dict):
+        dados = {}
+    cores = {**CORES_PADRAO, **cores_validas(dados.get("cores"))}
+    arroba = str(dados.get("instagram", "")).strip().lstrip("@")
+    return Marca(
+        nome=" ".join(str(dados.get("nome", "")).split())[:60],
+        instagram=arroba if ARROBA.fullmatch(arroba) else "",
+        cores=tuple(cores.items()),
+    )
+
+
+def salvar_paleta(
+    cores: dict[str, Any],
+    nome: str | None = None,
+    instagram: str | None = None,
+    arquivo: Path = ARQUIVO,
+) -> Marca:
+    """Salva as cores (e opcionalmente nome e @) da marca para os carrosséis."""
+    try:
+        dados = json.loads(arquivo.read_text()) if arquivo.is_file() else {}
+    except (OSError, ValueError):
+        dados = {}
+    if not isinstance(dados, dict):
+        dados = {}
+    validas = cores_validas(cores)
+    if validas:
+        dados["cores"] = {**CORES_PADRAO, **cores_validas(dados.get("cores")), **validas}
+    if nome is not None:
+        dados["nome"] = " ".join(str(nome).split())[:60]
+    if instagram is not None:
+        arroba = str(instagram).strip().lstrip("@")
+        dados["instagram"] = arroba if ARROBA.fullmatch(arroba) else ""
+    arquivo.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    arquivo.write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n")
+    return ler_salva(arquivo)

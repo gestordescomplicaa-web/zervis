@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any, Protocol
 
-from zervis import atividade, marketing
+from zervis import atividade
 from zervis.automacoes import executor
 from zervis.automacoes.agenda import FUSO
 from zervis.automacoes.calendario import Calendario
@@ -19,11 +19,10 @@ from zervis.avisos.fila import PRIORIDADES, Fila
 from zervis.cerebro.base import Ponte
 from zervis.cerebro.claude import carimbo
 from zervis.cerebro.consumo import Consumo
-from zervis.cerebro.ferramentas.sessoes import motor_conectado
 from zervis.config import Config
 from zervis.nucleo import estados as e
 from zervis.nucleo.apoio import DADOS
-from zervis.oficina.sessoes import SessaoErro, Sessoes
+from zervis.oficina.sessoes import Sessoes
 from zervis.sistema.vigia import Eventos, Vigia
 from zervis.sistema.vigia_n8n import VigiaN8n
 from zervis.versoes import DIA_S, Versoes
@@ -231,12 +230,6 @@ class ServicoAutomacoes:
             }
             self.n.eventos.put(e.Aviso(lembrete))
             self.n.jobs.concluir(x.id, "ok", momento)
-        elif x.tipo == "artigo":
-            log.info("automação %s: artigo do blog", x.job)
-            self.n._rodando.add(x.id)
-            threading.Thread(
-                target=self._pedir_artigo, args=(x,), name="artigo-agendado", daemon=True
-            ).start()
         elif x.tipo == "post":
             log.info("automação %s: carrossel", x.job)
             self.n._rodando.add(x.id)
@@ -382,27 +375,6 @@ class ServicoAutomacoes:
             status, erro = "erro", str(falha)[:200]
             texto = f"Não rodei o roteiro {x.nome}: {erro}"
             atividade.PADRAO.registrar("falha", texto[:200], origem="automacoes")
-            self.n._na_linha("aviso", texto)
-            self.n.fila.guardar(texto, "automacao")
-        finally:
-            self.n.jobs.concluir(x.id, status, datetime.now(FUSO), erro)
-            self.n._rodando.discard(x.id)
-
-    def _pedir_artigo(self, x: Execucao) -> None:
-        """O artigo agendado (ADR 0092): a sessão escreve, o PR abre sozinho quando ela termina
-        e publicar espera o "aprovado" de quem usa; com "publicar sozinho" ligado ao agendar
-        (ADR 0126), o Zé publica assim que o PR abre."""
-        status, erro = "ok", ""
-        try:
-            pedido = json.loads(x.texto)
-            tema, sozinho = str(pedido.get("tema", "")), pedido.get("publicar") is True
-            s = marketing.PADRAO.pedir(
-                self.n.sessoes, "artigo", tema, motor_conectado(), sozinho=sozinho
-            )
-            self.n._na_linha("aviso", f"Comecei o artigo do blog: {s.nome}.")
-        except (ValueError, AttributeError, marketing.MarketingErro, SessaoErro) as falha:
-            status, erro = "erro", str(falha)[:200]
-            texto = f"Não comecei o artigo do blog: {erro}"
             self.n._na_linha("aviso", texto)
             self.n.fila.guardar(texto, "automacao")
         finally:

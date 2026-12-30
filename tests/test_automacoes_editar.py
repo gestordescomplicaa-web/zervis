@@ -99,8 +99,6 @@ def test_os_parametros_de_cada_tipo() -> None:
         "temas": ["IA", "Agenda"],
         "publicar": True,
     }
-    artigo = parametros.montar("artigo", json.dumps({"tema": ""}), {"publicar": True})
-    assert parametros.ler("artigo", artigo) == {"tema": "", "publicar": True}
     assert parametros.montar("lembrete", "Beber água", {"texto": "Alongar"}) == "Alongar"
     # A ligação foi aprovada pela voz com o número e o recado: só o nome e a agenda mudam.
     with pytest.raises(parametros.ParametroErro):

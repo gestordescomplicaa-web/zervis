@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Any, Protocol
 
-from zervis import apps, atividade, diagnostico, marketing
+from zervis import apps, atividade, diagnostico, marketing_posts
 from zervis.apps import sessao as apps_da_sessao
 from zervis.avisos import central
 from zervis.avisos import modo as modo_fala
@@ -85,8 +85,8 @@ class ServicoOficina:
             # Os apps do projeto (ADR 0149): a permissão do app decide antes da pessoa.
             self.n.sessoes.permissoes.politica = self._regra_dos_apps
             self.n.sessoes.permissoes.frase_extra = self._frase_dos_apps
-        # O marketing avisa depois (o PR, o deploy) pelo mesmo caminho das sessões.
-        marketing.PADRAO.avisar = lambda texto: self.n._aviso_da_oficina(
+        # Os carrosséis avisam quando ficam prontos ou publicados pelo mesmo caminho das sessões.
+        marketing_posts.PADRAO.avisar = lambda texto: self.n._aviso_da_oficina(
             texto, "notificacao", "", "o marketing"
         )
         # As tarefas conferidas (ADR 0150) também: o fim, a pergunta e a falha.
@@ -317,12 +317,6 @@ class ServicoOficina:
             return
         if sessao.origem == ORIGEM_MANUTENCAO and sessao.estado != "erro":
             return
-        if sessao.origem == marketing.ORIGEM and sessao.estado == "parada":
-            # O pedido de marketing terminou: o PR abre sozinho, ou a publicação aprovada sai.
-            threading.Thread(
-                target=self._marketing_terminou, args=(sessao,), name="marketing", daemon=True
-            ).start()
-            return
         nome = sessao.nome
         if sessao.estado == "erro" and "bateu o limite" in resumo:
             texto = f"Créditos esgotados na sessão {nome}. Troque de conta para continuar."
@@ -376,18 +370,6 @@ class ServicoOficina:
         cfg = getattr(self.n, "cfg", None)  # um núcleo de teste pode não ter a configuração
         ligado = cfg is None or bool(cfg["oficina"].get("aprovar_sozinho", True))
         return ligado and self._protegida(id_)
-
-    def _marketing_terminou(self, sessao: Sessao) -> None:
-        try:
-            texto = marketing.PADRAO.ao_terminar(self.n.sessoes, sessao.id)
-        except Exception:
-            log.exception("marketing: depois da sessão %s", sessao.id)
-            texto = f"O pedido {sessao.nome} terminou, mas não consegui abrir o PR."
-        if texto:
-            titulo = f"o pedido {sessao.nome}"
-            # Publicado, o pedido já saiu: o aviso não aponta para uma sessão que não existe.
-            id_ = sessao.id if self._existe(sessao.id) else ""
-            self.n._aviso_da_oficina(f"{sessao.nome}: {texto}", "notificacao", id_, titulo)
 
     def _existe(self, id_: str) -> bool:
         try:
