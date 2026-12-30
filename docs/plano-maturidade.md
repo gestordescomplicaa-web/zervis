@@ -37,18 +37,26 @@ para Antigravity com confirmação (#420), além do **MCP Code Mode universal** 
 `bubblewrap` para **todos os 6 cérebros** (redução medida em produção real de **-99,4%** no PC e
 **-97,7%** na VPS).
 
+Revisão de 29/12/2026, conferida no código da **0.14.0**: nota **9,0**, com **2.837 testes** na CI
+(paralelizada em 5 jobs, ~4 min, #424), **167 ADRs**, **MCP Code Mode nas sessões de código**
+(#422), **`zervis-estacao` nativo nos 3 SOs** (Win32 + DPIAware sem PowerShell, macOS CoreGraphics +
+Retina 2x sem `cliclick`, Linux Wayland GNOME/KDE + X11, #425), **Skydive precisão HD `0..1000`**
+com escala `norm` padrão, workspace instantâneo 0 tokens e **Assinatura enxuta** no modo principal
+(#428, #429), **filtro espectral de eco de mídia no headset** calibrado em gravação real (#426,
+#427, #430) e **auditoria de modelo/provedor** junto aos tokens na conversa (#423).
+
 ## Placar
 
-| Critério | Peso | 06/11 | 11/11 | 22/12 (0.9.1) | 28/12 (0.11.0) | 29/12 (0.12.1) | 29/12 (0.13.0) | Meta | Frente |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| Arquitetura e engenharia | 20% | 7,5 | 8,3 | 9,0 | 9,2 | 9,5 | 9,5 | 8,5 | 5 |
-| Proposta e diferencial | 15% | 8,0 | 8,2 | 9,1 | 9,5 | 9,6 | 9,6 | 8,5 | 5 |
-| Funciona de verdade | 15% | 7,5 | 7,6 | 8,2 | 8,6 | 8,8 | 8,9 | 8,0 | 1 e 3 |
-| Segurança | 15% | 6,5 | 7,8 | 8,8 | 9,0 | 9,2 | 9,2 | 8,0 | 2 |
-| Confiabilidade | 10% | 6,0 | 7,3 | 8,4 | 8,6 | 8,7 | 8,8 | 8,0 | 1 |
-| Avaliação mensurável | 10% | 4,5 | 6,5 | 8,0 | 8,1 | 8,2 | 8,6 | 7,5 | 3 |
-| Alcance e ecossistema | 15% | 3,5 | 4,0 | 5,3 | 6,2 | 6,5 | 7,1 | 5,0 | 4 |
-| **Média ponderada** | | **6,4** | **7,2** | **8,2** | **8,6** | **8,7** | **8,9** | **7,7** | |
+| Critério | Peso | 06/11 | 22/12 (0.9.1) | 28/12 (0.11.0) | 29/12 (0.13.0) | 29/12 (0.14.0) | Meta | Frente |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Arquitetura e engenharia | 20% | 7,5 | 9,0 | 9,2 | 9,5 | 9,6 | 8,5 | 5 |
+| Proposta e diferencial | 15% | 8,0 | 9,1 | 9,5 | 9,6 | 9,7 | 8,5 | 5 |
+| Funciona de verdade | 15% | 7,5 | 8,2 | 8,6 | 8,9 | 9,2 | 8,0 | 1 e 3 |
+| Segurança | 15% | 6,5 | 8,8 | 9,0 | 9,2 | 9,2 | 8,0 | 2 |
+| Confiabilidade | 10% | 6,0 | 8,4 | 8,6 | 8,8 | 9,0 | 8,0 | 1 |
+| Avaliação mensurável | 10% | 4,5 | 8,0 | 8,1 | 8,6 | 8,7 | 7,5 | 3 |
+| Alcance e ecossistema | 15% | 3,5 | 5,3 | 6,2 | 7,1 | 7,6 | 5,0 | 4 |
+| **Média ponderada** | | **6,4** | **8,2** | **8,6** | **8,9** | **9,0** | **7,7** | |
 
 Notas do Zérvis: do código e dos testes. Dos concorrentes: documentação e reviews, sem execução.
 
