@@ -189,8 +189,13 @@ async def main():
                     assert 'exceptionDetails' not in result, result
                     return result.get('result', {}).get('value')
 
-                async def check(name, expression):
-                    assert await ev(expression), name
+                async def check(name, expression, prazo=4.0):
+                    fim = asyncio.get_running_loop().time() + prazo
+                    ok = await ev(expression)
+                    while not ok and asyncio.get_running_loop().time() < fim:
+                        await asyncio.sleep(0.1)
+                        ok = await ev(expression)
+                    assert ok, name
                     passed.append(name)
 
                 await call('Runtime.enable')

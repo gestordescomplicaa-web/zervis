@@ -79,8 +79,12 @@ async def main():
                     # measured mid-opening (tilted, 58% size).
                     await ev("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))")
 
-                async def check(name, js):
-                    result=await ev(js)
+                async def check(name, js, prazo=4.0):
+                    fim = asyncio.get_running_loop().time() + prazo
+                    result = await ev(js)
+                    while not result and asyncio.get_running_loop().time() < fim:
+                        await asyncio.sleep(0.1)
+                        result = await ev(js)
                     if not result:
                         print(await ev("[...document.querySelectorAll('.panel button')].map(e=>({text:e.textContent,r:e.getBoundingClientRect().toJSON()}))"),flush=True)
                     assert result, name

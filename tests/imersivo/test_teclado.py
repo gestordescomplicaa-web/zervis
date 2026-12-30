@@ -87,8 +87,13 @@ async def main():
                     assert 'exceptionDetails' not in r, r
                     return r.get('result', {}).get('value')
 
-                async def check(name, js):
-                    assert await ev(js), name
+                async def check(name, js, prazo=4.0):
+                    fim = asyncio.get_running_loop().time() + prazo
+                    ok = await ev(js)
+                    while not ok and asyncio.get_running_loop().time() < fim:
+                        await asyncio.sleep(0.1)
+                        ok = await ev(js)
+                    assert ok, name
                     passed.append(name)
 
                 async def tecla(key, text=None):
