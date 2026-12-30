@@ -17,15 +17,19 @@ COPY --from=uv /uv /uvx /usr/local/bin/
 
 ARG UID=1000
 RUN useradd --create-home --uid "${UID}" --shell /bin/bash ze \
-    && install -d -o ze -g ze /opt/zervis /opt/uv-python /opt/ferramentas /opt/ferramentas/bin
+    && install -d -o ze -g ze /opt/zervis /opt/uv-python /opt/ferramentas /opt/ferramentas/bin /workspace \
+    && install -d -m 0700 -o ze -g ze /var/lib/zervis
 
-# O Python e o ambiente ficam na imagem (/opt); a casa (/home/ze) é o volume, com a
-# configuração, os dados, os logins dos agentes e os projetos.
+# O Python e o ambiente ficam na imagem (/opt); os dados privados do Zé ficam em /var/lib/zervis
+# (volume `dados`, 0700), os projetos das sessões em /workspace (volume `projetos`) e os logins
+# das CLIs dos agentes em /home/ze (volume `casa`).
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python \
     UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1 \
     ZERVIS_CONTEINER=1 \
     ZERVIS_MODO=servidor \
+    ZERVIS_RAIZ=/var/lib/zervis \
+    ZERVIS_PROJETOS=/workspace \
     ZERVIS_NAVEGADOR_MCP=/opt/ferramentas/navegador-mcp \
     ZERVIS_PAINEL_PORTA=8795 \
     PATH=/opt/zervis/.venv/bin:/opt/ferramentas/bin:/home/ze/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/bin
@@ -50,7 +54,7 @@ RUN uv sync --frozen \
     && git add -A \
     && git -c user.name=Zérvis -c user.email=zervis@localhost commit -qm "Zé instalado nesta imagem"
 
-VOLUME /home/ze
+VOLUME ["/var/lib/zervis", "/workspace", "/home/ze"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5m \
     CMD curl --fail --silent --max-time 4 -o /dev/null "http://127.0.0.1:${ZERVIS_PAINEL_PORTA}/" || exit 1
 ENTRYPOINT ["/usr/bin/tini", "--", "/opt/zervis/.venv/bin/python", "-m", "zervis.conteiner"]

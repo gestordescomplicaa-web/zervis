@@ -12,13 +12,18 @@ services:
     restart: unless-stopped
     init: false # o tini já é o processo 1 da imagem
     volumes:
+      # Dados privados do Zé (chaves, memória, bancos) separados do volume de código das sessões.
+      - dados:/var/lib/zervis
+      - projetos:/workspace
       - casa:/home/ze
-    # Nada de privilégio extra: as sessões de código ficam presas no contêiner, longe da casa e
-    # das chaves do servidor.
+    # Nada de privilégio extra: as sessões de código ficam presas no contêiner e em /workspace,
+    # longe da casa do servidor e em volume separado dos dados privados do Zé.
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
 
 volumes:
+  dados:
+  projetos:
   casa:

@@ -14,6 +14,8 @@ services:
     #   ZERVIS_TUNEL_TOKEN: "eyJhIjoi..."
     #   ZERVIS_TUNEL_ENDERECO: "ze.seudominio.com.br"
     volumes:
+      - dados:/var/lib/zervis
+      - projetos:/workspace
       - casa:/home/ze
     security_opt:
       - no-new-privileges:true
@@ -21,4 +23,6 @@ services:
       - ALL
 
 volumes:
+  dados:
+  projetos:
   casa:

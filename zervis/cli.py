@@ -129,7 +129,15 @@ def _verificar_isolamento(rodar: Rodar) -> Verificacao:
     """Confere `bubblewrap` e namespaces de usuário (no Ubuntu 24.04, AppArmor bloqueia por padrão
     sem o perfil `/etc/apparmor.d/bwrap`)."""
     if conteiner.em_conteiner():
-        return Verificacao("Isolamento (bwrap)", None, "Contêiner: o isolamento já vem do Docker.")
+        separados, detalhe = conteiner.volumes_separados()
+        return Verificacao(
+            "Isolamento (contêiner)",
+            separados,
+            detalhe,
+            ""
+            if separados
+            else "Monte volumes separados para /var/lib/zervis e /workspace (veja compose.yaml).",
+        )
     if shutil.which("bwrap") is None:
         return Verificacao(
             "Isolamento (bwrap)",

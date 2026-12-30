@@ -206,8 +206,10 @@ servidor bloqueia o Cloudflare, suba na rede do servidor e use o túnel SSH de s
 `docker compose -f compose.yaml -f deploy/conteiner/rede-do-servidor.yaml up -d`.
 
 O contêiner já vem com **Chromium, Node 22 e `@playwright/mcp`** prontos para o navegador do Zé
-em Linux, macOS e Windows. Dentro dele, uma sessão de código ainda alcança os dados do Zé no volume
-(falta separar, ADR 0096).
+em Linux, macOS e Windows, e separa os dados privados do Zé em volumes distintos (`dados:/var/lib/zervis`
+com permissão `0700`, `projetos:/workspace` exclusivo para as sessões de código e `casa:/home/ze`
+para os logins das CLIs de agentes). Contêineres antigos com um único volume `casa` migram os dados
+automaticamente para `/var/lib/zervis` na primeira subida.
 
 ## Opcionais
 

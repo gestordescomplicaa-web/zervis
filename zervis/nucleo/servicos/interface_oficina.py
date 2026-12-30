@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Any
 
+from zervis import ambiente, conteiner
 from zervis.nucleo.apoio import DADOS
 from zervis.nucleo.servicos.interface import InterfaceServico, servico
 from zervis.nucleo.servicos.oficina import ServicoOficina
@@ -20,11 +21,14 @@ class InterfaceOficina(InterfaceServico):
         """As sessões de código e, sobre elas, as tarefas conferidas: o plano do Zé, executado e
         conferido sem ele (ADR 0150)."""
         n: Any = self
+        projetos = conteiner.pasta_projetos(cfg.caminho("oficina", "raiz_projetos"))
+        isolado_por_volume = conteiner.em_conteiner() or bool(ambiente.ler("PROJETOS").strip())
+        raizes = (projetos,) if isolado_por_volume else (Path.home(),)
         self.sessoes = Sessoes(
             DADOS / "sessoes",
-            (Path.home(),),
+            raizes,
             n._sessao_terminou,
-            projetos_novos=cfg.caminho("oficina", "raiz_projetos"),
+            projetos_novos=projetos,
             skills=n.skills,
             # Os terminais num serviço à parte: reiniciar o Zé não derruba as sessões (ADR 0068).
             oficina=Oficina(caminho_padrao()),

@@ -65,8 +65,8 @@ jobs:
         run: |
           docker compose exec -T zervis zervis doctor | tee doctor.txt || true
           # Sem conta nem chave (volume vazio), o agente e a escuta ficam indisponíveis; o resto
-          # tem de estar de pé.
-          for funcao in "Serviço" "Painel" "Modelos de voz" "WhatsApp (Go)" "Espaço em disco"; do
+          # tem de estar de pé, incluindo os volumes separados de dados e projetos.
+          for funcao in "Serviço" "Painel" "Isolamento (contêiner)" "Modelos de voz" "WhatsApp (Go)" "Espaço em disco"; do
             grep -q "^✓ $funcao" doctor.txt || { echo "Falhou no doctor: $funcao" >&2; exit 1; }
           done
 
@@ -83,7 +83,9 @@ jobs:
             [ "$(docker inspect -f '{{.State.Health.Status}}' zervis-zervis-1)" = healthy ] && break
             sleep 5
           done
-          docker compose exec -T zervis test -s /home/ze/.config/zervis/tunel.json
+          docker compose exec -T zervis test -s /var/lib/zervis/config/tunel.json
+          docker compose exec -T zervis test -d /workspace
+          docker compose exec -T zervis python -c "from zervis import conteiner; ok, msg = conteiner.volumes_separados(); assert ok, msg"
           docker compose exec -T zervis zervis status
 
       - name: Registro do contêiner
