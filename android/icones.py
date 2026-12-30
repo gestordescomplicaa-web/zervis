@@ -63,6 +63,8 @@ ICONES_DO_PAINEL = [
     "audio-lines",
     "download",
     "settings",
+    "sun",
+    "moon",
     "panel-left-close",
     "panel-left-open",
     "bell",

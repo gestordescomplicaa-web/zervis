@@ -1,0 +1,231 @@
+/* Tema claro do painel do Zérvis (carregado sob demanda por modulos/tema.js).
+   Mantém o tema escuro padrão intacto e sobrescreve tokens e superfícies fixas com contraste WCAG AA. */
+:root[data-tema="claro"] {
+  --fundo: #f4f7f9;
+  --fundo-2: #edf2f5;
+  --vidro: #ffffff;
+  --vidro-forte: #e4ecf1;
+  --realce: #eaf0f4;
+  --borda: #dce5ea;
+  --borda-forte: #c2d0d8;
+  --texto: #0f1b22;
+  --suave: #455964;
+  --apagado: #5c707b;
+  --acento: #0b7d85;
+  --acento-escuro: #d4f1f3;
+  --acento-suave: rgb(11 125 133 / .11);
+  --sobre-acento: #ffffff;
+  --bom: #137a4e;
+  --alerta: #9a5b08;
+  --erro: #c4362c;
+  --sombra: 0 12px 32px rgb(15 27 34 / .12), 0 2px 6px rgb(15 27 34 / .06);
+  color-scheme: light;
+  scrollbar-color: var(--borda-forte) transparent;
+}
+
+/* --- casca, menu lateral e topo --- */
+:root[data-tema="claro"] .lateral,
+:root[data-tema="claro"] .sessoes-lista,
+:root[data-tema="claro"] .explorador,
+:root[data-tema="claro"] .gaveta-avisos {
+  background: var(--fundo-2);
+}
+:root[data-tema="claro"] nav a,
+:root[data-tema="claro"] .recolher {
+  color: var(--suave);
+}
+:root[data-tema="claro"] nav a:hover,
+:root[data-tema="claro"] .recolher:hover,
+:root[data-tema="claro"] nav a[aria-current="page"] {
+  color: var(--texto);
+}
+:root[data-tema="claro"] body.menu-recolhido nav a .ponto {
+  box-shadow: 0 0 0 2px var(--fundo-2);
+}
+:root[data-tema="claro"] .contador {
+  color: #ffffff;
+}
+:root[data-tema="claro"] .veu,
+:root[data-tema="claro"] .paleta-veu,
+:root[data-tema="claro"] .ap-veu {
+  background: rgb(15 27 34 / .36);
+}
+:root[data-tema="claro"] .lateral {
+  box-shadow: 12px 0 36px rgb(15 27 34 / .14);
+}
+@media (min-width: 821px) {
+  :root[data-tema="claro"] .lateral { box-shadow: none; }
+}
+
+/* --- cartões, listas, formulários e controles --- */
+:root[data-tema="claro"] .cartao {
+  box-shadow: 0 1px 2px rgb(15 27 34 / .04), 0 4px 14px rgb(15 27 34 / .03);
+}
+:root[data-tema="claro"] .vazio,
+:root[data-tema="claro"] .lista li,
+:root[data-tema="claro"] .linha-item,
+:root[data-tema="claro"] blockquote.trecho,
+:root[data-tema="claro"] .automacao.aberta,
+:root[data-tema="claro"] .emp-detalhes,
+:root[data-tema="claro"] .fala.aviso p,
+:root[data-tema="claro"] .perfil-mod {
+  background: var(--fundo-2);
+}
+:root[data-tema="claro"] .linha-item:hover,
+:root[data-tema="claro"] .titulo-assunto:hover,
+:root[data-tema="claro"] .ap-linha:hover,
+:root[data-tema="claro"] .m-papel:hover,
+:root[data-tema="claro"] .m-fila-linha:hover,
+:root[data-tema="claro"] .m-extra:hover {
+  background: var(--realce);
+}
+:root[data-tema="claro"] input:hover,
+:root[data-tema="claro"] select:hover,
+:root[data-tema="claro"] textarea:hover,
+:root[data-tema="claro"] .modo:hover,
+:root[data-tema="claro"] .botao-paleta:hover,
+:root[data-tema="claro"] .ap-filtro:hover,
+:root[data-tema="claro"] .emp-modo:hover,
+:root[data-tema="claro"] .emp-chip:hover,
+:root[data-tema="claro"] .m-select:hover,
+:root[data-tema="claro"] .escrever:focus-within,
+:root[data-tema="claro"] .pedido:hover {
+  border-color: #9cb0bc;
+}
+:root[data-tema="claro"] .liga span::after {
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgb(15 27 34 / .25);
+}
+:root[data-tema="claro"] .segmentos button[aria-pressed="true"],
+:root[data-tema="claro"] .ap-segmento button[aria-pressed="true"] {
+  background: var(--vidro);
+  box-shadow: 0 1px 3px rgb(15 27 34 / .12);
+}
+
+/* --- acentos, alertas, etiquetas e estados semânticos --- */
+:root[data-tema="claro"] .modo[aria-checked="true"],
+:root[data-tema="claro"] .passos li[aria-current="step"],
+:root[data-tema="claro"] .valor-rot,
+:root[data-tema="claro"] .toast.aviso-ze,
+:root[data-tema="claro"] .card-sessao.trabalhando {
+  border-color: rgb(11 125 133 / .45);
+}
+:root[data-tema="claro"] .etiqueta.bom,
+:root[data-tema="claro"] .passos li.feito span,
+:root[data-tema="claro"] .selo-nav.pronto,
+:root[data-tema="claro"] .feita-lote .sinal-lote {
+  background: rgb(19 122 78 / .11);
+}
+:root[data-tema="claro"] .etiqueta.alerta,
+:root[data-tema="claro"] .aviso,
+:root[data-tema="claro"] .faixa,
+:root[data-tema="claro"] .emp-alerta,
+:root[data-tema="claro"] .precisa[data-nivel="alerta"] .icone-area,
+:root[data-tema="claro"] .selo-nav.voce,
+:root[data-tema="claro"] .selo-nav.pausado,
+:root[data-tema="claro"] .selo-nav.precisa,
+:root[data-tema="claro"] .espera-lote .sinal-lote,
+:root[data-tema="claro"] .card-permissao {
+  background: rgb(154 91 8 / .10);
+  border-color: rgb(154 91 8 / .30);
+}
+:root[data-tema="claro"] .x:hover,
+:root[data-tema="claro"] .precisa[data-nivel="critico"] .icone-area,
+:root[data-tema="claro"] .selo-nav.parado,
+:root[data-tema="claro"] .selo-nav.gravando,
+:root[data-tema="claro"] .erro-lote .sinal-lote {
+  background: rgb(196 54 44 / .10);
+}
+:root[data-tema="claro"] .acao.perigo {
+  border-color: rgb(196 54 44 / .42) !important;
+  background: rgb(196 54 44 / .07) !important;
+}
+:root[data-tema="claro"] .holo-botoes button[aria-pressed="true"] {
+  color: var(--sobre-acento);
+}
+:root[data-tema="claro"] .faixa-fora {
+  background: var(--alerta);
+  color: #ffffff;
+}
+:root[data-tema="claro"] .guia-link {
+  color: var(--acento);
+}
+:root[data-tema="claro"] .cartao-melhoria.sugerida {
+  background: rgb(11 125 133 / .06);
+}
+
+/* --- paleta, avisos, conversa, apps, modelos/roteamento e navegador --- */
+:root[data-tema="claro"] .paleta-rodape {
+  background: var(--fundo-2);
+}
+:root[data-tema="claro"] .gaveta-avisos,
+:root[data-tema="claro"] .ap-gaveta {
+  box-shadow: -16px 0 40px rgb(15 27 34 / .14);
+}
+:root[data-tema="claro"] .escrever {
+  background: var(--vidro);
+  box-shadow: 0 6px 20px rgb(15 27 34 / .08);
+}
+:root[data-tema="claro"] .esperando,
+:root[data-tema="claro"] .aprovacao {
+  border-color: rgb(154 91 8 / .35);
+}
+:root[data-tema="claro"] .navegador-ze.player-mini,
+:root[data-tema="claro"] .ultima-fala-nav {
+  background: rgb(255 255 255 / .96);
+}
+:root[data-tema="claro"] .navegador-ze.player-cheia {
+  background: rgb(244 247 249 / .96);
+}
+:root[data-tema="claro"] .m-cabeca,
+:root[data-tema="claro"] .m-rodape,
+:root[data-tema="claro"] .m-detalhe,
+:root[data-tema="claro"] .m-fila-linha.apagado,
+:root[data-tema="claro"] .m-tag,
+:root[data-tema="claro"] .m-badge {
+  background: var(--fundo-2);
+}
+:root[data-tema="claro"] .m-tag.tipo-assinatura {
+  background: rgb(19 122 78 / .10);
+  border-color: rgb(19 122 78 / .28);
+}
+:root[data-tema="claro"] .m-tag.tipo-hibrido {
+  background: rgb(154 91 8 / .10);
+  border-color: rgb(154 91 8 / .28);
+}
+:root[data-tema="claro"] .m-tag.tipo-api {
+  color: #4338ca;
+  background: rgb(67 56 202 / .10);
+  border-color: rgb(67 56 202 / .26);
+}
+:root[data-tema="claro"] .m-tag.tipo-gateway {
+  color: #0369a1;
+  background: rgb(3 105 161 / .10);
+  border-color: rgb(3 105 161 / .26);
+}
+:root[data-tema="claro"] .m-tag.tipo-local {
+  background: rgb(69 89 100 / .10);
+  border-color: rgb(69 89 100 / .24);
+}
+
+/* --- terminal das sessões: mantém fundo escuro para legibilidade de ANSI --- */
+:root[data-tema="claro"] .terminal-sessao,
+:root[data-tema="claro"] .eco-terminal {
+  background: #070c11;
+}
+:root[data-tema="claro"] .eco-terminal {
+  color: #93a5ab;
+}
+:root[data-tema="claro"] .barra-imersao {
+  background: #070b0f;
+  color: #e8eef0;
+  border-bottom-color: #1a252c;
+}
+
+/* --- modo manutenção no tema claro --- */
+:root[data-tema="claro"] body.manutencao {
+  --acento: #b45309;
+  --acento-escuro: #fef3c7;
+  --acento-suave: rgb(180 83 9 / .12);
+  --sobre-acento: #ffffff;
+}

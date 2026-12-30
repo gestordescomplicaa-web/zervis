@@ -50,7 +50,7 @@ function prepararMenu() {
 /** @param {boolean} recolher */
 function aplicarRecolhido(recolher) {
   document.body.classList.toggle("menu-recolhido", recolher);
-  const botao = document.querySelector(".recolher");
+  const botao = document.querySelector('[data-acao="recolher-menu"]');
   botao?.setAttribute("aria-expanded", String(!recolher));
   botao?.setAttribute("aria-label", recolher ? "Abrir o menu" : "Recolher o menu");
   botao?.querySelector("use")?.setAttribute("href", `${SPRITE}#${recolher ? "panel-left-open" : "panel-left-close"}`);

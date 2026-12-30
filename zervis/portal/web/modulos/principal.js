@@ -8,5 +8,6 @@ import "./casca.js";
 import { iniciarNavegacao } from "./navegacao.js";
 
 iniciarNavegacao();
+import("./tema.js"); // alternância de tema claro/escuro sob demanda
 import("./avisos.js"); // o sino e a central de avisos, logo depois da abertura
 import("./paleta.js"); // busca rápida Ctrl+K / ⌘K

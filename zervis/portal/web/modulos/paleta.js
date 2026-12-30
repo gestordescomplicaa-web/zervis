@@ -134,6 +134,15 @@ function coletarItens() {
     });
   }
   lista.push({
+    id: "acao:alternar-tema",
+    titulo: "Alternar tema claro / escuro",
+    subtitulo: "Muda a aparência do painel entre claro e escuro",
+    grupo: "Ações rápidas",
+    icone: "sun",
+    busca: normalizar("alternar tema claro escuro light dark aparencia modo"),
+    acao: () => { void import("./tema.js").then((m) => m.alternarTema()); },
+  });
+  lista.push({
     id: "acao:recolher-menu",
     titulo: "Alternar menu lateral",
     subtitulo: "Recolhe ou expande a barra lateral",
