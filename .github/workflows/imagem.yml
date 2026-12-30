@@ -85,7 +85,7 @@ jobs:
           done
           docker compose exec -T zervis test -s /var/lib/zervis/config/tunel.json
           docker compose exec -T zervis test -d /workspace
-          docker compose exec -T zervis python3 -c "import os; assert os.stat('/var/lib/zervis').st_dev != os.stat('/workspace').st_dev"
+          docker compose exec -T zervis python -c "from zervis import conteiner; ok, msg = conteiner.volumes_separados(); assert ok, msg"
           docker compose exec -T zervis zervis status
 
       - name: Registro do contêiner

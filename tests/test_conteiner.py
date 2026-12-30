@@ -74,36 +74,40 @@ def test_preparar_volumes_isola_permissoes_e_migra_legado_sem_sobrescrever(tmp_p
 
 
 def test_volumes_separados_detecta_mesmo_fs_sobreposicao_e_mounts_distintos(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
 ) -> None:
-    import os
-    from types import SimpleNamespace
-
     raiz = tmp_path / "dados"
     projetos = tmp_path / "workspace"
     raiz.mkdir()
     projetos.mkdir()
 
-    ok_mesmo, msg_mesmo = conteiner.volumes_separados(raiz, projetos)
-    assert ok_mesmo is False and "mesmo volume" in msg_mesmo
+    mi_igual = tmp_path / "mountinfo-igual"
+    mi_igual.write_text("10 1 8:1 / / rw,relatime - ext4 /dev/sda1 rw\n", encoding="utf-8")
+    ok_mesmo, msg_mesmo = conteiner.volumes_separados(raiz, projetos, mountinfo=mi_igual)
+    assert ok_mesmo is False and "ponto de montagem" in msg_mesmo
 
-    ok_dentro, _ = conteiner.volumes_separados(raiz, raiz / "sub")
+    ok_dentro, _ = conteiner.volumes_separados(raiz, raiz / "sub", mountinfo=mi_igual)
     assert ok_dentro is False
 
     (raiz / "sub").mkdir()
-    ok_sobrep, msg_sobrep = conteiner.volumes_separados(raiz, raiz / "sub")
+    ok_sobrep, msg_sobrep = conteiner.volumes_separados(raiz, raiz / "sub", mountinfo=mi_igual)
     assert ok_sobrep is False and "mesma árvore" in msg_sobrep
 
-    real_stat = os.stat
-
-    def stat_falso(caminho: Any, *args: Any, **kwargs: Any) -> Any:
-        st = real_stat(caminho, *args, **kwargs)
-        alvo = Path(caminho).resolve()
-        dev = 101 if alvo == raiz.resolve() else 202 if alvo == projetos.resolve() else st.st_dev
-        return SimpleNamespace(st_dev=dev, st_mode=st.st_mode)
-
-    monkeypatch.setattr(os, "stat", stat_falso)
-    ok_sep, msg_sep = conteiner.volumes_separados(raiz, projetos)
+    # Mesmo st_dev (bind mounts do mesmo ext4 do host), mas mount_id/mount_point distintos.
+    mi_sep = tmp_path / "mountinfo-sep"
+    r_str, p_str = str(raiz.resolve()), str(projetos.resolve())
+    mi_sep.write_text(
+        "\n".join(
+            [
+                "10 1 8:1 / / rw,relatime - ext4 /dev/sda1 rw",
+                f"1425 10 8:1 /volumes/zervis_dados/_data {r_str} rw - ext4 /dev/sda1 rw",
+                f"1426 10 8:1 /volumes/zervis_projetos/_data {p_str} rw - ext4 /dev/sda1 rw",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    ok_sep, msg_sep = conteiner.volumes_separados(raiz, projetos, mountinfo=mi_sep)
     assert ok_sep is True and "volumes separados" in msg_sep
 
 

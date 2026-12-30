@@ -116,9 +116,38 @@ def preparar_volumes(
     return {"raiz": raiz_, "projetos": projetos_, "migrados": migrados}
 
 
+def _ponto_de_montagem(
+    caminho: Path,
+    mountinfo: Path = Path("/proc/self/mountinfo"),
+) -> tuple[str, str] | None:
+    """Devolve `(mount_id, mount_point)` mais específico em `/proc/self/mountinfo` para `caminho`.
+
+    Volumes nomeados do Docker no mesmo disco do host compartilham `st_dev` (são bind mounts do
+    mesmo ext4), mas sempre têm `mount_id` e `mount_point` distintos no kernel Linux.
+    """
+    try:
+        linhas = mountinfo.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    melhor: tuple[int, str, str] | None = None
+    for linha in linhas:
+        partes = linha.split()
+        if len(partes) < 5:
+            continue
+        mount_id = partes[0]
+        ponto = partes[4].replace("\\040", " ").replace("\\011", "\t")
+        ponto_path = Path(ponto)
+        if caminho == ponto_path or caminho.is_relative_to(ponto_path):
+            tamanho = len(ponto_path.parts)
+            if melhor is None or tamanho > melhor[0]:
+                melhor = (tamanho, mount_id, ponto)
+    return (melhor[1], melhor[2]) if melhor is not None else None
+
+
 def volumes_separados(
     raiz: Path | None = None,
     projetos: Path | None = None,
+    mountinfo: Path = Path("/proc/self/mountinfo"),
 ) -> tuple[bool, str]:
     """Confere se os dados privados do Zé e os projetos das sessões estão em volumes separados."""
     raiz_ = (raiz or pasta_dados()).expanduser()
@@ -133,6 +162,19 @@ def volumes_separados(
         return (
             False,
             f"Dados do Zé ({r_res}) e projetos ({p_res}) compartilham a mesma árvore.",
+        )
+    m_dados = _ponto_de_montagem(r_res, mountinfo)
+    m_projetos = _ponto_de_montagem(p_res, mountinfo)
+    if m_dados is not None and m_projetos is not None:
+        if m_dados != m_projetos:
+            return (
+                True,
+                f"Dados do Zé ({r_res}) e projetos ({p_res}) em volumes separados.",
+            )
+        return (
+            False,
+            f"Dados do Zé ({r_res}) e projetos ({p_res}) compartilham o ponto de montagem "
+            f"({m_dados[1]}).",
         )
     try:
         dev_dados = os.stat(r_res).st_dev
