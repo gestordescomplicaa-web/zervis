@@ -35,7 +35,7 @@ const PAGINAS_BASE = [
 const PAGINAS_MODULOS = [
   ["empresas", "Empresas", "Grupos WhatsApp/Telegram, memória isolada e áudio", "Negócio", "empresas", "harness grupo telegram whatsapp audio memoria vitrine", "empresas"],
   ["atendimento", "Redes sociais", "WhatsApp conectado, atendimento e Instagram", "Negócio", "atendimento", "whatsapp zap instagram direct atendimento ligacao", "atendimento"],
-  ["marketing", "Marketing", "Site, blog, posts, vídeos e métricas", "Negócio", "marketing", "site blog reels post video instagram", "marketing"],
+  ["marketing", "Marketing", "Site, blog, carrosséis, direct e métricas", "Negócio", "marketing", "site blog carrossel post instagram direct", "marketing"],
   ["prospeccao", "Prospecção", "Busca, qualificação e envio pelo WhatsApp", "Negócio", "prospeccao", "leads prospeccao apify", "prospeccao"],
   ["imersao", "Imersão 3D", "Avatar holográfico e gestos", "Módulos", "imersao", "holograma 3d avatar gestos", "imersao"],
   ["projetos3d", "Projetos 3D", "Peças, fatiamento e impressão 3D", "Módulos", "projetos3d", "stl impressora fatiar 3d", "projetos3d"],

@@ -146,7 +146,7 @@ def test_rotas_painel_central_de_modelos(tmp_path: Path, monkeypatch: pytest.Mon
     assert estado["switch_auto"] is True
     assert len(estado["fila"]) == 10
     assert len(estado["papeis"]) == 8
-    assert len(estado["extras_api"]) == 5
+    assert len(estado["extras_api"]) == 4
 
     r_sw = acoes.roteamento_switch({"switch_auto": False, "empresas_isolam_api": False})
     assert r_sw["switch_auto"] is False and r_sw["empresas_isolam_api"] is False

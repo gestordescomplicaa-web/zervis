@@ -15,8 +15,6 @@ from zervis.automacoes.jobs import JobErro, Jobs
 from zervis.cerebro.ferramentas.comum import _erro, _texto
 from zervis.cerebro.ferramentas.sessoes import motor_conectado
 from zervis.oficina.sessoes import SessaoErro, Sessoes
-from zervis.video import roteiro as roteiro_video
-from zervis.video import videos as videos_mod
 
 
 def ferramentas(sessoes: Sessoes | None, jobs: Jobs | None = None) -> list[SdkMcpTool[Any]]:
@@ -176,75 +174,9 @@ def ferramentas(sessoes: Sessoes | None, jobs: Jobs | None = None) -> list[SdkMc
             return _erro(erro)
         return _texto({"post": p.id, "aviso": "Publicando no Instagram."})
 
-    # --- os vídeos (Reels), ADR 0106 e 0109 ------------------------------------------------
-    videos = videos_mod.PADRAO
-
-    @tool(
-        "marketing_videos",
-        "Os vídeos (Reels) que o Zé criou: o título, o estado (criando, pronto, publicando, "
-        "publicado, erro), a duração e o link dos publicados.",
-        {"type": "object", "properties": {}},
-    )
-    async def listar_videos(_args: dict[str, Any]) -> dict[str, Any]:
-        lista = await asyncio.to_thread(videos.listar)
-        campos = ("id", "titulo", "tema", "estado", "etapa", "erro", "duracao", "permalink")
-        return _texto(
-            [{k: videos.para_tela(v)[k] for k in campos} for v in lista[:10]] or "Nenhum vídeo."
-        )
-
-    @tool(
-        "marketing_video_criar",
-        "Cria um vídeo vertical (Reels) com a marca do usuário, narrado pela voz do Zé, sobre um "
-        "tema ou a partir de um artigo do blog (o slug, de marketing_situacao). duracao: 15, 30, "
-        "45 ou 60 segundos (padrão 30). linha: 'empresarios' (para donos de empresa) ou "
-        "'ferramenta' (sobre uma ferramenta); entrega: o que quem comentar recebe no direct; "
-        "palavra: a palavra para comentar (sem elas, o diretor sugere). Leva cerca de dois "
-        "minutos; o Zé avisa quando estiver pronto em Marketing. Nada é publicado.",
-        {
-            "type": "object",
-            "properties": {
-                "tema": {"type": "string"},
-                "artigo": {"type": "string"},
-                "duracao": {"type": "integer", "enum": sorted(roteiro_video.DURACOES)},
-                "linha": {"type": "string", "enum": ["empresarios", "ferramenta"]},
-                "entrega": {"type": "string"},
-                "palavra": {"type": "string"},
-            },
-        },
-    )
-    async def criar_video(args: dict[str, Any]) -> dict[str, Any]:
-        try:
-            v = await asyncio.to_thread(
-                videos.criar,
-                str(args.get("tema", "")),
-                str(args.get("artigo", "")),
-                # o que o pedido não diz sai das escolhas do cartão Vídeos
-                duracao=int(args["duracao"]) if args.get("duracao") else None,
-                linha=str(args["linha"]) if args.get("linha") else None,
-                entrega=str(args.get("entrega", "")),
-                palavra=str(args.get("palavra", "")),
-            )
-        except (videos_mod.VideoErro, ValueError) as erro:
-            return _erro(erro)
-        return _texto({"video": v.id, "aviso": "Criando. O Zé avisa quando estiver pronto."})
-
-    @tool(
-        "marketing_video_publicar",
-        "Publica no Instagram, como Reels, um vídeo pronto que o usuário assistiu e aprovou "
-        "('pode publicar'). Vídeo: o id de marketing_videos. O Zé avisa quando estiver no ar.",
-        {"type": "object", "properties": {"video": {"type": "string"}}, "required": ["video"]},
-    )
-    async def publicar_video(args: dict[str, Any]) -> dict[str, Any]:
-        try:
-            v = await asyncio.to_thread(videos.publicar, str(args["video"]))
-        except videos_mod.VideoErro as erro:
-            return _erro(erro)
-        return _texto({"video": v.id, "aviso": "Publicando no Instagram."})
-
     ferramentas_ = [
         situacao, pedir, abrir_pr, publicar,
         listar_posts, criar_post, refazer_post, publicar_post,
-        listar_videos, criar_video, publicar_video,
     ]  # fmt: skip
     if jobs is None:
         return ferramentas_
@@ -281,43 +213,6 @@ def ferramentas(sessoes: Sessoes | None, jobs: Jobs | None = None) -> list[SdkMc
         return _texto({"criada": job.resumo(), "id": job.id, "proxima": job.proxima})
 
     @tool(
-        "marketing_video_agendar",
-        "Agenda vídeos da marca sozinhos (ADR 0111): em cada vez, o Zé cria um vídeo e avisa no "
-        "app; publicar no Instagram espera a aprovação do usuário (marketing_video_publicar), a "
-        "não ser que ele peça para publicar sozinho (publicar: true): aí o Reels sai assim que "
-        "o vídeo fica pronto. "
-        "quando: 'cron 0 9 * * 1,4' (segunda e quinta às 9h), 'a cada 3d'... temas: opcional, "
-        "um por vez na ordem, os já feitos são pulados; sem temas, o Zé escolhe pelo site e "
-        "pelos artigos, sem repetir os últimos vídeos.",
-        {
-            "type": "object",
-            "properties": {
-                "quando": {"type": "string"},
-                "temas": {"type": "array", "items": {"type": "string"}},
-                "duracao": {"type": "integer", "enum": sorted(roteiro_video.DURACOES)},
-                "publicar": {
-                    "type": "boolean",
-                    "description": "Só se o usuário pediu para publicar sem aprovar cada um",
-                },
-            },
-            "required": ["quando"],
-        },
-    )
-    async def agendar_video(args: dict[str, Any]) -> dict[str, Any]:
-        try:
-            texto = videos_mod.Videos.pedido_agendado(
-                list(args.get("temas") or []),
-                int(args.get("duracao") or roteiro_video.DURACAO_PADRAO),
-                args.get("publicar") is True,
-            )
-            job = jobs.criar(
-                "Vídeo da marca", str(args["quando"]), "video", texto, datetime.now(FUSO)
-            )
-        except (JobErro, videos_mod.VideoErro, ValueError) as erro:
-            return _erro(erro)
-        return _texto({"criada": job.resumo(), "id": job.id, "proxima": job.proxima})
-
-    @tool(
         "marketing_post_agendar",
         "Agenda carrosséis do Instagram sozinhos (ADR 0126): em cada vez, o Zé cria um post "
         "(o próximo tema da lista; sem lista, o artigo novo do blog ou um assunto da linha "
@@ -349,4 +244,4 @@ def ferramentas(sessoes: Sessoes | None, jobs: Jobs | None = None) -> list[SdkMc
             return _erro(erro)
         return _texto({"criada": job.resumo(), "id": job.id, "proxima": job.proxima})
 
-    return [*ferramentas_, agendar, agendar_video, agendar_post]
+    return [*ferramentas_, agendar, agendar_post]

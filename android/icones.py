@@ -6,7 +6,7 @@ Saem o ícone adaptável do Zé Voz (a frente com o macaco e o brilho, o fundo �
 e a versão de uma cor para os ícones temáticos do Android 13+), o ícone das notificações (vetor,
 branco), os ícones do painel instalado no celular (o manifesto) e o que as telas do app usam: o
 macaco com o brilho (o centro da tela Início), o logo e os ícones de traço, tirados da Lucide que
-o repositório já traz (`zervis/video/icones/lucide.json`). Precisa do `rsvg-convert` (librsvg) e
+o repositório já traz (`android/lucide.json`). Precisa do `rsvg-convert` (librsvg) e
 do `magick` (ImageMagick); rode de novo quando o logo mudar ou entrar um ícone na lista.
 """
 
@@ -21,7 +21,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 LOGO = RAIZ / ".github" / "ze-logo.svg"
 RES = RAIZ / "android" / "app" / "src" / "main" / "res"
 ICONES_PAINEL = RAIZ / "zervis" / "portal" / "web" / "icones"
-LUCIDE = RAIZ / "zervis" / "video" / "icones" / "lucide.json"
+LUCIDE = RAIZ / "android" / "lucide.json"
 # Os ícones de traço das telas: o nome no app (res/drawable/ic_<nome>.xml) e o da Lucide.
 ICONES_DA_TELA = {
     "ajustes": "sliders-horizontal",

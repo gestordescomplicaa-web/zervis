@@ -453,9 +453,7 @@ class AcoesInicio(Pagina):
     def automacoes(self) -> list[dict[str, Any]]:
         """Cada automação com a agenda dita como gente e o que dá para mudar nela (ADR 0141)."""
         from zervis.automacoes import parametros
-        from zervis.video import roteiro
 
-        duracoes = {"duracoes": sorted(roteiro.DURACOES)}
         return [
             {
                 "id": j.id,
@@ -469,7 +467,6 @@ class AcoesInicio(Pagina):
                 "ativo": j.ativo,
                 "ultimo_status": j.ultimo_status,
                 "parametros": parametros.ler(j.tipo, j.texto),
-                **(duracoes if j.tipo == "video" else {}),
             }
             for j in self.n.jobs.listar()
         ]

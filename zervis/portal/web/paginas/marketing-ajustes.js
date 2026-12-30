@@ -2,7 +2,6 @@ import { ACOES } from "../modulos/acoes.js";
 import { abrir } from "../modulos/navegacao.js";
 import { TOKEN, $, api, botao, cartao, esc, mostrar, ocupado, sub, xis } from "../painel.js";
 import { ajustesInstagram, chaveAvisos } from "./marketing-direct.js";
-import { ajustesVideos, chavePixabay } from "./marketing-videos.js";
 
 // A aba Ajustes do Marketing (ADR 0134): o que se configura uma vez, separado por assunto, fora
 // dos cartões de trabalho. Cada ajuste continua pedindo ao Zé o mesmo de antes.
@@ -42,17 +41,16 @@ async function subirFoto(arquivo) {
   if (!r.ok) throw new Error(`${arquivo.name}: ${dados.erro || "falha"}`);
 }
 
-const SECOES = [["site", "Site e blog"], ["videos", "Vídeos"], ["instagram", "Instagram"], ["marca", "Marca"], ["chaves", "Chaves e contas"]];
+const SECOES = [["site", "Site e blog"], ["instagram", "Instagram"], ["marca", "Marca"], ["chaves", "Chaves e contas"]];
 
 /** A aba Ajustes inteira. @param {any} r a leitura "marketing" @param {any[]} fotos */
 export function abaAjustes(r, fotos) {
   const secoes = SECOES.filter(([id]) => id !== "marca" || r.site.configurado);
   return `<div class="linha indice" role="group" aria-label="Assuntos">${secoes.map(([id, nome]) => botao(nome, "mk-ir", `data-alvo="mk-ajuste-${id}"`, "discreta")).join("")}</div>
     <div id="mk-ajuste-site">${cartaoSite(r.site)}</div>
-    <div id="mk-ajuste-videos">${ajustesVideos(r.videos)}</div>
     <div id="mk-ajuste-instagram">${ajustesInstagram(r)}</div>
     ${r.site.configurado ? `<div id="mk-ajuste-marca" class="grupo-ajuste">${cartaoMarca(r.marca)}${cartaoFotos(fotos)}</div>` : ""}
-    <div id="mk-ajuste-chaves">${cartao("Chaves e contas", `${sub("As chaves de outros serviços que o Marketing usa.")}${chavePixabay(r.videos)}${chaveAvisos(r)}`)}</div>`;
+    <div id="mk-ajuste-chaves">${cartao("Chaves e contas", `${sub("As chaves de outros serviços que o Marketing usa.")}${chaveAvisos(r)}`)}</div>`;
 }
 
 Object.assign(ACOES, {

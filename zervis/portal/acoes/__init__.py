@@ -146,7 +146,6 @@ class Acoes:
             "marketing": self.marketing,
             "marketing/metricas": self.metricas,
             "marketing/prs": self.prs,
-            "marketing/videos": self.videos,
             "impressora": self.impressora_3d,
         }
 
@@ -269,13 +268,6 @@ class Acoes:
             "marketing/post/refazer": self.refazer_post,
             "marketing/post/publicar": self.publicar_post,
             "marketing/post/descartar": self.descartar_post,
-            "marketing/video/criar": self.criar_video,
-            "marketing/video/paleta": self.paleta_video,
-            "marketing/video/pixabay": self.chave_pixabay,
-            "marketing/video/preferencias": self.preferencias_video,
-            "marketing/video/refazer": self.refazer_video,
-            "marketing/video/descartar": self.descartar_video,
-            "marketing/video/publicar": self.publicar_video,
             "marketing/metricas/chave": self.guardar_metricas,
             "marketing/metricas/remover": self.remover_metricas,
             "marketing/fotos": self.fotos_da_marca,
@@ -418,7 +410,6 @@ class Acoes:
             "navegador/tela": self.tela_do_navegador,  # a tela ao vivo do navegador (ADR 0143)
             "navegador/arquivo": navegador_arquivos.fluxo,  # o que um site gerou, para baixar
             "navegador/lote": lote.arquivos_do_lote,  # o que as linhas de um lote geraram, num zip
-            "marketing/video": self.arquivo_video,
             "visual": visuais.PADRAO.fluxo,  # os visuais do chat (ADR 0138)
             "apps/logo": self.logo_app,  # o logo de um app, guardado pelo Zé (ADR 0148)
         }

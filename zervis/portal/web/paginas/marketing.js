@@ -2,10 +2,13 @@ import { ACOES } from "../modulos/acoes.js";
 import { abrir } from "../modulos/navegacao.js";
 import { carregadas } from "../modulos/estado.js";
 import { PAGINAS, $, api, botao, cabeca, cartao, esc, item, mostrar, ocupado, sub, vazio } from "../painel.js";
+import { icone } from "../modulos/casca.js";
 import { abaAjustes } from "./marketing-ajustes.js";
 import { cartaoMetricas, metricasSemTravar } from "./marketing-metricas.js";
 import { cartaoComentarios } from "./marketing-direct.js";
-import { cartaoVideos, lembrarLeitura, pelaVoz } from "./marketing-videos.js";
+
+/** @param {string} frase */
+const pelaVoz = (frase) => `<p class="pela-voz">${icone("mic")}Pela voz: “${esc(frase)}”</p>`;
 
 // A página Marketing (ADR 0091): o site e o blog de quem usa. Cada pedido vira uma sessão numa
 // cópia isolada; o Zé abre o PR e a pessoa publica no merge. Em abas (ADR 0134): o trabalho de
@@ -107,10 +110,11 @@ const previa = (p) => `<div class="previa-post">
 
 
 
-const ABAS = [["visao", "Visão geral"], ["blog", "Blog"], ["videos", "Vídeos"], ["instagram", "Instagram"], ["ajustes", "Ajustes"]];
+const ABAS = [["visao", "Visão geral"], ["blog", "Blog"], ["instagram", "Instagram"], ["ajustes", "Ajustes"]];
 const LEMBRAR = "ze.marketing-aba";
 let aba = "visao";
 try { aba = localStorage.getItem(LEMBRAR) || aba; } catch { /* sem armazenamento: começa na Visão geral */ }
+if (!ABAS.some(([id]) => id === aba)) aba = "visao";
 
 const abas = () => `<div class="abas" role="tablist" aria-label="Marketing">${ABAS.map(([id, nome]) =>
   `<button type="button" role="tab" class="aba" id="mk-tab-${id}" data-acao="mk-aba" data-aba="${id}" aria-selected="${id === aba}" aria-controls="mk-aba-${id}">${nome}</button>`).join("")}</div>`;
@@ -121,7 +125,6 @@ const painel = (id, corpo) => `<div class="painel-aba" role="tabpanel" id="mk-ab
 const cartaoAprovar = (r) => {
   const itens = [
     ...(r.pedidos || []).filter((/** @type {any} */ p) => p.pr && !p.publicando).map((/** @type {any} */ p) => ["blog", p.nome, "Blog · PR aberto"]),
-    ...((r.videos && r.videos.lista) || []).filter((/** @type {any} */ v) => v.estado === "rascunho" && v.pronto).map((/** @type {any} */ v) => ["videos", v.titulo || v.tema, "Vídeo · Pronto para publicar"]),
     ...(r.posts || []).filter((/** @type {any} */ p) => p.estado === "rascunho").map((/** @type {any} */ p) => ["instagram", p.tema || p.artigo, "Post · Para revisar"]),
   ];
   return cartao(`Para aprovar${itens.length ? ` <span class="etiqueta alerta">${itens.length}</span>` : ""}`, itens.length
@@ -134,13 +137,12 @@ const semSite = () => cartao("Site", `${sub("Configure o repositório do site pa
 
 PAGINAS.marketing = async () => {
   try { aba = localStorage.getItem(LEMBRAR) || aba; } catch { /* fica a de agora */ } // a página Ajustes pode ter escolhido
+  if (!ABAS.some(([id]) => id === aba)) aba = "visao";
   const [r, fotos, metricas, prs] = await Promise.all([api("marketing"), api("marketing/fotos", {}).catch(() => []), metricasSemTravar(), prsSemTravar()]);
-  lembrarLeitura(r);
   const site = r.site.configurado;
-  return `${cabeca("Marketing")}${sub("O site, o blog, os vídeos e o Instagram, com o seu sim antes de publicar.")}${abas()}
+  return `${cabeca("Marketing")}${sub("O site, o blog e o Instagram, com o seu sim antes de publicar.")}${abas()}
     ${painel("visao", `${cartaoAprovar(r)}${site ? cartaoMetricas(metricas) : semSite()}`)}
     ${painel("blog", site ? `${cartaoPedir(r)}${cartaoPedidos(r.pedidos)}${cartaoPRs(prs)}${cartaoBlog(r)}` : semSite())}
-    ${painel("videos", cartaoVideos(r))}
     ${painel("instagram", `${site ? cartaoInstagram(r) : ""}${cartaoComentarios(r)}`)}
     ${painel("ajustes", abaAjustes(r, fotos))}`;
 };

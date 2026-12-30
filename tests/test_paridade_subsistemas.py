@@ -23,7 +23,6 @@ from zervis.cerebro import (
 )
 from zervis.cerebro.ferramentas import sessoes as ferramentas_sessoes
 from zervis.config import carregar
-from zervis.video import videos
 
 
 def test_atendimento_cerebro_aceita_auto_opencode_local_e_aliases() -> None:
@@ -42,9 +41,7 @@ def test_atendimento_cerebro_aceita_auto_opencode_local_e_aliases() -> None:
     assert "Ollama" in at_cerebro.nome({"motor": "local", "modelo": "gemma4:e4b"})
 
 
-def test_videos_aceita_auto_e_qualquer_provedor(tmp_path: Path) -> None:
-    v = videos.Videos(tmp_path / "videos")
-    assert v.preferencias()["modelo"] == "auto"
+def test_despacho_modelo_valido_aceita_auto_e_provedores() -> None:
     for valido in (
         "auto",
         "antigravity|gemini-2.5-pro",
@@ -52,8 +49,6 @@ def test_videos_aceita_auto_e_qualquer_provedor(tmp_path: Path) -> None:
         "claude-opus-5-5",
     ):
         assert despacho.modelo_valido(valido) is True
-        prefs = v.guardar_preferencias({"modelo": valido})
-        assert prefs["modelo"] == valido
     assert despacho.modelo_valido("desconhecido|x") is False
     assert despacho.modelo_valido("claude|com espaco") is False
 

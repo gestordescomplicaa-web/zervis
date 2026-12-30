@@ -3,22 +3,16 @@ os PRs abertos. Pedir e abrir PR passam pelo mesmo caminho da voz."""
 
 import base64
 import io
-from collections.abc import Iterator
 from typing import Any
 
 from zervis import atividade, marketing, marketing_posts, metricas_site
 from zervis.cerebro.ferramentas.sessoes import motor_conectado
-from zervis.imersivo.imagens import ImagemErro
 from zervis.marca import CORES_PADRAO
 from zervis.oficina.sessoes import SessaoErro
 from zervis.portal.acoes.pagina import Pagina
 from zervis.portal.servidor import PedidoInvalido
 from zervis.redes import instagram_comentarios, instagram_direct, instagram_webhook
 from zervis.redes.instagram import InstagramErro
-from zervis.video import estilos as estilos_video
-from zervis.video import pixabay, videos
-from zervis.video import roteiro as roteiro_video
-from zervis.voz import fish
 
 
 class AcoesMarketing(Pagina):
@@ -33,7 +27,6 @@ class AcoesMarketing(Pagina):
             "categorias": m.por_categoria(artigos),
             "pedidos": m.pedidos(self.n.sessoes),
             "posts": [marketing_posts.PADRAO.para_tela(p) for p in marketing_posts.PADRAO.listar()],
-            "videos": self.videos(),
             "comentarios": self._comentarios(),
             "marca": self._marca(),
         }
@@ -271,113 +264,3 @@ class AcoesMarketing(Pagina):
         metricas_site.PADRAO.remover()
         atividade.PADRAO.registrar("execucao", "Métricas do site desligadas", origem="painel")
         return {**self.metricas(), "aviso": "Chave removida."}
-
-    # --- os vídeos (Reels) da marca (ADR 0106) --------------------------------------------
-
-    def videos(self) -> dict[str, Any]:
-        from zervis.cerebro import despacho
-
-        v = videos.PADRAO
-        return {
-            "lista": [v.para_tela(x) for x in v.listar()],
-            "estilos": [e.para_tela() for e in estilos_video.listar()],
-            "modelos": despacho.opcoes_select_simples(),
-            "duracoes": sorted(roteiro_video.DURACOES),
-            "vozes": v.vozes(),
-            "paleta": v.paleta(),
-            "locutor": v.locutor_padrao(),
-            "preferencias": v.preferencias(),
-            "modelos_voz": [
-                {"id": "", "nome": "Igual à página Voz"},
-                *({"id": k, "nome": n} for k, n in fish.MODELOS_VOZ.items()),
-            ],
-            "indisponivel": v.disponivel(),
-            "pixabay": bool(pixabay.chave()),
-            "instagram": marketing_posts.PADRAO.instagram.conectado,
-            "publicavel": bool(marketing_posts.PADRAO.endereco()),
-        }
-
-    def _videos(self, fazer: Any) -> Any:
-        try:
-            return fazer()
-        except (videos.VideoErro, marketing.MarketingErro, FileNotFoundError) as erro:
-            raise PedidoInvalido(str(erro)) from erro
-
-    def criar_video(self, dados: dict[str, Any]) -> dict[str, Any]:
-        self._videos(
-            lambda: videos.PADRAO.criar(
-                str(dados.get("tema", "")),
-                str(dados.get("artigo", "")),
-                str(dados.get("estilo", "")) or estilos_video.PADRAO,
-                dados.get("voz") is not False,
-                duracao=int(dados.get("duracao") or roteiro_video.DURACAO_PADRAO),
-                modelo=str(dados.get("modelo") or videos.MODELO),
-                locutor=str(dados.get("locutor", "")) if "locutor" in dados else None,
-                modelo_voz=str(dados["modelo_voz"]) if "modelo_voz" in dados else None,
-                linha=str(dados.get("linha", "")),
-                entrega=str(dados.get("entrega", "")),
-                palavra=str(dados.get("palavra", "")),
-            )
-        )
-        atividade.PADRAO.registrar("execucao", "Vídeo pedido em Marketing", origem="painel")
-        return {**self.videos(), "aviso": "Criando o vídeo. Aviso quando estiver pronto."}
-
-    def preferencias_video(self, dados: dict[str, Any]) -> dict[str, Any]:
-        """As escolhas do cartão Vídeos, guardadas assim que mudam."""
-        try:
-            prefs = videos.PADRAO.guardar_preferencias(dados)
-        except (TypeError, ValueError) as erro:
-            raise PedidoInvalido("Escolha inválida.") from erro
-        return {"preferencias": prefs}
-
-    def paleta_video(self, dados: dict[str, Any]) -> dict[str, Any]:
-        """A paleta dos vídeos: a da marca ou a de um site (o Zé tira as cores do site)."""
-        if dados.get("origem") == "marca":
-            self._videos(videos.PADRAO.paleta_da_marca)
-            return {**self.videos(), "aviso": "Usando as cores da marca."}
-        url = str(dados.get("url", ""))
-        self._videos(lambda: videos.PADRAO.paleta_do_site(url))
-        atividade.PADRAO.registrar(
-            "execucao", "Paleta dos vídeos tirada de um site", origem="painel"
-        )
-        return {**self.videos(), "aviso": "Cores do site salvas."}
-
-    def chave_pixabay(self, dados: dict[str, Any]) -> dict[str, Any]:
-        """A chave do Pixabay (ADR 0124): conferida numa busca antes de guardar; vazio remove."""
-        chave = str(dados.get("chave", "")).strip()[:80]
-        try:
-            if chave:
-                pixabay.buscar("office", chave)
-            pixabay.guardar(chave)
-        except ImagemErro as erro:
-            raise PedidoInvalido(str(erro)) from erro
-        return {**self.videos(), "aviso": "Chave válida." if chave else "Removida."}
-
-    def refazer_video(self, dados: dict[str, Any]) -> dict[str, Any]:
-        id_, instrucao = str(dados.get("id", "")), str(dados.get("instrucao", ""))
-        self._videos(lambda: videos.PADRAO.refazer(id_, instrucao))
-        return {**self.videos(), "aviso": "Refazendo o vídeo."}
-
-    def publicar_video(self, dados: dict[str, Any]) -> dict[str, Any]:
-        """Publica como Reels: o clique em "Confirmar publicação" é a aprovação (ADR 0109)."""
-        video = self._videos(lambda: videos.PADRAO.publicar(str(dados.get("id", ""))))
-        atividade.PADRAO.registrar(
-            "execucao", f"Vídeo enviado ao Instagram: {video.titulo or video.tema}", origem="painel"
-        )
-        return {**self.videos(), "aviso": "Publicando no Instagram. Aviso quando estiver no ar."}
-
-    def descartar_video(self, dados: dict[str, Any]) -> dict[str, Any]:
-        self._videos(lambda: videos.PADRAO.descartar(str(dados.get("id", ""))))
-        return {**self.videos(), "aviso": "Descartado."}
-
-    def arquivo_video(self, consulta: dict[str, str]) -> tuple[str, Iterator[bytes]]:
-        """O MP4 (ou a capa) para a prévia e o download, em pedaços."""
-        qual = "capa" if consulta.get("qual") == "capa" else "video"
-        arquivo = self._videos(lambda: videos.PADRAO.arquivo(consulta.get("id", ""), qual))
-
-        def pedacos() -> Iterator[bytes]:
-            with arquivo.open("rb") as f:
-                while pedaco := f.read(256 * 1024):
-                    yield pedaco
-
-        return ("image/jpeg" if qual == "capa" else "video/mp4"), pedacos()
