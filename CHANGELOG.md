@@ -1,5 +1,32 @@
 # Mudanças
 
+## 0.15.0 (30/12/2026)
+
+- **Trilha de UX e navegação do painel (#434–#437, #440):**
+  - Paleta rápida `Ctrl+K` / `⌘K` sob demanda, ícones Lucide corrigidos no menu e hub de busca em
+    Ajustes (#434).
+  - Perfis rápidos de módulos em 1 clique (*Pessoal & Código*, *Pessoal + Mensageiros*, *Empresas
+    & Agência* e *Completo*) e checklist guiado de primeiro acesso no Início (#435).
+  - Menu lateral enxuto agrupando **Integrações** (*MCP · Apps · Skills*), **Canais** (*WhatsApp
+    · Telegram · Instagram*) e **Memória** (*Memória · Pesquisas*), mantendo 100% de
+    compatibilidade com hashes antigos (#436).
+  - Polimento visual WCAG AA (`painel.css`), estados vazios orientados a ação em 13 telas,
+    responsividade mobile (`390×844`), logos oficiais em Canais e carregamento sem delay em Apps
+    Composio (#437, #440).
+- **Tema claro opcional sob demanda (#441, #442):**
+  - Novo modo claro (`/tema-claro.css` + `/modulos/tema.js`) mantendo o tema escuro como padrão,
+    com botão no rodapé do menu lateral, atalho no `Ctrl+K`, persistência em `localStorage`,
+    suporte na tela de login e na gaveta de Avisos, preservando a Imersão e o terminal escuros.
+- **Marketing enxuto: foco em Carrosséis e Comentários/Direct do Instagram (#443, #444):**
+  - Removidos o motor interno de criação automática de vídeos (`zervis/video/`), Blog / Conectar
+    site e Métricas do site (~14.000 linhas a menos).
+  - Carrosséis, Marca (nome, `@`, cores e fotos configuráveis sem site) e Comentários/Direct do
+    Instagram desacoplados e organizados em 3 abas diretas ao ponto.
+- **Harness Corporativo 2.0 e segurança Docker (#433, #438, #439):**
+  - Melhorias no Harness Corporativo de Empresas (#433), estabilização dos testes Chromium na CI
+    (#438) e isolamento de volume de dados das sessões no Docker da VPS (`dados:/var/lib/zervis`,
+    `projetos:/workspace` e `casa:/home/ze`, #439).
+
 ## 0.14.0 (29/12/2026)
 
 - **Estação `zervis-estacao` nativa nos 3 sistemas operacionais (#425):**
