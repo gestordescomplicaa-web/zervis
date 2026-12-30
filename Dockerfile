@@ -11,7 +11,7 @@ FROM debian:13.7-slim
 # os processos que as sessões deixam (sem ele, zumbis contavam como vivos, ADR 0034, D18);
 # chromium + fontes: o navegador do Zé pronto fora da caixa em Linux, macOS e Windows.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates chromium curl fonts-liberation git make tini \
+    && apt-get install -y --no-install-recommends ca-certificates chromium curl fonts-liberation git make opus-tools tini \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=uv /uv /uvx /usr/local/bin/
 

@@ -21,13 +21,10 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-from claude_agent_sdk import SdkMcpTool, create_sdk_mcp_server, tool
-
-from zervis import apps, atividade, empresas_consumo, lugares
+from zervis import apps, atividade, empresas_consumo, empresas_memoria, lugares
 from zervis import empresas as empresas_mod
-from zervis.apps import sessao as apps_sessao
 from zervis.atendimento import grupos as grupos_mod
-from zervis.atendimento import whatsapp_texto
+from zervis.atendimento import whatsapp_audio, whatsapp_texto
 from zervis.atendimento.fila_mensagens import FilaMensagens, PoolAquecido
 from zervis.cerebro import (
     agy,
@@ -43,20 +40,18 @@ from zervis.cerebro import (
 from zervis.cerebro.base import Brain, Fim, Resposta, Texto
 from zervis.cerebro.claude import ClaudeBrain
 from zervis.cerebro.codex import CodexBrain
-from zervis.cerebro.ferramentas.comum import _texto
 from zervis.cerebro.reserva import ComReserva
 from zervis.empresas_permissoes import (
-    ESQUEMA_APP_EXECUTAR,
-    ESQUEMA_APP_FERRAMENTAS,
+    EscopoGrupo as EscopoGrupo,
+)
+from zervis.empresas_permissoes import (
     FreioTurno,
     RegrasSetor,
     com_prazo,
     compactar_saida_ferramenta,
     eh_saudacao_simples,
     operador_pode_direto,
-)
-from zervis.empresas_permissoes import (
-    EscopoGrupo as EscopoGrupo,
+    servidor_apps_grupo,
 )
 from zervis.empresas_permissoes import (
     pasta_da_empresa as pasta_da_empresa,
@@ -69,6 +64,7 @@ from zervis.empresas_permissoes import (
 )
 
 log = logging.getLogger(__name__)
+_servidor_apps_grupo = servidor_apps_grupo
 
 TEMPO_TURNO_S = 120.0
 TEMPO_TURNO_APROVACAO_S = 720.0
@@ -80,62 +76,6 @@ PASTA_ESTADO = lugares.DADOS / "empresas"
 AprovarPainel = Callable[[str, str], Awaitable[bool | None]]
 
 
-def _servidor_apps_grupo(
-    escopo: str,
-    apps_permitidos: frozenset[str],
-    *,
-    somente_leitura: bool = True,
-    acoes_bloqueadas: frozenset[str] = frozenset(),
-) -> dict[str, Any]:
-    """Servidor MCP em processo para Apps Composio travado no escopo da empresa e do grupo."""
-
-    def _chamar(nome: str, argumentos: dict[str, Any]) -> dict[str, Any]:
-        res = apps_sessao.chamar(
-            nome,
-            argumentos,
-            escopo,
-            apps_permitidos=apps_permitidos,
-            somente_leitura=somente_leitura,
-            acoes_bloqueadas=acoes_bloqueadas,
-        )
-        partes = [getattr(c, "text", "") for c in res.content]
-        saida = "\n".join(p for p in partes if p)
-        if res.is_error:
-            return {"content": [{"type": "text", "text": saida}], "is_error": True}
-        return _texto(saida)
-
-    desc_ferr = (
-        "Lista as ferramentas de leitura disponíveis em um app liberado para este grupo."
-        if somente_leitura
-        else "Lista as ferramentas disponíveis em um app liberado para este grupo (leitura e ação)."
-    )
-    desc_exec = (
-        "Executa uma ferramenta de leitura em um app liberado para este grupo."
-        if somente_leitura
-        else "Executa uma ferramenta em um app liberado para este grupo (ações de escrita exigem "
-        "aprovação do gestor no painel)."
-    )
-
-    @tool(
-        "apps_listar",
-        "Lista os apps desta empresa liberados para este grupo (contas e permissões). Só lê.",
-        {},
-    )
-    async def apps_listar(_: dict[str, Any]) -> dict[str, Any]:
-        return await asyncio.to_thread(_chamar, "apps_listar", {})
-
-    @tool("app_ferramentas", desc_ferr, ESQUEMA_APP_FERRAMENTAS)
-    async def app_ferramentas(args: dict[str, Any]) -> dict[str, Any]:
-        return await asyncio.to_thread(_chamar, "app_ferramentas", args)
-
-    @tool("app_executar", desc_exec, ESQUEMA_APP_EXECUTAR)
-    async def app_executar(args: dict[str, Any]) -> dict[str, Any]:
-        return await asyncio.to_thread(_chamar, "app_executar", args)
-
-    ferramentas: list[SdkMcpTool[Any]] = [apps_listar, app_ferramentas, app_executar]
-    return dict(create_sdk_mcp_server("apps", tools=ferramentas))
-
-
 def montar_escopo(
     empresa: empresas_mod.Empresa,
     grupo: empresas_mod.GrupoEmpresa,
@@ -144,54 +84,64 @@ def montar_escopo(
     carregar_mcp: Callable[[Path], mcp_externo.Externos] = mcp_externo.para_projeto,
     apps_configurado: Callable[[], bool] | None = None,
     telefone: str = "",
+    quem: str = "",
+    memoria: empresas_memoria.MemoriaEmpresas | None = None,
     ao_acao_direta: Callable[[str, dict[str, Any], str], None] | None = None,
 ) -> EscopoGrupo:
-    """Monta o escopo estrito de MCPs, Apps e permissões por setor para `(empresa, grupo)`."""
+    """Monta o escopo estrito de MCPs, Apps, memória isolada e permissões do grupo."""
     leitura = (
         grupo.modo != "execucao_com_aprovacao" if somente_leitura is None else bool(somente_leitura)
     )
     regras = RegrasSetor.de_listas(grupo.acoes_diretas, grupo.acoes_bloqueadas)
     caminho = pasta_da_empresa(empresa.pasta)
     if caminho is None:
-        return EscopoGrupo(pasta=None, somente_leitura=True, regras=regras)
-
-    if carregar_mcp is mcp_externo.para_projeto and empresa.conectores:
-        externos_proj = mcp_externo.para_empresa(caminho, empresa.conectores)
-    else:
-        externos_proj = carregar_mcp(caminho)
-    externos = mcp_externo.filtrar_grupo(externos_proj, grupo.conectores)
-    mcp: dict[str, Any] = dict(externos.servidores)
-    bloqueadas_set = set(externos.bloqueadas) | {
-        m
-        for m in regras.mcp_bloqueadas
-        if any(m.startswith(f"mcp__{c}__") for c in externos.servidores)
-    }
-    livres = [f for f in externos.livres if f not in bloqueadas_set]
-    bloqueadas = sorted(bloqueadas_set)
+        leitura = True
+    mcp: dict[str, Any] = {}
+    livres: list[str] = []
+    bloqueadas: list[str] = []
+    conectores_ativos: tuple[str, ...] = ()
     apps_ativos: tuple[str, ...] = ()
-
-    tem_apps = apps.PADRAO.configurado() if apps_configurado is None else apps_configurado()
-    if tem_apps and grupo.apps:
-        permitidos = frozenset(a.strip().lower() for a in grupo.apps if a.strip())
-        if permitidos:
-            mcp["apps"] = _servidor_apps_grupo(
-                str(caminho),
-                permitidos,
-                somente_leitura=leitura,
-                acoes_bloqueadas=regras.apps_bloqueadas,
-            )
-            livres.extend(["mcp__apps__apps_listar", "mcp__apps__app_ferramentas"])
-            if leitura:
-                livres.append("mcp__apps__app_executar")
-            apps_ativos = tuple(sorted(permitidos))
-
+    if caminho is not None:
+        externos_proj = (
+            mcp_externo.para_empresa(caminho, empresa.conectores)
+            if carregar_mcp is mcp_externo.para_projeto and empresa.conectores
+            else carregar_mcp(caminho)
+        )
+        externos = mcp_externo.filtrar_grupo(externos_proj, grupo.conectores)
+        mcp.update(externos.servidores)
+        bloqueadas_set = set(externos.bloqueadas) | {
+            m
+            for m in regras.mcp_bloqueadas
+            if any(m.startswith(f"mcp__{c}__") for c in externos.servidores)
+        }
+        livres.extend(f for f in externos.livres if f not in bloqueadas_set)
+        bloqueadas = sorted(bloqueadas_set)
+        conectores_ativos = tuple(sorted(externos.servidores))
+        tem_apps = apps.PADRAO.configurado() if apps_configurado is None else apps_configurado()
+        if tem_apps and grupo.apps:
+            permitidos = frozenset(a.strip().lower() for a in grupo.apps if a.strip())
+            if permitidos:
+                mcp["apps"] = _servidor_apps_grupo(
+                    str(caminho),
+                    permitidos,
+                    somente_leitura=leitura,
+                    acoes_bloqueadas=regras.apps_bloqueadas,
+                )
+                livres.extend(["mcp__apps__apps_listar", "mcp__apps__app_ferramentas"])
+                if leitura:
+                    livres.append("mcp__apps__app_executar")
+                apps_ativos = tuple(sorted(permitidos))
+    if memoria is not None:
+        empresas_memoria.anexar_ao_escopo(
+            empresa.id, mcp, livres, repositorio=memoria, autor=quem, grupo_id=grupo.id
+        )
     pode_direto = (not leitura) and operador_pode_direto(telefone, grupo.operadores_diretos)
     return EscopoGrupo(
         pasta=caminho,
         mcp=mcp,
         livres=livres,
         bloqueadas=bloqueadas,
-        conectores_ativos=tuple(sorted(externos.servidores)),
+        conectores_ativos=conectores_ativos,
         apps_ativos=apps_ativos,
         somente_leitura=leitura,
         regras=regras,
@@ -319,6 +269,9 @@ class HarnessEmpresas:
         *,
         cadastro: empresas_mod.Empresas | None = None,
         consumo: empresas_consumo.ConsumoEmpresas | None = None,
+        memoria: empresas_memoria.MemoriaEmpresas | None = None,
+        enviar_audio_ao_grupo: Callable[..., Any] | None = None,
+        sintetizar_audio: Callable[[str], tuple[bytes, int, list[int]]] | None = None,
         criar_cerebro: Callable[[empresas_mod.Empresa, EscopoGrupo, Path], Any] | None = None,
         provedor_padrao: Callable[[], str] = lambda: "antigravity",
         carregar_mcp: Callable[[Path], mcp_externo.Externos] = mcp_externo.para_projeto,
@@ -329,9 +282,14 @@ class HarnessEmpresas:
         aviso_andamento_s: float = 0.0,
     ) -> None:
         self._enviar = enviar_ao_grupo
+        self._enviar_audio = enviar_audio_ao_grupo
+        self._sintetizar_audio = sintetizar_audio or whatsapp_audio.sintetizar_ogg_opus
         self._ao_evento = ao_evento
         self._aviso_andamento_s = max(0.0, float(aviso_andamento_s))
         self._cadastro = cadastro
+        self._memoria = memoria or (
+            empresas_memoria.MemoriaEmpresas(cadastro.pasta) if cadastro is not None else None
+        )
         self._consumo = consumo or (
             empresas_consumo.ConsumoEmpresas(cadastro.pasta / "empresas-consumo.db")
             if cadastro is not None
@@ -364,6 +322,10 @@ class HarnessEmpresas:
     @property
     def consumo(self) -> empresas_consumo.ConsumoEmpresas:
         return self._consumo or empresas_consumo.PADRAO
+
+    @property
+    def memoria(self) -> empresas_memoria.MemoriaEmpresas:
+        return self._memoria or empresas_memoria.PADRAO
 
     def _retomar_fila(self) -> None:
         try:
@@ -507,12 +469,19 @@ class HarnessEmpresas:
                 carregar_mcp=self._carregar_mcp,
                 apps_configurado=self._apps_configurado,
                 telefone=telefone,
+                quem=quem,
+                memoria=self.memoria,
                 ao_acao_direta=_registrar_direta,
             )
         )
         pasta_estado = self.cadastro.pasta / empresa.id / "harness" / grupo_cfg.id
+        mem_ctx = self.memoria.contexto_para_prompt(empresa.id, texto)
         instrucoes = prompt_harness(
-            empresa, grupo_cfg, self.cadastro.conhecimento(empresa.id), escopo
+            empresa,
+            grupo_cfg,
+            self.cadastro.conhecimento(empresa.id),
+            escopo,
+            memorias_contexto=mem_ctx,
         )
         conteudo = grupos_mod.pedido(hist, texto, quem)
         avisou_grupo = [False]
@@ -637,8 +606,27 @@ class HarnessEmpresas:
                 await self._pool.descartar(chave_pool, cerebro)
             return False, "erro_provedor_em_texto" if resposta else "resposta vazia"
         resposta = whatsapp_texto.formatar_whatsapp(resposta) or resposta
+        veio_audio = bool(evento.get("veio_audio"))
+        enviar_audio_fn = self._enviar_audio
+        enviar_aud: Callable[[bytes, int, list[int]], Any] | None = None
+        if enviar_audio_fn is not None:
+
+            def _enviar_aud(ogg: bytes, seg: int, wf: list[int]) -> Any:
+                return enviar_audio_fn(chat, ogg, seg, f"{chave}:audio", responder_a, wf)
+
+            enviar_aud = _enviar_aud
         try:
-            await asyncio.to_thread(self._enviar_msg, chat, resposta, chave, responder_a)
+            await asyncio.to_thread(
+                whatsapp_audio.enviar_ou_fallback,
+                texto=resposta,
+                modo_audio=grupo_cfg.responder_audio,
+                veio_de_audio=veio_audio,
+                texto_pedido=texto,
+                canal=grupo_cfg.canal,
+                enviar_texto=lambda: self._enviar_msg(chat, resposta, chave, responder_a),
+                enviar_audio=enviar_aud,
+                sintetizar=self._sintetizar_audio,
+            )
         except Exception as erro:
             log.warning("harness: resposta não enviada ao grupo (%s)", erro)
             return False, f"envio: {erro}"
@@ -779,9 +767,22 @@ def do_nucleo(
                 return telegram.PADRAO.enviar(chat, texto, responder_a=responder_a)
             return n.central.enviar_ao_grupo(chat, texto, chave, responder_a=responder_a)
 
+        def enviar_audio(
+            chat: str,
+            ogg: bytes,
+            seg: int,
+            chave: str,
+            responder_a: str = "",
+            wf: list[int] | None = None,
+        ) -> Any:
+            return n.central.enviar_audio(
+                chat, ogg, seg, chave, responder_a=responder_a, waveform=wf, grupo=True
+            )
+
         novo = HarnessEmpresas(
             enviar,
             ao_evento,
+            enviar_audio_ao_grupo=enviar_audio,
             provedor_padrao=lambda: str(getattr(n, "provedor", "") or "antigravity"),
             aprovar_painel=aprovar_painel,
             idle_cerebro_s=360.0,

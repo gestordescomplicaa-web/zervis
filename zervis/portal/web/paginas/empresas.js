@@ -1,5 +1,6 @@
 import { ACOES } from "../modulos/acoes.js";
 import { acoesRecursosEmpresa, blocoAprovacoes, garantirEstiloEmpresas, listaGrupos, opcoesGrupoWa, resumoCota, workspaceEmpresa } from "../modulos/empresas-grupos.js";
+import { abaMemoria, acoesMemoriaEmpresa } from "../modulos/empresas-memoria.js";
 import { acoesPainelEmpresa, painelEmpresa } from "../modulos/empresas-painel.js";
 import { acoesTelegram, blocoTelegram } from "../modulos/empresas-telegram.js";
 import { PAGINAS, $, api, botao, cabeca, cartao, confirmar, esc, item, mostrar, ocupado, sub, toast, vazio } from "../painel.js";
@@ -22,6 +23,9 @@ let editandoGrupo = null;
 /** @type {any | null} */
 let historicoAtual = null;
 let carregandoPainel = false;
+/** @type {any | null} */
+let memoriaAtual = null;
+let carregandoMemoria = false;
 /** @type {any[] | null} */
 let catalogoApps = null;
 let ouvinteAutoModo = false;
@@ -64,6 +68,7 @@ function linhaEmpresa(e) {
     e.pasta ? `Projeto: ${esc(e.pasta)}` : "",
     motor,
     `Vitrine: ${e.publicados} ${e.publicados === 1 ? "arquivo" : "arquivos"}`,
+    Number(e.memorias_total || 0) > 0 ? `Memória: ${Number(e.memorias_total)}` : "",
     cotaSem,
     cota,
     custo,
@@ -115,6 +120,7 @@ function desenhar() {
         catalogoApps,
         formDados: camposDadosEmpresa(emp),
         blocoPainel: painelEmpresa(emp, historicoAtual, carregandoPainel, true),
+        blocoMemoria: abaMemoria(emp, memoriaAtual, carregandoMemoria),
       });
     }
   }
@@ -158,6 +164,21 @@ async function carregarHistorico(id) {
   }
 }
 
+/** @param {string} id */
+async function carregarMemoria(id) {
+  memoriaAtual = null;
+  carregandoMemoria = true;
+  desenhar();
+  try {
+    memoriaAtual = await api("empresas/memoria/listar", { id });
+  } catch (erro) {
+    toast(erro.message);
+  } finally {
+    carregandoMemoria = false;
+    desenhar();
+  }
+}
+
 /** @param {string} id @param {string} aba */
 function abrirEmpresa(id, aba) {
   empresaAberta = id;
@@ -165,6 +186,8 @@ function abrirEmpresa(id, aba) {
   editandoGrupo = null;
   historicoAtual = null;
   carregandoPainel = false;
+  memoriaAtual = null;
+  carregandoMemoria = false;
   catalogoApps = null;
   desenhar();
   $("workspace-empresa")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -195,6 +218,8 @@ PAGINAS.empresas = async () => {
   editandoGrupo = null;
   historicoAtual = null;
   carregandoPainel = false;
+  memoriaAtual = null;
+  carregandoMemoria = false;
   catalogoApps = null;
   return `${cabeca("Empresas", botao("Adicionar empresa", "empresa-nova", "", "principal"))}${sub("Gerencie cada empresa num só lugar: grupos de WhatsApp e Telegram, conectores MCP, Apps Composio, permissões e relatórios.")}<div id="empresas">${blocoAprovacoes(ultimo.aprovacoes)}${cartao("", `<div class="lista">${ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.")}</div>`)}${blocoTelegram(estadoTg)}</div>`;
 };
@@ -213,8 +238,15 @@ Object.assign(ACOES, acoesRecursosEmpresa({
     editandoGrupo = null;
     desenhar();
   },
+}), acoesMemoriaEmpresa({
+  empresaId: () => empresaAberta || "",
+  setMemoria: (m) => { memoriaAtual = m; desenhar(); },
+  atualizarTotal: (id, total) => {
+    const emp = ultimo.empresas.find((x) => x.id === id);
+    if (emp) emp.memorias_total = total;
+  },
 }), {
-  "empresa-fechar": () => { empresaAberta = null; editandoGrupo = null; desenhar(); },
+  "empresa-fechar": () => { empresaAberta = null; editandoGrupo = null; memoriaAtual = null; desenhar(); },
   ...acoesTelegram({ atualizar: (dados) => { estadoTg = dados; desenhar(); } }),
   "empresa-cancelar": () => { empresaAberta = null; desenhar(); },
   "empresa-aba": (/** @type {HTMLButtonElement} */ b) => {
@@ -223,6 +255,10 @@ Object.assign(ACOES, acoesRecursosEmpresa({
     if (nova !== "grupos") editandoGrupo = null;
     if (nova === "painel" && empresaAberta && !historicoAtual) {
       carregarHistorico(empresaAberta);
+      return;
+    }
+    if (nova === "memoria" && empresaAberta && !memoriaAtual) {
+      carregarMemoria(empresaAberta);
       return;
     }
     desenhar();
@@ -292,6 +328,7 @@ Object.assign(ACOES, acoesRecursosEmpresa({
       autorizados: /** @type {HTMLInputElement} */ ($("grupo-autorizados")).value,
       ligado: /** @type {HTMLInputElement} */ ($("grupo-ligado")).checked,
       responder_sem_chamar: /** @type {HTMLInputElement} */ ($("grupo-sem-chamar")).checked,
+      responder_audio: /** @type {HTMLSelectElement | null} */ ($("grupo-responder-audio"))?.value || "quando_audio",
       acoes_diretas: /** @type {HTMLTextAreaElement} */ ($("grupo-acoes-diretas")).value,
       acoes_bloqueadas: /** @type {HTMLTextAreaElement} */ ($("grupo-acoes-bloqueadas")).value,
       operadores_diretos: /** @type {HTMLInputElement} */ ($("grupo-operadores-diretos")).value,

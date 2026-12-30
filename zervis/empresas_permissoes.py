@@ -459,6 +459,8 @@ class EscopoGrupo:
             "mcp__apps__app_executar",
         ):
             return "apps" in self.mcp
+        if nome.startswith("mcp__empresa_memoria__"):
+            return "empresa_memoria" in self.mcp
         return any(nome.startswith(f"mcp__{c}__") for c in self.conectores_ativos)
 
     def prechecar(self, nome: str, argumentos: dict[str, Any]) -> str | None:
@@ -549,8 +551,11 @@ def prompt_harness(
     grupo: Any,
     conhecimento: str,
     escopo: EscopoGrupo,
+    *,
+    memorias_contexto: str = "",
 ) -> str:
-    """Prompt do agente corporativo com escopo explícito de conectores, idioma PT-BR e trava."""
+    """Prompt do agente corporativo com escopo explícito de conectores, memória isolada, idioma
+    PT-BR e trava."""
     from zervis.atendimento import grupos as grupos_mod
 
     tem_recursos = bool(escopo.conectores_ativos or escopo.apps_ativos)
@@ -561,13 +566,34 @@ def prompt_harness(
         if pre_prompt_grupo
         else CAMADA_EXECUTIVA_GRUPO
     )
+    conhecimento_total = conhecimento
+    if memorias_contexto.strip():
+        bloco_mem = (
+            "## Memória isolada desta empresa (decisões, clientes e regras salvas)\n"
+            f"{memorias_contexto.strip()}"
+        )
+        conhecimento_total = (
+            f"{conhecimento.strip()}\n\n{bloco_mem}" if conhecimento.strip() else bloco_mem
+        )
     base = grupos_mod.sistema(
         empresa.nome,
-        conhecimento,
+        conhecimento_total,
         area=grupo.area,
         instrucoes=grupo.instrucoes,
         pre_prompt=pre_prompt_grupo if not tem_recursos else "",
         com_conectores=tem_recursos,
+    )
+    bloco_ferramenta_mem = (
+        "\n\nMemória isolada desta empresa:\n"
+        "- Você tem acesso às ferramentas `empresa_lembrar`, `empresa_memorizar` e "
+        "`empresa_esquecer`, exclusivas de "
+        f"{empresa.nome} (nunca compartilham dados com outras empresas nem com o pessoal do "
+        "gestor).\n"
+        "- Use `empresa_memorizar` quando a equipe registrar uma decisão, preferência de cliente, "
+        "regra operacional ou combinado importante; use `empresa_lembrar` para consultar histórico "
+        "salvo antes de responder."
+        if "empresa_memoria" in escopo.mcp
+        else ""
     )
     recursos: list[str] = []
     if escopo.conectores_ativos:
@@ -585,11 +611,11 @@ def prompt_harness(
         )
         recursos.append(f"{rotulo_app}: {', '.join(escopo.apps_ativos)}")
     if not recursos:
-        return base
+        return f"{base}{bloco_ferramenta_mem}"
     extra = "\n".join(f"- {r}" for r in recursos)
     if escopo.somente_leitura:
         return (
-            f"{base}\n\n"
+            f"{base}{bloco_ferramenta_mem}\n\n"
             "Recursos de leitura desta empresa liberados para este setor:\n"
             f"{extra}\n"
             "- Quando a pergunta pedir dados atualizados desses sistemas, consulte as ferramentas "
@@ -611,7 +637,7 @@ def prompt_harness(
             f"{lista_dir}.\n"
         )
     return (
-        f"{base}\n\n"
+        f"{base}{bloco_ferramenta_mem}\n\n"
         "Recursos desta empresa liberados para este setor (modo execução com aprovação):\n"
         f"{extra}\n"
         "- Consultas de leitura rodam direto: consulte a ferramenta ANTES de responder e nunca "
@@ -628,6 +654,66 @@ def prompt_harness(
         "tiver o essencial, responda logo em português do Brasil (nunca em inglês).\n\n"
         f"{camada_resposta}"
     )
+
+
+def servidor_apps_grupo(
+    escopo: str,
+    apps_permitidos: frozenset[str],
+    *,
+    somente_leitura: bool = True,
+    acoes_bloqueadas: frozenset[str] = frozenset(),
+) -> dict[str, Any]:
+    """Servidor MCP em processo para Apps Composio travado no escopo da empresa e do grupo."""
+    from claude_agent_sdk import SdkMcpTool, create_sdk_mcp_server, tool
+
+    from zervis.apps import sessao as apps_sessao
+    from zervis.cerebro.ferramentas.comum import _texto
+
+    def _chamar(nome: str, argumentos: dict[str, Any]) -> dict[str, Any]:
+        res = apps_sessao.chamar(
+            nome,
+            argumentos,
+            escopo,
+            apps_permitidos=apps_permitidos,
+            somente_leitura=somente_leitura,
+            acoes_bloqueadas=acoes_bloqueadas,
+        )
+        partes = [getattr(c, "text", "") for c in res.content]
+        saida = "\n".join(p for p in partes if p)
+        if res.is_error:
+            return {"content": [{"type": "text", "text": saida}], "is_error": True}
+        return _texto(saida)
+
+    desc_ferr = (
+        "Lista as ferramentas de leitura disponíveis em um app liberado para este grupo."
+        if somente_leitura
+        else "Lista as ferramentas disponíveis em um app liberado para este grupo (leitura e ação)."
+    )
+    desc_exec = (
+        "Executa uma ferramenta de leitura em um app liberado para este grupo."
+        if somente_leitura
+        else "Executa uma ferramenta em um app liberado para este grupo (ações de escrita exigem "
+        "aprovação do gestor no painel)."
+    )
+
+    @tool(
+        "apps_listar",
+        "Lista os apps desta empresa liberados para este grupo (contas e permissões). Só lê.",
+        {},
+    )
+    async def apps_listar(_: dict[str, Any]) -> dict[str, Any]:
+        return await asyncio.to_thread(_chamar, "apps_listar", {})
+
+    @tool("app_ferramentas", desc_ferr, ESQUEMA_APP_FERRAMENTAS)
+    async def app_ferramentas(args: dict[str, Any]) -> dict[str, Any]:
+        return await asyncio.to_thread(_chamar, "app_ferramentas", args)
+
+    @tool("app_executar", desc_exec, ESQUEMA_APP_EXECUTAR)
+    async def app_executar(args: dict[str, Any]) -> dict[str, Any]:
+        return await asyncio.to_thread(_chamar, "app_executar", args)
+
+    ferramentas: list[SdkMcpTool[Any]] = [apps_listar, app_ferramentas, app_executar]
+    return dict(create_sdk_mcp_server("apps", tools=ferramentas))
 
 
 async def com_prazo(fluxo: Any, prazo_s: float) -> Any:

@@ -53,9 +53,17 @@ const MODOS_OPCOES = [
 const ABAS_EMPRESA = [
   ["grupos", "Grupos e acessos"],
   ["recursos", "MCP e Apps"],
+  ["memoria", "Memória"],
   ["dados", "Dados da empresa"],
   ["painel", "Relatórios e histórico"],
 ];
+
+/** @type {Record<string, string>} */
+const AUDIO_INFO = {
+  nunca: "Só texto",
+  quando_audio: "Áudio quando pedido",
+  sempre: "Sempre em áudio",
+};
 
 const MODELO_PRE_PROMPT_EXECUTIVO = [
   "Ao responder neste grupo, fale como um analista executivo para gestores e equipe operacional:",
@@ -150,7 +158,7 @@ function formularioGrupo(e, editandoGrupo, gruposWa) {
     id: "", chat: "", nome: "", area: "", instrucoes: "", pre_prompt: "", modo: "vitrine",
     conectores: [], apps: [],
     limite_tokens_dia: 0, limite_tokens_semana: 0, limite_tokens_mes: 0, limite_hora: 20, acao_limite: "bloquear",
-    autorizados: [], ligado: true, responder_sem_chamar: false,
+    autorizados: [], ligado: true, responder_sem_chamar: false, responder_audio: "quando_audio",
     acoes_diretas: [], acoes_bloqueadas: [], operadores_diretos: [],
   };
   const aut = Array.isArray(g.autorizados) ? g.autorizados.join(", ") : "";
@@ -179,6 +187,11 @@ function formularioGrupo(e, editandoGrupo, gruposWa) {
     <div class="emp-campos">
       <label>Grupo do WhatsApp<select id="grupo-chat">${opcoesGrupoWa(gruposWa, g.chat || "", g.nome || "")}</select></label>
       <label>Área / setor<input id="grupo-area" value="${esc(g.area || "")}" maxlength="40" placeholder="Geral, Financeiro, Comercial"></label>
+      <label>Resposta em áudio (WhatsApp)<select id="grupo-responder-audio">
+        <option value="quando_audio" ${(g.responder_audio || "quando_audio") === "quando_audio" ? "selected" : ""}>Quando mandarem áudio ou pedirem</option>
+        <option value="sempre" ${g.responder_audio === "sempre" ? "selected" : ""}>Sempre responder por nota de voz</option>
+        <option value="nunca" ${g.responder_audio === "nunca" ? "selected" : ""}>Nunca (apenas texto)</option>
+      </select></label>
       <div class="emp-checks largo">
         <label class="interruptor"><input type="checkbox" id="grupo-ligado" ${g.ligado !== false ? "checked" : ""}> Grupo ativo</label>
         <label class="interruptor"><input type="checkbox" id="grupo-sem-chamar" ${g.responder_sem_chamar ? "checked" : ""}> Responder sem precisar chamar @Zé</label>
@@ -256,9 +269,11 @@ function abaGrupos(e, editandoGrupo, gruposWa) {
         nBloq ? `${nBloq} ${nBloq === 1 ? "bloqueada" : "bloqueadas"}` : "",
       ].filter(Boolean).join(" · ");
       const [rotModo, clsModo] = MODO_INFO[g.modo] || [esc(g.modo || "Vitrine"), ""];
+      const audioModo = g.canal === "telegram" ? "" : (AUDIO_INFO[g.responder_audio || "quando_audio"] || "");
       const detalhes = [
         g.nome ? `WhatsApp: ${esc(g.nome)}` : esc(g.chat),
         g.responder_sem_chamar ? "Sem @Zé" : "",
+        audioModo,
         mcps,
         apps,
         perm,
@@ -350,12 +365,13 @@ function abaRecursos(e, catalogoApps) {
 /** Workspace unificado da empresa com abas nativas.
  * @param {any} e
  * @param {string} aba
- * @param {{editandoGrupo: string | null, gruposWa: any[] | null, catalogoApps: any[] | null, formDados: string, blocoPainel: string}} opts */
+ * @param {{editandoGrupo: string | null, gruposWa: any[] | null, catalogoApps: any[] | null, formDados: string, blocoPainel: string, blocoMemoria?: string}} opts */
 export function workspaceEmpresa(e, aba, opts) {
   const rotulo = !listaGrupos(e).length ? ["Sem grupo", ""] : e.ligada ? ["Ligada", "bom"] : ["Desligada", ""];
   const abasHtml = `<div class="abas" role="tablist" aria-label="Empresa">${ABAS_EMPRESA.map(([id, nome]) => `<button type="button" role="tab" class="aba" data-acao="empresa-aba" data-aba="${id}" aria-selected="${id === aba}">${nome}</button>`).join("")}</div>`;
   let corpo = "";
   if (aba === "recursos") corpo = abaRecursos(e, opts.catalogoApps);
+  else if (aba === "memoria") corpo = opts.blocoMemoria || "";
   else if (aba === "dados") corpo = opts.formDados;
   else if (aba === "painel") corpo = opts.blocoPainel;
   else corpo = abaGrupos(e, opts.editandoGrupo, opts.gruposWa);
