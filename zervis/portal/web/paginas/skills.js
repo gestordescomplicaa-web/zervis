@@ -47,7 +47,7 @@ function cartaoRoteiros(lista) {
   });
   return `<section class="cartao" id="roteiros"><div class="cabeca-cartao"><h2>Roteiros do navegador</h2>${botao("Gravar roteiro", "rot-gravar", "", "principal")}</div>
     ${sub("Tarefas que o Zé repete no navegador: aprendidas quando dão certo ou gravadas por você.")}
-    ${lista.length ? `<div class="itens">${linhas.join("")}</div>` : vazio("Nenhum roteiro ainda.")}</section>`;
+    ${lista.length ? `<div class="itens">${linhas.join("")}</div>` : vazio("Nenhum roteiro gravado. Clique em “Gravar roteiro” para ensinar uma tarefa no navegador.")}</section>`;
 }
 
 /** @typedef {{ chave: string, rotulo: string, dominios: string[], campos: string[] }} EntradaCofre */
@@ -70,7 +70,7 @@ function cartaoCofre(lista) {
       <label>Chave 2FA (TOTP Base32, opcional)<input id="cf-totp" type="password" placeholder="JBSWY3DPEHPK3PXP" autocomplete="off"></label>
       <div class="linha">${botao("Salvar no cofre", "cofre-salvar", "", "principal")}${botao("Fechar", "cofre-fechar", "", "discreta")}<span class="resultado" id="cf-resultado"></span></div>
     </div>
-    ${lista.length ? `<div class="itens">${linhas.join("")}</div>` : vazio("Nenhum acesso salvo no cofre.")}</section>`;
+    ${lista.length ? `<div class="itens">${linhas.join("")}</div>` : vazio("Nenhum acesso salvo. Clique em “Adicionar” para guardar credenciais preenchidas sem passar pelo modelo.")}</section>`;
 }
 
 PAGINAS.skills = async () => {
@@ -82,7 +82,7 @@ PAGINAS.skills = async () => {
   return `${cabeca("Skills", botao("Nova skill", "skill-nova", "", "principal"))}${sub("Procedimentos do seu jeito: o Zé e as sessões seguem antes de agir.")}
     ${abasWorkspace("Integrações", ABAS_INTEGRACOES, "skills")}
     <section class="cartao" id="editor-skill" hidden></section>
-    ${s.length ? `<div class="itens">${linhas.join("")}</div>` : vazio("Nenhuma skill ainda.")}
+    ${s.length ? `<div class="itens">${linhas.join("")}</div>` : vazio("Nenhuma skill criada. Clique em “Nova skill” acima para registrar um procedimento reutilizável.")}
     ${cartaoRoteiros(roteiros)}
     ${cartaoCofre(cofre)}
     ${sugeridas.length ? cartao("Comece com uma skill", `${sub("Sugestões para sessões de código. Ao instalar, ficam disponíveis para o Codex e o Claude.")}

@@ -290,7 +290,7 @@ function abaGrupos(e, editandoGrupo, gruposWa) {
         + botao("Remover", "empresa-grupo-remover", `data-empresa="${esc(e.id)}" data-grupo="${esc(g.id)}"`, "discreta");
       return item(`${esc(g.area || g.nome || g.id)} ${etEstado} ${etModo}`, detalhes, botoes);
     }).join("")
-    : vazio("Nenhum grupo configurado nesta empresa.");
+    : vazio("Nenhum grupo vinculado. Clique em “Adicionar grupo” para ligar um grupo de WhatsApp ou Telegram.");
 
   const formGrupo = editandoGrupo === null ? "" : formularioGrupo(e, editandoGrupo, gruposWa);
   return `${avisoPendente}

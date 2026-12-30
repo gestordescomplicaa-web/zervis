@@ -42,7 +42,7 @@ export async function listaSessoes() {
   const lista = $("lista-sessoes");
   if (!lista) return;
   const sessoes = await api("sessoes");
-  lista.innerHTML = sessoes.length ? sessoes.map(itemSessao).join("") : vazio("Nenhuma sessão.");
+  lista.innerHTML = sessoes.length ? sessoes.map(itemSessao).join("") : vazio("Nenhuma sessão. Use “+” para criar.");
   pintar(lista);
   $("ponto-sessoes").hidden = !sessoes.some((s) => s.estado === "trabalhando");
   atualizarGrade(sessoes);

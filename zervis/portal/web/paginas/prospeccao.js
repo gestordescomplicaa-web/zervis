@@ -76,7 +76,7 @@ function grupo(g, abertos) {
 /** @param {Map<string, boolean>} abertos */
 function empresas(abertos) {
   const r = ultimo;
-  const lista = r.grupos.length ? r.grupos.map((/** @type {any} */ g) => grupo(g, abertos)).join("") : vazio("Nenhuma empresa ainda.");
+  const lista = r.grupos.length ? r.grupos.map((/** @type {any} */ g) => grupo(g, abertos)).join("") : vazio("Nenhuma empresa encontrada. Configure cidade e ramos abaixo ou clique em “Buscar empresas”.");
   const descartadas = r.descartadas ? `<p class="vazio pr-descartadas">${plural(r.descartadas, "descartada", "descartadas")}</p>` : "";
   return cartao("Empresas", `${lista}${descartadas}`);
 }

@@ -191,13 +191,13 @@ function cartaoTeste() {
     <div class="linha"><input id="teste-texto" placeholder="Oi, quanto custa?" autocomplete="off">${botao("Enviar", "agente-testar", "", "principal")}${botao("Limpar", "agente-limpar", "", "discreta")}</div>`);
 }
 
-const linhasTeste = () => conversaTeste.map((t) => item(t.quem === "agente" ? esc(agenteVisto?.nome || "Agente") : "Cliente", esc(t.texto) + (t.passar ? `<br><span class="etiqueta alerta">Passou para você: ${esc(t.passar)}</span>` : ""))).join("") || vazio("Nenhuma mensagem.");
+const linhasTeste = () => conversaTeste.map((t) => item(t.quem === "agente" ? esc(agenteVisto?.nome || "Agente") : "Cliente", esc(t.texto) + (t.passar ? `<br><span class="etiqueta alerta">Passou para você: ${esc(t.passar)}</span>` : ""))).join("") || vazio("Envie uma mensagem para testar sem disparar no WhatsApp.");
 
 function cartaoComVoce(pausados) {
   const linhas = pausados.map((c) => item(esc(c.nome || "+" + c.telefone), esc(c.motivo), botao("Devolver", "agente-devolver", `data-telefone="${esc(c.telefone)}"`))).join("");
   return cartao("", `<div class="cabeca"><h2>Com você</h2></div>
     ${sub("Conversas que o agente passou para você. Ele não responde até você devolver.")}
-    ${linhas || vazio("Nenhuma conversa.")}`);
+    ${linhas || vazio("Nenhuma conversa transferida pelo agente.")}`);
 }
 
 function cartaoMemoria(m) {

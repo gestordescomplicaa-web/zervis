@@ -94,7 +94,7 @@ PAGINAS.atividade = async () => {
     const filtros = [["todas", "Todas"], ["problemas", "Com falha/recusa"], ["ok", "Concluídas"]].map(([v, n]) => botao(n, "missao-filtro", `data-filtro="${v}" aria-pressed="${v === filtroMissao}"`)).join("");
     return `${topo}<div class="contagens">${resumoCards}</div>
       <div class="segmentos">${filtros}</div>
-      ${cartao("", filtradas.length ? filtradas.map(renderMissao).join("") : vazio(filtroMissao === "problemas" ? "Nenhuma missão com falha ou recusa." : "Nenhuma missão registrada ainda."))}`;
+      ${cartao("", filtradas.length ? filtradas.map(renderMissao).join("") : vazio(filtroMissao === "problemas" ? "Nenhuma missão com falha ou recusa." : "Nenhuma missão registrada. As execuções iniciadas no Início, sessões ou canais aparecerão aqui."))}`;
   }
   const { itens, resumo } = await api("atividade");
   const tipos = FILTROS_ATIVIDADE[filtroAtividade];
@@ -110,7 +110,7 @@ PAGINAS.atividade = async () => {
   };
   return `${topo}<p class="nota">Últimos 7 dias</p><div class="contagens">${contagem}</div>
     <div class="segmentos">${filtros}</div>
-    ${cartao("", lista.length ? lista.map(linha).join("") : vazio(filtroAtividade === "problemas" ? "Nenhum problema registrado." : "Nada registrado ainda."))}`;
+    ${cartao("", lista.length ? lista.map(linha).join("") : vazio(filtroAtividade === "problemas" ? "Nenhum problema registrado." : "Nenhum evento registrado. Ações, aprovações e falhas do Zérvis aparecem aqui em ordem cronológica."))}`;
 };
 
 Object.assign(ACOES, {

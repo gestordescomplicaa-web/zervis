@@ -51,7 +51,7 @@ export function abaMemoria(e, dados, carregando) {
         const btn = botao("Remover", "empresa-memoria-remover", `data-empresa="${esc(e.id)}" data-memoria="${Number(m.id)}"`, "discreta");
         return item(`<span class="etiqueta">${esc(cat)}</span> ${esc(m.conteudo)}`, meta, btn);
       }).join("")}</div>`
-      : vazio(consulta || catFiltro ? "Nenhuma memória encontrada com esse filtro." : "Nenhuma memória salva nesta empresa ainda.");
+      : vazio(consulta || catFiltro ? "Nenhuma memória encontrada com esse filtro." : "Nenhuma memória registrada. Adicione fatos e regras abaixo para manter contexto isolado desta empresa.");
 
   return `<div class="emp-bloco">
       <h3 class="subtitulo">Memória isolada de ${esc(e.nome)} (${total})</h3>

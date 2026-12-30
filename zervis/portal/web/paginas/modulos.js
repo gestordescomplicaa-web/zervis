@@ -124,10 +124,10 @@ if (!document.getElementById("estilo-perfis-modulos")) {
 .perfil-modulo { display: grid; gap: 6px; align-content: start; text-align: left; padding: 13px 14px; border-radius: 10px;
   border: 1px solid var(--borda-forte); background: rgb(255 255 255 / .02); color: var(--texto); cursor: pointer;
   font: inherit; transition: border-color .15s, background .15s, transform .12s; }
-.perfil-modulo:hover { background: var(--realce); border-color: rgb(70 217 222 / .35); }
+.perfil-modulo:hover { background: var(--realce); border-color: color-mix(in srgb, var(--acento) 40%, var(--borda-forte)); }
 .perfil-modulo:active { transform: scale(.99); }
-.perfil-modulo.ativo { border-color: rgb(70 217 222 / .55); background: rgb(70 217 222 / .07); }
-.perfil-modulo-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.perfil-modulo.ativo { border-color: color-mix(in srgb, var(--acento) 55%, transparent); background: var(--acento-suave); }
+.perfil-modulo-topo { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
 .perfil-modulo-topo strong { font-size: 14px; font-weight: 600; }
 .perfil-modulo small { color: var(--suave); font-size: 12.5px; line-height: 1.4; }
 .perfil-modulo-mods { font-size: 11.5px; color: var(--apagado); }
