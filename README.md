@@ -10,7 +10,7 @@
     <a href="#arquitetura-e-pilares-de-engenharia">Arquitetura</a> ·
     <a href="#núcleo-vs-módulos">Núcleo vs. Módulos</a> ·
     <a href="#em-números-e-eficiência-medida">Eficiência medida</a> ·
-    <a href="docs/adr/">166 ADRs</a>
+    <a href="docs/adr/">167 ADRs</a>
   </p>
   <p>
     <a href="LICENSE"><img alt="Licença AGPL-3.0-or-later" src="https://img.shields.io/badge/licen%C3%A7a-AGPL--3.0--or--later-45c6d8?style=flat-square"></a>
@@ -24,8 +24,8 @@
 
 O **Zérvis** é um assistente pessoal e operacional que roda no **seu Linux ou na sua VPS**, usando as IAs que você já tem (assinaturas ou chaves de API). Em poucas linhas, o que ele faz por você:
 
-- **Conversa por voz em tempo real** no PC, navegador ou celular Android (até com a tela bloqueada), podendo ser interrompido no meio da frase.
-- **Opera seu computador (Skydive)** — vê a tela, abre programas, clica, digita e arrasta janelas localmente **ou direto da sua VPS para o seu PC** sem instalar nada no computador (`zervis-estacao`, ~7 MB).
+- **Conversa por voz em tempo real** no PC, navegador ou celular Android (até com a tela bloqueada), podendo ser interrompido no meio da frase e com **filtro espectral de eco de mídia** para ignorar YouTube/música vazando do headset sem alterar o sistema.
+- **Opera seu computador (Skydive)** — visão HD com grade `0..1000`, assinatura enxuta sem custo de API e controle local **ou direto da sua VPS para o seu PC** sem instalar nada no computador (`zervis-estacao` nativo em Windows Win32, macOS CoreGraphics/Retina e Linux Wayland/X11, ~7 MB).
 - **Orquestra agentes de código** (Claude Code, Codex, Antigravity e OpenCode) em cópias Git isoladas, roda testes, vigia PRs/CI e só te avisa quando terminar conferido.
 - **Automatiza o navegador (RPA)** lado a lado com você: grava e aprende roteiros para repetir tarefas em lote (planilhas CSV/Excel) **sem gastar tokens por linha**, pausando quando você clicar em **Assumir**.
 - **Atende WhatsApp e Telegram (pessoal e grupos de empresas)** — WhatsApp nativo em Go com fila anti-ban e transcrição + Bot oficial do Telegram sem risco de banimento, leitura de `.xlsx`/`.csv`/`.pdf`, permissões por setor, cota semanal e LGPD.
@@ -235,7 +235,7 @@ Decisões tomadas de propósito para manter o sistema simples de operar por uma 
 
 ## Em números e eficiência medida
 
-### Base de código (`v0.13.0`, medido em 29/12/2026 no repositório)
+### Base de código (`v0.14.0`, medido em 29/12/2026 no repositório)
 
 | Camada | Stack | Dimensão |
 |---|---|---|
@@ -244,8 +244,8 @@ Decisões tomadas de propósito para manter o sistema simples de operar por uma 
 | **Painel web e Imersão 3D** | JS ES Modules + JSDoc (`tsc --noEmit`, sem `vendor/`) | **~16,6 mil linhas** (zero bundler) |
 | **App de voz (`android/`)** | Java / Kotlin | **~2,6 mil linhas** |
 | **Ferramentas MCP internas** | `zervis/cerebro/ferramentas/` | **137 ferramentas** (+ qualquer MCP externo via Code Mode) |
-| **Testes automatizados** | `pytest`, Chromium E2E, `go test` | **2.800+ testes** em 275+ arquivos Python + Imersão + suítes Go |
-| **Decisões de arquitetura** | Markdown com medições | **166 ADRs** em [docs/adr/](docs/adr/) |
+| **Testes automatizados** | `pytest`, Chromium E2E, `go test` | **2.837 testes** em 277+ arquivos Python + Imersão + suítes Go (CI paralela em ~4 min) |
+| **Decisões de arquitetura** | Markdown com medições | **167 ADRs** em [docs/adr/](docs/adr/) |
 
 ### Eficiência e qualidade medidas
 
@@ -261,7 +261,7 @@ Medições na máquina real (AMD Ryzen 5 8500G, Linux com Btrfs, 05/12/2026 apó
 | **MCP Code Mode universal (produção PC)** | **-99,4% schema** | `252 → 2 ferramentas` (`256.036 → 1.481 bytes`) com MCPs externos + Playwright + Zé em `bwrap` ([ADR 0163](docs/adr/0163-mcp-code-mode.md)) |
 | **MCP Code Mode universal (produção VPS)** | **-97,7% schema** | `101 → 2 ferramentas` (`63.384 → 1.471 bytes`) no Antigravity em VPS Linux (`bwrap` ativo) |
 | **Avaliação de julgamento do cérebro** | **99%** | Rodada de 22/12/2026 (`v0.9.1`, `antigravity:gemini-4-carbon-medium`, 93 cenários em 8 áreas, 100% contra injeção de prompt — [docs/placar.md](docs/placar.md)) |
-| **Binário portátil `zervis-estacao`** | **6,5–7,2 MB** | Go 1.26 (`CGO_ENABLED=0`, 0 dependências externas, 5 alvos Linux/Windows/macOS, medido em 28/12/2026) |
+| **Binário portátil `zervis-estacao`** | **6,7–7,3 MB** | Go 1.26+ (`CGO_ENABLED=0`, 0 deps, drivers nativos Win32/DPIAware, macOS CoreGraphics/Retina e Linux Wayland/X11) |
 
 *\*Nota transparente sobre memória total em produção: quando configurados residentes para resposta imediata, processos filhos externos (como agentes CLI em modo `acp`, Playwright MCP ou conectores MCP locais) somam seu próprio RSS ao cgroup do serviço; em VPS enxuta sem painel local, o requisito mínimo continua 2 GB de RAM (4 GB com sessões de código).*
 
@@ -271,7 +271,7 @@ Medições na máquina real (AMD Ryzen 5 8500G, Linux com Btrfs, 05/12/2026 apó
 
 Comparação factual pela documentação oficial (detalhes e fontes em [docs/matriz-comparativa.md](docs/matriz-comparativa.md)):
 
-| Capacidade | Hermes | OpenClaw | Zérvis (`v0.13.0`) |
+| Capacidade | Hermes | OpenClaw | Zérvis (`v0.14.0`) |
 |---|---|---|---|
 | Conversa por múltiplos mensageiros | ● Telegram, Discord, Slack, WhatsApp | ● +25 canais | ◐ Voz, painel, app Android, WhatsApp e **Telegram** |
 | Voz local-first (ativação treinada, Live, interrupção) | ◐ provedores de voz | ◐ Talk Mode | ● pipeline completo local + app Android |

@@ -1,6 +1,6 @@
 # Matriz comparativa: Hermes, OpenClaw e Zérvis
 
-Data: 15/10/2026, com a coluna do Zérvis revisada em **29/12/2026 (v0.13.0)** — incluindo
+Data: 15/10/2026, com a coluna do Zérvis revisada em **29/12/2026 (v0.14.0)** — incluindo
 **Observabilidade por Missão** com linha do tempo e replay (ADR 0164), **Webhooks genéricos
 autenticados** com filtro determinístico em código (ADR 0165), **Bot oficial do Telegram** no
 Harness Corporativo e conversa pessoal (ADR 0166), **MCP Code Mode universal** em sandbox
@@ -19,7 +19,7 @@ uma empresa gostaria de ter. Por isso, além das funções, a matriz olha o que 
 (seção 4).
 
 **Método.** Hermes e OpenClaw: documentação oficial (15/10/2026), sem instalar nem executar.
-Zérvis: o que está no código (`zervis/`, v0.13.0) e validado na porta de qualidade (`make check`).
+Zérvis: o que está no código (`zervis/`, v0.14.0) e validado na porta de qualidade (`make check`).
 Medições iniciais na [auditoria de 14/10](auditoria/funcionalidades-e-desempenho-2026-10-14.md) e
 números agregados atuais em [placar.md](placar.md).
 
@@ -29,7 +29,7 @@ Legenda: **●** tem · **◐** parcial ou sem validação · **—** não tem o
 
 ### Voz
 
-| Função | Hermes | OpenClaw | Zérvis (v0.13.0) |
+| Função | Hermes | OpenClaw | Zérvis (v0.14.0) |
 |---|---|---|---|
 | Conversa por voz em tempo real | ● terminal e mensageiros | ● Talk Mode | ● LiveKit + Deepgram + corte de fala (*barge-in*) |
 | Palavra de ativação | ● "Hey Hermes" | ● Voice Wake nos apps | ● "Ei Zé" universal e treino com a voz de quem usa |
@@ -42,7 +42,7 @@ Legenda: **●** tem · **◐** parcial ou sem validação · **—** não tem o
 
 ### Canais e acesso
 
-| Função | Hermes | OpenClaw | Zérvis (v0.13.0) |
+| Função | Hermes | OpenClaw | Zérvis (v0.14.0) |
 |---|---|---|---|
 | Conversar pelos mensageiros | ● Telegram, Discord, Slack, WhatsApp, Signal, e-mail | ● mais de 25 (WhatsApp, Telegram, Slack, Teams, iMessage, Signal, SMS...) | ● WhatsApp (ADR 0102/0104) e **Bot oficial do Telegram** (conversa pessoal fail-closed + grupos corporativos — ADR 0166) |
 | Grupos com ativação por menção | — | ● | ● Harness Corporativo multi-empresa por menção, vitrine e conectores por setor (ADR 0108/0160) |
@@ -55,7 +55,7 @@ Legenda: **●** tem · **◐** parcial ou sem validação · **—** não tem o
 
 ### Modelos e contas
 
-| Função | Hermes | OpenClaw | Zérvis (v0.13.0) |
+| Função | Hermes | OpenClaw | Zérvis (v0.14.0) |
 |---|---|---|---|
 | Vários provedores | ● mais de 300 modelos | ● Anthropic, OpenAI, Google e outros | ● Claude, Codex, Antigravity (Google), API (Gemini, OpenAI, Anthropic, OpenRouter), OmniRoute, Ollama |
 | Usar a assinatura (sem chave de API) | ◐ Nous Portal | ● OAuth de assinatura | ● Claude Code, Codex e Antigravity logados |
@@ -66,7 +66,7 @@ Legenda: **●** tem · **◐** parcial ou sem validação · **—** não tem o
 
 ### Memória e aprendizado
 
-| Função | Hermes | OpenClaw | Zérvis (v0.13.0) |
+| Função | Hermes | OpenClaw | Zérvis (v0.14.0) |
 |---|---|---|---|
 | Memória entre conversas | ● MEMORY.md e USER.md | ● local | ● curta (com validade e arquivo, ADR 0098), longa e por projeto (`ai-memory`) |
 | Busca no histórico | ● FTS5 com resumo | ◐ | ● FTS5 em SQLite e histórico pelo `ai-memory` |
@@ -79,7 +79,7 @@ Legenda: **●** tem · **◐** parcial ou sem validação · **—** não tem o
 
 ### Trabalho e automação
 
-| Função | Hermes | OpenClaw | Zérvis (v0.13.0) |
+| Função | Hermes | OpenClaw | Zérvis (v0.14.0) |
 |---|---|---|---|
 | Sessões de código com agentes (Claude, Codex, Antigravity, OpenCode) | — | — | ● terminal real no supervisor isolado, cópia Git, prévia, aplicar, descartar, Vigia de PR/CI e Revisor sob pedido (#376) |
 | Subagentes / tarefas orquestradas | ● subagentes | ● roteamento entre agentes | ● tarefas conferidas em sequência com validação por testes (ADR 0150) + sessões em paralelo |
@@ -97,7 +97,7 @@ Legenda: **●** tem · **◐** parcial ou sem validação · **—** não tem o
 
 ### Ferramentas e computador
 
-| Função | Hermes | OpenClaw | Zérvis (v0.13.0) |
+| Função | Hermes | OpenClaw | Zérvis (v0.14.0) |
 |---|---|---|---|
 | Conectores MCP | ● stdio e HTTP | ● stdio, SSE e HTTP | ● stdio, SSE e HTTP + **Apps via Composio** (ADR 0148/0149) + **MCP Code Mode universal** em `bwrap` (252 → 2 ferramentas, -99,4% medido, ADR 0163) |
 | Conectores por projeto (cliente) | ◐ perfis separados | ◐ agentes e gateways isolados | ● ponte MCP com chave de sessão por projeto; credenciais fora do agente (ADR 0076) |
@@ -107,14 +107,14 @@ Legenda: **●** tem · **◐** parcial ou sem validação · **—** não tem o
 | Busca na web | ● | ● doze provedores | ● SearXNG local + Trafilatura + BrasilAPI/CNPJ atrás de trava de rede pública |
 | Visão e imagem colada | ● | ● | ● anexos no chat (ADR 0137) e leitura sob demanda de XLSX/CSV/PDF nos grupos |
 | Gerar imagem | ● | ● | ◐ acervo e montagem de visuais/vídeos; sem geração generativa nativa |
-| Controle visual do PC (local e remoto) | ◐ uso do computador | ◐ comandos nos aparelhos | ● **Skydive** (visão RAM, zoom 1:1, arrastar, janelas, `pc_arquivos_recentes`, `VigiaDeriva`) + **Estação Remota** VPS → PC (`zervis-estacao` Go ~7 MB, provado em Linux Hyprland; X11/Windows/macOS em beta, ADR 0162) |
+| Controle visual do PC (local e remoto) | ◐ uso do computador | ◐ comandos nos aparelhos | ● **Skydive** (visão HD com grade `0..1000`, assinatura enxuta, zoom 1:1, workspace 0 tokens, `VigiaDeriva`) + **Estação Remota** VPS → PC (`zervis-estacao` Go ~7 MB com drivers nativos Win32/DPIAware, macOS CoreGraphics/Retina e Linux Wayland/X11, ADR 0162) |
 | Câmera, tela e localização do celular | — | ● | ◐ câmera local e fotos do app de voz; sem localização |
 | Controle por gestos (modo imersivo) | — | — | ● 3D com Three.js + MediaPipe + acessibilidade remota via painel |
 | Pacotes e marketplace | ● Skills Hub e plugins | ● ClawHub e SDK de plugins | — (sem loja aberta de propósito, por segurança) |
 
 ### Segurança
 
-| Função | Hermes | OpenClaw | Zérvis (v0.13.0) |
+| Função | Hermes | OpenClaw | Zérvis (v0.14.0) |
 |---|---|---|---|
 | Aprovação de comandos | ● | ● | ● falada ou pela tela, *fail-closed* |
 | Execução isolada (contêiner / sandbox) | ● sete backends | ● sandbox | ● `bubblewrap` + rede própria (ADR 0157) + `seccomp` (ADR 0159) no PC; Docker endurecido na VPS (falta isolar volume de dados na VPS) |
@@ -124,7 +124,7 @@ Legenda: **●** tem · **◐** parcial ou sem validação · **—** não tem o
 
 ## 2. Instalação e plataformas
 
-| Etapa | Hermes | OpenClaw | Zérvis (v0.13.0) |
+| Etapa | Hermes | OpenClaw | Zérvis (v0.14.0) |
 |---|---|---|---|
 | Um comando | `curl …/install.sh \| bash` | `curl …/install.sh \| bash` | ● PC (`deploy/instalar-pc.sh`), VPS (`deploy/instalar-servidor.sh`) e Docker |
 | Dependências | Instalador traz uv, Python, Node, ripgrep e FFmpeg | Instalador traz Node | ● instaladores cuidam de `uv`, Python, modelos e `WaCalls` |
@@ -155,7 +155,7 @@ automática e modo imersivo 3D.
 
 ## 4. O papel de assistente de trabalho
 
-| O que o papel exige | Hermes | OpenClaw | Zérvis (v0.13.0) |
+| O que o papel exige | Hermes | OpenClaw | Zérvis (v0.14.0) |
 |---|---|---|---|
 | Recebe o pedido onde a pessoa estiver (voz, mensageiro, celular) | ● | ● | ● voz, painel, app Android, WhatsApp e Telegram |
 | Delega e acompanha trabalho de vários agentes | ● subagentes | ● vários agentes | ● sessões de código, tarefas conferidas, Vigia de PR/CI e Revisor sob pedido |
@@ -168,16 +168,16 @@ automática e modo imersivo 3D.
 | Relata o que fez e quanto custou | — | — | ● Atividade + custo por tarefa e por empresa |
 | Agenda, e-mail e documentos | ◐ por MCP | ◐ por plugins | ● MCP + Apps (Composio) + agenda/documentos nos grupos |
 
-## 5. Próximas prioridades derivadas da matriz (v0.13.0+)
+## 5. Próximas prioridades derivadas da matriz (v0.14.0+)
 
-1. **Estação `zervis-estacao` nativa em Windows, macOS e GNOME/KDE Wayland:** substituir
-   `powershell.exe` por chamadas Win32 diretas + `DPIAware`, remover dependência do `cliclick` no
-   macOS (calibrando Retina 2x), adicionar fallback XDG Portal no Linux e validar em máquinas reais.
-2. **MCP Code Mode nas sessões de código (`oficina/ponte.py`) e latência de voz (`p95 < 2,5 s`):**
-   levar a redução de -98% de schema também para os conectores das sessões da Oficina e atualizar a
-   rodada oficial de cenários em `docs/placar.md`.
-3. **Alcance e VPS redonda:** túnel fixo configurável no painel, Docker `arm64`, separar volume de
-   dados da sessão na VPS e vídeo demo de 30–60 s no README.
+1. **VPS 24/7 redonda e alcance (`Alcance 7,6 → 8,5+`):** túnel fixo (Named Tunnel Cloudflare)
+   configurável direto no painel da VPS, imagem Docker `arm64`, separar volume de dados das sessões
+   na VPS e vídeo demo de 30–60 s no `README.md`.
+2. **Validação em hardware real Windows/macOS e placar oficial atualizado:** testar o binário
+   nativo `zervis-estacao` em máquinas reais Windows e macOS e rodar `zervis avaliar --noturna` na
+   `v0.14.0` para registrar a economia do MCP Code Mode em `docs/placar.md`.
+3. **Harness Corporativo 2.0 e latência da via rápida Ao Vivo (`p95 < 2,5 s`):** resposta por
+   áudio no WhatsApp, memória isolada por empresa e redução da cauda de latência no modo Ao Vivo.
 
 ## Fontes
 

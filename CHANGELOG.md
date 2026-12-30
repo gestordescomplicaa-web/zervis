@@ -1,5 +1,43 @@
 # Mudanças
 
+## 0.14.0 (29/12/2026)
+
+- **Estação `zervis-estacao` nativa nos 3 sistemas operacionais (#425):**
+  - **Windows (`driver_windows.go`):** captura de tela em RAM via Win32 `BitBlt`/`GetDIBits`,
+    `SetProcessDpiAwarenessContext` (Per-Monitor V2), mouse/teclado Unicode via `SendInput`
+    (validação ABI 40 bytes em tempo de compilação), janelas via Win32 e clipboard nativo —
+    **zero `powershell.exe`**.
+  - **macOS (`driver_darwin.go`):** cliques, arraste, janelas e teclado via CoreGraphics/AppKit
+    nativo em JXA (`osascript -l JavaScript`), calibração Retina 2x → 1x e **zero `cliclick`**.
+  - **Linux (`driver_linux.go`):** fallback automático para GNOME/KDE Wayland (`grim` →
+    `spectacle` → `gnome-screenshot` → XDG Desktop Portal) + helpers X11, mantendo binários
+    portáteis Go (`CGO_ENABLED=0`, ~6,7–7,3 MB) nos 5 alvos.
+- **Skydive: precisão HD `0..1000`, assinatura enxuta e workspace instantâneo (#428, #429):**
+  - `pc_agir` adota `escala="norm"` por padrão (elimina deslocamento vertical de 1,875× quando o
+    modelo omitia a escala), visão sobe para **HD `1280×720`** (JPEG q76) com grade translúcida
+    `0..1000` nas bordas inferior/direita (sem cobrir Waybar/menus laterais), cursor pré-injetado
+    em `0..1000` e suporte a `id` em `focar` + aliases `Super_L`/`Control_L`/`Alt_L`/`Shift_L`.
+  - Novo modo **Assinatura enxuta · Cérebro principal** (`modo="principal"`): abre sessão Skydive
+    dedicada (`enxuto=True`) do próprio cérebro de assinatura (Antigravity, Claude Code, Codex ou
+    API) com só as 5 ferramentas de PC, auto-reset a cada 4 turnos e 0 gasto de API Gemini.
+  - *"Clique [agora] na área de trabalho N"* vira comando instantâneo `workspace N` (20 ms, 0
+    tokens) em `desktop_rapido.py`, e o verbo `"vá"` mantém o pedido dentro do Skydive.
+- **Filtro espectral de eco de mídia do headset (#426, #427, #430):**
+  - Novo `zervis/voz/eco_midia.py`: monitora `@DEFAULT_SINK@.monitor` (16 kHz mono via `parec`,
+    fechado em repouso e no-op em VPS) e protege chamado (`"Ei Zé"`), recorte e modo Ao Vivo
+    contra vazamento de YouTube/músicas/áudios do fone sem alterar a cadeia de áudio do SO.
+  - Calibrado em gravação real (Dell WH1022 + `omarchy_mic_fx` + WebRTC APM): apara cauda de
+    silêncio do Silero VAD, avalia apenas quadros ativos e guarda perfil acústico recém-medido
+    (`15 s`) para barrar até sílabas finais soltas (`0,10–0,36 s`), mantendo voz real por cima.
+- **Auditoria de modelo/origem na conversa e CI 4× mais rápida (#423, #424):**
+  - A aba **Início → Conversa e interação com Zé** exibe agora o papel (`Cérebro` / `Resposta
+    rápida`), provedor e modelo exato junto aos tokens gastos em cada turno.
+  - Workflow `.github/workflows/check.yml` paralelizado em 5 jobs concorrentes (`qualidade`,
+    `painel`, `contratos`, `imersivo`, `go-e-instalador`) sob o mesmo portão `check` (~4 min).
+- **MCP Code Mode nas sessões de código da Oficina (#422):**
+  - Estende o Code Mode em sandbox `bwrap` para a ponte de conectores das sessões (`oficina/ponte.py`)
+    com aprovação *fail-closed* dentro de `mcp_executar`.
+
 ## 0.13.0 (29/12/2026)
 
 - **Observabilidade por missão com linha do tempo e replay (#417, ADR 0164):**

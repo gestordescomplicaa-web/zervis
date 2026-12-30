@@ -1,6 +1,6 @@
 # Placar do Zérvis
 
-Versão 0.13.0. Gerado por `zervis placar` (plano de maturidade, Frente 3), só com
+Versão 0.14.0. Gerado por `zervis placar` (plano de maturidade, Frente 3), só com
 números agregados: nenhuma fala, resposta ou nome.
 
 ## Avaliação do cérebro
