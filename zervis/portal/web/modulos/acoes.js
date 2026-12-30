@@ -331,6 +331,7 @@ export const ACOES = {
   "remoto-copiar": async (b) => { await navigator.clipboard.writeText(b.dataset.endereco); toast("Endereço copiado."); },
   grupo: alternarGrupo,
   "recolher-menu": alternarRecolhido,
+  "alternar-tema": () => import("./tema.js").then((m) => m.alternarTema()),
   avisos: () => import("./avisos.js").then((m) => m.alternarAvisos()),
   "avisos-fechar": () => import("./avisos.js").then((m) => m.fecharAvisos()),
   "avisos-todas-lidas": () => import("./avisos.js").then((m) => m.marcarTodasLidas()),

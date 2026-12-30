@@ -3260,3 +3260,63 @@ def test_polimento_visual_contraste_e_estados_vazios(tmp_path: Path) -> None:
         },
     ) as (dep, end):
         asyncio.run(conferir(dep, end))
+
+
+@pytest.mark.skipif(CHROMIUM is None, reason="Chromium não encontrado nesta máquina")
+def test_tema_claro_alterna_e_persiste(tmp_path: Path) -> None:
+    """Alternância de tema (Escuro padrão / Claro opcional) aplica /tema-claro.css,
+    persiste em localStorage entre recargas e volta ao escuro sem erros."""
+
+    async def conferir(depuracao: str, endereco: str) -> None:
+        async with websockets.connect(depuracao, max_size=None) as ws:
+            nav = _Navegador(ws)
+
+            # 1) Padrão é escuro, botão de tema montado no rodapé do menu.
+            await _carregar(nav, endereco + "#inicio")
+            await _esperar(nav, "!!document.getElementById('botao-tema')")
+            assert await nav.avaliar("document.documentElement.dataset.tema || ''") == ""
+            assert await nav.avaliar("getComputedStyle(document.body).backgroundColor") == (
+                "rgb(7, 11, 15)"
+            )
+            assert (
+                await nav.avaliar(
+                    "document.getElementById('botao-tema')?.getAttribute('aria-pressed')"
+                )
+                == "false"
+            )
+
+            # 2) Clicar no botão ativa o tema claro e carrega /tema-claro.css.
+            await nav.avaliar("document.getElementById('botao-tema').click()")
+            await _esperar(
+                nav,
+                "getComputedStyle(document.body).backgroundColor === 'rgb(244, 247, 249)'",
+            )
+            assert await nav.avaliar("document.documentElement.dataset.tema") == "claro"
+            assert await nav.avaliar("localStorage.getItem('ze.tema')") == "claro"
+            assert (
+                await nav.avaliar(
+                    "document.getElementById('botao-tema')?.getAttribute('aria-pressed')"
+                )
+                == "true"
+            )
+
+            # 3) Recarregar em outra página mantém o tema claro.
+            await _carregar(nav, endereco + "#ajustes")
+            await _esperar(
+                nav,
+                "getComputedStyle(document.body).backgroundColor === 'rgb(244, 247, 249)'",
+            )
+            assert await nav.avaliar("document.documentElement.dataset.tema") == "claro"
+
+            # 4) Clicar de novo volta ao tema escuro padrão e limpa o localStorage.
+            await nav.avaliar("document.getElementById('botao-tema').click()")
+            await _esperar(
+                nav,
+                "getComputedStyle(document.body).backgroundColor === 'rgb(7, 11, 15)'",
+            )
+            assert await nav.avaliar("document.documentElement.dataset.tema || ''") == ""
+            assert await nav.avaliar("localStorage.getItem('ze.tema')") is None
+            assert not nav.erros, nav.erros
+
+    with _painel(tmp_path) as (dep, end):
+        asyncio.run(conferir(dep, end))
