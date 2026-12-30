@@ -94,6 +94,21 @@ PAGINAS: dict[str, Pagina] = {
         ("automacoes_listar",),
         ("automacao", "automacoes", "lembrete", "lembretes", "agendado", "agendada"),
     ),
+    "canais": Pagina(
+        "Canais",
+        "os canais de mensagem conectados ao Zérvis em abas: WhatsApp (pessoal e atendimento), "
+        "bot do Telegram e Instagram",
+        ("whatsapp_conversas", "whatsapp_leads", "redes_situacao", "instagram_perfil"),
+        (
+            "canal",
+            "canais",
+            "telegram",
+            "whatsapp",
+            "zap",
+            "instagram",
+            "insta",
+        ),
+    ),
     "atendimento": Pagina(
         "Redes sociais",
         "o WhatsApp conectado (caixa, leads, prioridade), o Instagram e o funil de comentários "
@@ -112,6 +127,7 @@ PAGINAS: dict[str, Pagina] = {
             "leads",
             "atendente",
         ),
+        dentro="canais",
     ),
     "empresas": Pagina(
         "Empresas",
@@ -171,12 +187,19 @@ PAGINAS: dict[str, Pagina] = {
         "tudo o que o Zé pesquisou, com as fontes",
         ("pesquisas_guardadas", "pesquisa_guardada"),
         ("pesquisas", "pesquisa"),
+        dentro="memoria",
     ),
     "memoria": Pagina(
         "Memória",
-        "o que o Zé lembra de quem usa e de si",
-        ("memoria", "historico_buscar"),
+        "o que o Zé lembra de quem usa e de si, além das pesquisas salvas na aba Pesquisas",
+        ("memoria", "historico_buscar", "pesquisas_guardadas"),
         ("memoria", "lembra"),
+    ),
+    "integracoes": Pagina(
+        "Integrações",
+        "hub de integrações em abas: Conectores MCP, Apps Composio e Skills e Navegador",
+        ("conectores_listar", "apps_listar", "skills_ver"),
+        ("integracao", "integracoes", "mcp", "composio"),
     ),
     "skills": Pagina(
         "Skills",
@@ -186,6 +209,7 @@ PAGINAS: dict[str, Pagina] = {
         "observações e os tokens da primeira vez e por uso (ADR 0145 e 0147)",
         ("skills_ver", "sugestoes_listar", "roteiro_usar"),
         ("skill", "skills", "roteiro", "roteiros"),
+        dentro="integracoes",
     ),
     "apps": Pagina(
         "Apps",
@@ -198,12 +222,14 @@ PAGINAS: dict[str, Pagina] = {
         "ou um projeto (as contas do cliente, só nas sessões de código dele, ADR 0149)",
         ("apps_listar", "app_ferramentas", "app_executar"),
         ("app", "apps", "composio", "gmail", "notion"),
+        dentro="integracoes",
     ),
     "conectores": Pagina(
         "Conectores",
         "as integrações com outros sistemas (n8n, navegador e outros)",
         ("conectores_listar",),
         ("conector", "conectores", "n8n", "integracao", "integracoes"),
+        dentro="integracoes",
     ),
     "atividade": Pagina(
         "Atividade",

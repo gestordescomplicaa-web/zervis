@@ -3,10 +3,7 @@ import { $, PAGINAS, api, botao, cabeca, cartao, confirmar, esc, escolha, item, 
 import { cartaoConversa } from "../modulos/conversa-ze.js";
 import { compartilhado } from "../modulos/estado.js";
 
-// A página Redes sociais (antes Atendimento; ADR 0031 e 0057), carregada sob demanda pelo painel:
-// usa as funções dele. Primeiro as redes ligadas ao Zé: WhatsApp (conexão), Instagram (métricas,
-// só leitura) e Avisos. Depois, à parte, o agente de atendimento: Atendimento (o que fica ligado),
-// Cérebro (modelo e chaves de API), Agente (persona, Publicar), Testar, Com você e Memória.
+// Página Redes sociais (ADR 0031, 0057): WhatsApp, Instagram, Avisos e Agente de atendimento.
 
 const ESTADO_WHATSAPP = {
   conectado: ["Conectado", "bom"],
@@ -33,14 +30,12 @@ let atendimentoVisto = "";
 let agenteVisto = null;
 let conversaTeste = [];
 
-PAGINAS.atendimento = async () => {
-  const a = await api("atendimento");
-  vigiarAtendimento(a.whatsapp.estado);
+/** Corpo da aba WhatsApp (usado em #canais e, com Instagram, em #atendimento). @param {any} a @param {string} [extra] */
+export function blocoWhatsapp(a, extra = "") {
   agenteVisto = a.agente;
-  return `${cabeca("Redes sociais")}${sub("O WhatsApp e o Instagram ligados ao Zé.")}
-    <div id="cartao-whatsapp">${cartaoWhatsapp(a.whatsapp)}</div>
+  return `<div id="cartao-whatsapp">${cartaoWhatsapp(a.whatsapp)}</div>
     ${cartaoConversa(a.whatsapp.conversa)}
-    ${cartaoInstagram(a.instagram)}
+    ${extra}
     ${cartao("", `<div class="cabeca"><h2>Avisos</h2></div>
       ${item("Lead quente", "O Zé avisa quando alguém quer comprar.", liga(a.avisos.ligado, "atendimento-avisos", "", "Avisos de lead quente"))}`)}
     <h3 class="sub-titulo">Agente de atendimento</h3>
@@ -51,11 +46,17 @@ PAGINAS.atendimento = async () => {
     ${cartaoTeste()}
     ${cartaoComVoce(a.pausados)}
     ${cartaoMemoria(a.memoria)}`;
+}
+
+PAGINAS.atendimento = async () => {
+  const a = await api("atendimento");
+  vigiarAtendimento(a.whatsapp.estado);
+  return `${cabeca("Redes sociais")}${sub("O WhatsApp e o Instagram ligados ao Zé.")}${blocoWhatsapp(a, cartaoInstagram(a.instagram))}`;
 };
 
 // --- Instagram (ADR 0057): só leitura -------------------------------------------------------------
 
-function cartaoInstagram(ig) {
+export function cartaoInstagram(ig) {
   const topo = `<div class="cabeca"><h2>Instagram</h2>${etiquetaDe(ig.conectado, ig.conectado ? "Conectado" : "Não conectado")}</div>`;
   if (ig.conectado) {
     return cartao("", topo + item("", `Conta: <span class="mono">@${esc(ig.usuario)}</span> · métricas do perfil e das publicações`, botao("Desconectar", "instagram-desconectar", "", "perigo")));
@@ -94,13 +95,13 @@ function cartaoWhatsapp(w) {
   return cartao("", topo + corpo);
 }
 
-function vigiarAtendimento(estado) {
+export function vigiarAtendimento(estado) {
   clearInterval(vigiaAtendimento);
   vigiaAtendimento = null;
   if (!MUDANDO.includes(estado)) return;
   vigiaAtendimento = setInterval(async () => {
     const lugar = $("cartao-whatsapp");
-    if (location.hash !== "#atendimento" || !lugar) { clearInterval(vigiaAtendimento); return; }
+    if (!["#atendimento", "#canais"].includes(location.hash) || !lugar) { clearInterval(vigiaAtendimento); return; }
     try {
       const a = await api("atendimento");
       const html = cartaoWhatsapp(a.whatsapp);

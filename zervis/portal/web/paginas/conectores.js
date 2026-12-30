@@ -1,4 +1,5 @@
 import { ACOES, MUDAR, recarregar } from "../modulos/acoes.js";
+import { ABAS_INTEGRACOES, abasWorkspace } from "../modulos/abas-workspace.js";
 import { $, PAGINAS, api, botao, cabeca, confirmar, esc, item, liga, ocupado, sub, toast, valorCampo, vazio, xis } from "../painel.js";
 
 // A página Conectores (MCP), carregada sob demanda pelo painel: usa as funções dele.
@@ -13,7 +14,7 @@ function aguardarLogin(nome) {
   clearInterval(esperaLogin);
   const ate = Date.now() + LIMITE_LOGIN_MS;
   esperaLogin = setInterval(async () => {
-    if (location.hash !== "#conectores" || Date.now() > ate) { clearInterval(esperaLogin); return; }
+    if (!["#conectores", "#integracoes"].includes(location.hash) || Date.now() > ate) { clearInterval(esperaLogin); return; }
     try {
       const { conectores } = await api("conectores");
       if (conectores.find((k) => k.nome === nome)?.conectado) {
@@ -29,6 +30,7 @@ PAGINAS.conectores = async () => {
     const { conectores, pendente } = await api("conectores");
     conectoresVistos = conectores;
     return `${cabeca("Conectores", botao("Adicionar", "conector-novo", "", "principal"))}${sub("Ligações do Zé com outros sistemas, por MCP.")}
+      ${abasWorkspace("Integrações", ABAS_INTEGRACOES, "conectores")}
       ${pendente ? `<div class="faixa"><span>Há mudanças ainda não aplicadas.</span>${botao("Aplicar agora", "conectores-aplicar", "", "principal")}</div>` : ""}
       <section class="cartao" id="form-conector" hidden></section>
       ${conectores.map(cartaoConector).join("") || vazio("Nenhum conector.")}`;

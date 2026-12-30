@@ -40,14 +40,12 @@ function guiaInicial(e) {
     : '<a class="guia-link" href="#modulos">Escolher perfil →</a>';
   const canalConfigurado = Boolean(p.canal_pronto || p.voz_pronta);
   const seloCanal = canalConfigurado ? '<span class="etiqueta bom">Configurado</span>' : '<span class="etiqueta">Opcional</span>';
-  const linkCanal = p.atendimento_ativo ? "#atendimento" : p.empresas_ativo ? "#empresas" : "#modulos";
-  const rotuloCanal = p.atendimento_ativo ? "WhatsApp" : p.empresas_ativo ? "Telegram" : "Canais";
   return `<div class="guia-inicial" role="region" aria-label="Primeiros passos">
     <div class="guia-cabeca"><strong>Primeiros passos</strong><span class="etiqueta alerta">Falta o cérebro</span></div>
     <ol class="guia-passos">
       <li><div><strong>1. Escolher perfil de módulos</strong><small>Defina em um clique quais recursos ficam ativos no painel e no cérebro.</small></div>${acaoModulos}</li>
       <li><div><strong>2. Conectar cérebro</strong><small>Cole uma chave de API (Gemini, OpenAI, Anthropic) ou conecte Claude, Codex ou Google.</small></div><a class="guia-link" href="#modelos">Abrir Modelos →</a></li>
-      <li><div><strong>3. Conectar canal</strong><small>Opcional. Conecte WhatsApp, Telegram ou voz para usar fora do painel.</small></div><span class="guia-extras">${seloCanal} <a class="guia-link" href="${linkCanal}">${rotuloCanal}</a> · <a class="guia-link" href="#voz">Voz</a></span></li>
+      <li><div><strong>3. Conectar canal</strong><small>Opcional. Conecte WhatsApp, Telegram ou voz para usar fora do painel.</small></div><span class="guia-extras">${seloCanal} <a class="guia-link" href="#canais">Canais</a> · <a class="guia-link" href="#voz">Voz</a></span></li>
     </ol>
   </div>`;
 }

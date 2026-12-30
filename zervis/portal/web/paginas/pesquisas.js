@@ -1,4 +1,5 @@
 import { ACOES } from "../modulos/acoes.js";
+import { ABAS_MEMORIA, abasWorkspace } from "../modulos/abas-workspace.js";
 import { abrir } from "../modulos/navegacao.js";
 import { PAGINAS, api, botao, cabeca, cartao, confirmar, esc, item, quando, sub, toast, vazio } from "../painel.js";
 
@@ -49,6 +50,7 @@ PAGINAS.pesquisas = async () => {
   const busca = `<div class="add"><input data-nova="pesquisas" id="busca-pesquisas" type="search" placeholder="Buscar nas pesquisas: embalagens, concorrentes…" value="${esc(buscaPesquisas)}" autocomplete="off">${botao("Buscar", "pesquisas-buscar")}</div>`;
   const vazia = buscaPesquisas ? vazio("Nenhuma pesquisa fala disso.") : vazio('Nenhuma pesquisa ainda. Peça ao Zé: "pesquisa a fundo os concorrentes da loja X".');
   return `${cabeca("Pesquisas")}${sub("Tudo o que o Zé pesquisou, com as fontes. Pela voz: \"o que achamos sobre…?\".")}
+    ${abasWorkspace("Memória", ABAS_MEMORIA, "pesquisas")}
     ${cartao("", `${busca}${buscaPesquisas ? `<p class="nota">${r.pesquisas.length} encontrada(s) · ${botao("Limpar", "pesquisas-limpar", "", "discreta")}</p>` : ""}<div class="itens">${lista || vazia}</div>`)}`;
 };
 

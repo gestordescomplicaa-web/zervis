@@ -1,4 +1,5 @@
 import { ACOES, MUDAR, recarregar } from "../modulos/acoes.js";
+import { ABAS_INTEGRACOES, abasWorkspace } from "../modulos/abas-workspace.js";
 import { $, PAGINAS, api, botao, cabeca, cartao, confirmar, entradaCampo, esc, item, liga, mostrar, ocupado, sub, toast, valorCampo, vazio, xis } from "../painel.js";
 
 // A página Skills, carregada sob demanda pelo painel: as skills do Zé (criar, editar, ligar,
@@ -79,6 +80,7 @@ PAGINAS.skills = async () => {
   const linhas = s.map((k) => item(`${esc(k.nome)}${k.sessoes ? ' <span class="etiqueta">Sessões</span>' : ""}`, esc(k.descricao),
     liga(k.ligada, "skill", `data-nome="${esc(k.nome)}"`, "Ligada") + botao("Editar", "skill-editar", `data-nome="${esc(k.nome)}"`, "discreta") + xis("skill-excluir", `data-nome="${esc(k.nome)}"`, "Excluir"), !k.ligada));
   return `${cabeca("Skills", botao("Nova skill", "skill-nova", "", "principal"))}${sub("Procedimentos do seu jeito: o Zé e as sessões seguem antes de agir.")}
+    ${abasWorkspace("Integrações", ABAS_INTEGRACOES, "skills")}
     <section class="cartao" id="editor-skill" hidden></section>
     ${s.length ? `<div class="itens">${linhas.join("")}</div>` : vazio("Nenhuma skill ainda.")}
     ${cartaoRoteiros(roteiros)}

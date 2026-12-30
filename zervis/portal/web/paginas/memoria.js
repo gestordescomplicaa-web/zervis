@@ -1,4 +1,5 @@
 import { ACOES, recarregar } from "../modulos/acoes.js";
+import { ABAS_MEMORIA, abasWorkspace } from "../modulos/abas-workspace.js";
 import { PAGINAS, api, botao, cabeca, cartao, confirmar, esc, item, ocupado, sub, toast, vazio, xis } from "../painel.js";
 
 // A página Memória, carregada sob demanda pelo painel: a memória curta, as sugestões que o Zé
@@ -24,6 +25,7 @@ PAGINAS.memoria = async () => {
     const projetos = cartao(`Memória dos projetos <span class="etiqueta ${p.ativa ? "bom" : "alerta"}">${p.ativa ? "Conectada" : "Desligada"}</span>`,
       `${sub("O que as sessões de código fazem fica guardado por projeto e volta na próxima sessão (ai-memory).")}${p.paginas != null ? `<p class="nota">${p.paginas} páginas guardadas.</p>` : ""}`);
     return `${cabeca("Memória")}${sub("O que o Zé sabe em toda conversa.")}
+      ${abasWorkspace("Memória", ABAS_MEMORIA, "memoria")}
       ${sugestoes}${bloco("Sobre você", "usuario", m.usuario)}${bloco("Sobre a máquina e o Zé", "jarvis", m.jarvis)}${projetos}`;
   };
 

@@ -1,9 +1,18 @@
 import { $, api, botao, cartao, esc, mostrar, ocupado, toast } from "../painel.js";
 
-// Cartão e ações do Bot do Telegram dentro da página Empresas (ADR 0166).
+// Cartão e ações do Bot do Telegram (usado em Canais → Telegram, ADR 0166).
+
+function garantirEstiloTelegram() {
+  if (document.getElementById("estilo-tg-campos")) return;
+  document.head.appendChild(Object.assign(document.createElement("style"), {
+    id: "estilo-tg-campos",
+    textContent: `.emp-campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.emp-campos .largo{grid-column:1 / -1}`,
+  }));
+}
 
 /** @param {any} estadoTg */
 export function blocoTelegram(estadoTg) {
+  garantirEstiloTelegram();
   const st = estadoTg.ativo
     ? `<span class="etiqueta bom">Ativo · @${esc(estadoTg.bot_username || "bot")}</span>`
     : estadoTg.configurado

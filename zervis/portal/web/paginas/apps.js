@@ -1,4 +1,5 @@
 import { ACOES, ESCOLHAS, recarregar } from "../modulos/acoes.js";
+import { ABAS_INTEGRACOES, abasWorkspace } from "../modulos/abas-workspace.js";
 import "../modulos/apps-estilo.js";
 import { PERMISSOES, ajustesHtml, desde, esperaHtml, inicio, logo, quantas, segmento, semApps } from "../modulos/apps-pecas.js";
 import { icone } from "../modulos/casca.js";
@@ -89,7 +90,7 @@ PAGINAS.apps = async () => {
   if (estado.configurado && !catalogo) catalogo = await api("apps/catalogo").catch(() => null);
   const faixa = estado.erro ? `<div class="faixa"><span>${esc(estado.erro)}</span></div>` : "";
   const corpo = aba === "ajustes" ? ajustes() : estado.configurado ? `${seletor()}${conectados()}${doCatalogo()}` : inicio();
-  return `${cabeca("Apps")}${sub("Contas de outros serviços que o Zé usa nas tarefas.")}${abas()}${faixa}${corpo}`;
+  return `${cabeca("Apps")}${sub("Contas de outros serviços que o Zé usa nas tarefas.")}${abasWorkspace("Integrações", ABAS_INTEGRACOES, "apps")}${abas()}${faixa}${corpo}`;
 };
 
 // --- a folha ao lado: conectar, aguardando o login e gerenciar ---

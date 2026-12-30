@@ -6,17 +6,14 @@
     "sessoes",
     "foco",
     "automacoes",
-    "pesquisas",
     "projetos3d",
     "prospeccao",
     "empresas",
-    "atendimento",
     "marketing",
     "dispositivos",
+    "canais",
     "memoria",
-    "skills",
-    "apps",
-    "conectores",
+    "integracoes",
     "modelos",
     "atividade",
     "melhorias",
@@ -43,6 +40,7 @@
     "Automações e Webhooks Agendamentos, webhooks externos e gatilhos.": [],
     "Avisos": [],
     "Avisos pelo WhatsApp": [],
+    "Canais WhatsApp, Telegram e Instagram conectados ao Zérvis.": [],
     "Canal": [],
     "Chaves e contas": [
       "marketing/fotos()"
@@ -241,6 +239,54 @@
       "camera/foto()"
     ]
   },
+  "canais": {
+    "Abrir sessão": [
+      "atendente/salvar(conhecimento,empresa,nome,passar,persona)",
+      "atendente/sessao()"
+    ],
+    "Apagar memória": [],
+    "Desconectar": [],
+    "Desconectar (2)": [],
+    "Devolver": [
+      "atendente/devolver(telefone)"
+    ],
+    "Enviar": [],
+    "Exemplo ▾": [],
+    "Instagram": [],
+    "Limpar": [],
+    "Local": [
+      "atendente/salvar(voz)"
+    ],
+    "Números de teste": [],
+    "Publicar": [
+      "atendente/publicar()",
+      "atendente/salvar(conhecimento,empresa,nome,passar,persona)"
+    ],
+    "Salvar": [
+      "whatsapp/conversa(ligar,numero)"
+    ],
+    "Salvar (2)": [
+      "atendente/chave(chave,motor)"
+    ],
+    "Salvar (3)": [
+      "atendente/chave(chave,motor)"
+    ],
+    "Salvar Telegram": [
+      "telegram/salvar(ativo,chats_pessoais,token)"
+    ],
+    "Salvar números": [
+      "atendente/salvar(numeros_teste)"
+    ],
+    "Salvar rascunho": [
+      "atendente/salvar(conhecimento,empresa,nome,passar,persona)"
+    ],
+    "Telegram": [],
+    "Todos": [],
+    "Voz do Zé": [
+      "atendente/salvar(voz)"
+    ],
+    "WhatsApp": []
+  },
   "conectores": {
     "Adicionar": [],
     "Editar": [],
@@ -296,10 +342,7 @@
     "Painel": [
       "empresas/historico(id)"
     ],
-    "Remover": [],
-    "Salvar Telegram": [
-      "telegram/salvar(ativo,chats_pessoais,token)"
-    ]
+    "Remover": []
   },
   "foco": {
     "Adicionar": [],
@@ -358,6 +401,28 @@
     "Resuma o meu dia": [
       "conversa/escrever(texto)"
     ]
+  },
+  "integracoes": {
+    "Adicionar": [],
+    "Editar": [],
+    "Editar (2)": [],
+    "Entrar": [
+      "conector/entrar(nome,retorno)"
+    ],
+    "Ferramentas": [
+      "conector/testar(nome)"
+    ],
+    "Ferramentas (2)": [
+      "conector/testar(nome)"
+    ],
+    "Guardar": [
+      "conector/segredo(nome,valor,variavel)"
+    ],
+    "Guardar (2)": [
+      "conector/cliente(client_id,client_secret,nome)"
+    ],
+    "Remover": [],
+    "Remover (2)": []
   },
   "marketing": {
     "Abrir": [],

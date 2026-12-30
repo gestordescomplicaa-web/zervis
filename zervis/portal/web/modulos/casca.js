@@ -7,16 +7,18 @@ const SPRITE = "/icones/lucide.svg";
 export const ICONES = {
   inicio: "house", conversa: "message-square", imersao: "scan-face", pc: "monitor-smartphone", sessoes: "terminal", foco: "target",
   automacoes: "repeat", pesquisas: "search", projetos3d: "box", prospeccao: "trending-up", empresas: "building-2",
-  atendimento: "message-circle", marketing: "megaphone", dispositivos: "smartphone", memoria: "brain",
-  skills: "puzzle", apps: "layout-grid", conectores: "plug", atividade: "activity", melhorias: "wrench", perfil: "user",
+  canais: "message-circle", atendimento: "message-circle", marketing: "megaphone", dispositivos: "smartphone", memoria: "brain",
+  integracoes: "plug", skills: "puzzle", apps: "layout-grid", conectores: "plug", atividade: "activity", melhorias: "wrench", perfil: "user",
   modelos: "cpu", voz: "audio-lines", atualizacoes: "download", modulos: "sliders-horizontal", ajustes: "settings",
 };
-// Páginas abertas por dentro de outra (o aparelho em Dispositivos, a Voz em Ajustes) e as que não
-// estão no menu.
+// Páginas abertas por dentro de outra (o aparelho em Dispositivos, a Voz em Ajustes, abas de
+// Integrações, Canais e Memória) e as que não estão no menu.
 /** @type {Record<string, [string, string]>} */
 export const DENTRO = {
   camera: ["dispositivos", "Câmera"], impressora: ["dispositivos", "Impressora"], tv: ["dispositivos", "TV"],
   perfil: ["ajustes", "Perfil"], voz: ["ajustes", "Voz"], atualizacoes: ["ajustes", "Atualizações"], modulos: ["ajustes", "Módulos"],
+  conectores: ["integracoes", "Conectores MCP"], apps: ["integracoes", "Apps Composio"], skills: ["integracoes", "Skills e Navegador"],
+  pesquisas: ["memoria", "Pesquisas"], atendimento: ["canais", "Redes sociais"],
 };
 /** @type {Record<string, string>} */
 const FORA_DO_MENU = { configurar: "Configuração inicial" };
