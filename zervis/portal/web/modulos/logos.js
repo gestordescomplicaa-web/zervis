@@ -21,6 +21,12 @@ const MARCAS = {
   local: '<rect x="6" y="6" width="12" height="12" rx="2.5" fill="none" stroke="#94A3B8" stroke-width="2"/><path fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4M18 9h4m-4 6h4"/>',
   // Ponte — conexão direta (#94A3B8)
   ponte: '<path fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 7H6a5 5 0 0 0 0 10h3m6-10h3a5 5 0 0 1 0 10h-3M8 12h8"/>',
+  // WhatsApp — balão verde oficial (#25D366) com telefone branco
+  whatsapp: '<path fill="#25D366" d="M12 2a10 10 0 0 0-8.66 15l-1.3 4.76 4.88-1.28A10 10 0 1 0 12 2z"/><path fill="#fff" d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.16-.17.2-.35.22-.64.08-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.48-1.77-1.66-2.07-.17-.3-.02-.46.13-.6.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.21 3.07c.15.2 2.1 3.2 5.08 4.49.71.3 1.26.49 1.69.62.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.42-.07-.12-.27-.2-.57-.35z"/>',
+  // Telegram — círculo azul oficial (#26A5E4) com avião de papel branco
+  telegram: '<circle cx="12" cy="12" r="10" fill="#26A5E4"/><path fill="#fff" d="M16.95 7.77 15.1 16.5c-.14.62-.5.77-1.02.48l-2.82-2.08-1.36 1.31c-.15.15-.28.28-.57.28l.2-2.87 5.23-4.72c.23-.2-.05-.31-.35-.11L8.04 12.8l-2.77-.87c-.6-.19-.61-.6.13-.89l10.82-4.17c.5-.19.94.12.73.9z"/>',
+  // Instagram — gradiente oficial com câmera branca (ID único por renderização)
+  instagram: '<defs><linearGradient id="__IG__" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#FEDA75"/><stop offset="25%" stop-color="#FA7E1E"/><stop offset="55%" stop-color="#D62976"/><stop offset="80%" stop-color="#962FBF"/><stop offset="100%" stop-color="#4F5BD5"/></linearGradient></defs><rect x="2" y="2" width="20" height="20" rx="5.5" fill="url(#__IG__)"/><rect x="5.5" y="5.5" width="13" height="13" rx="3.5" fill="none" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="12" r="3.1" fill="none" stroke="#fff" stroke-width="1.6"/><circle cx="16.1" cy="7.9" r="1" fill="#fff"/>',
 };
 
 /** @type {Record<string, string>} */
@@ -41,18 +47,24 @@ const MAPA = {
   auto: "omniroute",
   local: "local",
   ponte: "ponte",
+  whatsapp: "whatsapp",
+  telegram: "telegram",
+  instagram: "instagram",
 };
 
+let gradSeq = 0;
+
 /**
- * Devolve o SVG da marca para um agente ou provedor (API ou assinatura), ou string vazia.
+ * Devolve o SVG da marca para um agente, provedor ou canal, ou string vazia.
  * @param {string | undefined | null} id
  * @param {number} [tamanho]
  * @returns {string}
  */
 export function logoMarca(id, tamanho = 16) {
   const chave = MAPA[String(id || "").toLowerCase()];
-  const corpo = chave ? MARCAS[chave] : "";
+  let corpo = chave ? MARCAS[chave] : "";
   if (!corpo) return "";
+  if (corpo.includes("__IG__")) corpo = corpo.replaceAll("__IG__", `lg-ig-${++gradSeq}`);
   return `<svg class="logo-marca" data-marca="${chave}" width="${tamanho}" height="${tamanho}" viewBox="0 0 24 24" aria-hidden="true">${corpo}</svg>`;
 }
 

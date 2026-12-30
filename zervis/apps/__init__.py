@@ -71,6 +71,8 @@ __all__ = [
 log = logging.getLogger(__name__)
 PESSOAL = ""  # o escopo de quem usa; os outros são a pasta de um projeto
 PROJETO = re.compile(r"/[^\x00]{1,1023}")
+CACHE_CONTAS_S = 60.0  # contas em memória/disco: evita travar a abertura da página Apps
+JANELA_LOGIN_S = 600.0  # durante o login OAuth, sempre consulta o Composio ao vivo
 
 
 def _valido(escopo: str) -> str:
@@ -95,11 +97,17 @@ class Apps:
         self.arquivo_chave = config / "chaves" / "composio.key"
         self.arquivo = config / "apps.json"
         self.arquivo_catalogo = estado / "apps-catalogo.json"
+        self.arquivo_contas = estado / "apps-contas.json"
         self.pasta_logos = estado / "apps-logos"
         self.pedir = pedir
         self.baixar = baixar
         self.agora = agora
         self._trava = threading.Lock()
+        self._cache_contas: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+        self._revalidando_contas: set[str] = set()
+        self._aguardando_login: dict[str, float] = {}
+        self._cache_catalogo: tuple[float, dict[str, Any]] | None = None
+        self._revalidando_catalogo = False
         # As marcas de cada ferramenta já vista (o cérebro consulta antes de executar).
         self._marcas: dict[str, list[str]] = {}
         # As liberadas sem pergunta, com o grupo usado, por escopo: se o Composio disser outro,
@@ -183,6 +191,8 @@ class Apps:
             for bloco in (dados.get("projetos") or {}).values():
                 bloco.pop("sessao", None)
             self._gravar({**dados, "sessao": sessao})
+        self._invalidar_contas()
+        self._cache_catalogo = None
 
     def remover_chave(self) -> None:
         """Tira a chave e as sessões; os usuários e as permissões ficam, para a mesma chave
@@ -194,6 +204,8 @@ class Apps:
             for bloco in (dados.get("projetos") or {}).values():
                 bloco.pop("sessao", None)
             self._gravar(dados)
+        self._invalidar_contas()
+        self._cache_catalogo = None
 
     def _nova_sessao(self, cliente: Composio, escopo: str) -> str:
         with self._trava:
@@ -284,11 +296,98 @@ class Apps:
             )
         return contas
 
-    def estado(self, escopo: str = PESSOAL) -> dict[str, Any]:
-        """O que a página Apps mostra de um escopo (e o Zé lê pelo `apps_listar`)."""
+    def _ler_cache_contas(self) -> dict[str, Any]:
+        try:
+            dados = json.loads(self.arquivo_contas.read_text())
+        except (OSError, ValueError):
+            return {}
+        return dados if isinstance(dados, dict) else {}
+
+    def _gravar_cache_contas(self, escopo: str, contas: list[dict[str, Any]]) -> None:
+        agora = self.agora()
+        with self._trava:
+            self._cache_contas[escopo] = (agora, contas)
+            dados = self._ler_cache_contas()
+            dados[escopo] = {"em": agora, "contas": contas}
+            self.arquivo_contas.parent.mkdir(parents=True, exist_ok=True)
+            temporario = self.arquivo_contas.with_suffix(".next")
+            temporario.write_text(json.dumps(dados, ensure_ascii=False))
+            temporario.replace(self.arquivo_contas)
+
+    def _invalidar_contas(self, escopo: str | None = None) -> None:
+        with self._trava:
+            if escopo is None:
+                self._cache_contas.clear()
+                self._aguardando_login.clear()
+                self.arquivo_contas.unlink(missing_ok=True)
+                return
+            self._cache_contas.pop(escopo, None)
+            dados = self._ler_cache_contas()
+            if escopo in dados:
+                dados.pop(escopo, None)
+                self.arquivo_contas.parent.mkdir(parents=True, exist_ok=True)
+                temporario = self.arquivo_contas.with_suffix(".next")
+                temporario.write_text(json.dumps(dados, ensure_ascii=False))
+                temporario.replace(self.arquivo_contas)
+
+    def _contas_em_cache(self, escopo: str) -> tuple[float, list[dict[str, Any]]] | None:
+        with self._trava:
+            em_memoria = self._cache_contas.get(escopo)
+            if em_memoria is not None:
+                return em_memoria
+        item = self._ler_cache_contas().get(escopo)
+        if not isinstance(item, dict) or not isinstance(item.get("contas"), list):
+            return None
+        par = (float(item.get("em") or 0.0), item["contas"])
+        with self._trava:
+            self._cache_contas.setdefault(escopo, par)
+        return par
+
+    def _atualizar_contas_em_fundo(self, escopo: str) -> None:
+        with self._trava:
+            if escopo in self._revalidando_contas:
+                return
+            self._revalidando_contas.add(escopo)
+
+        def rodar() -> None:
+            try:
+                if not self.configurado():
+                    return
+                contas = self.contas(escopo)
+                apps_lista = sorted({c["app"] for c in contas})
+                self._gravar_cache_contas(escopo, contas)
+                self._registrar(apps_lista, sum(c["estado"] == "conectado" for c in contas), escopo)
+            except AppsErro as erro:
+                log.info("contas do Composio sem atualizar em segundo plano: %s", erro)
+            finally:
+                with self._trava:
+                    self._revalidando_contas.discard(escopo)
+
+        threading.Thread(target=rodar, name="apps-contas", daemon=True).start()
+
+    def estado(self, escopo: str = PESSOAL, *, rapido: bool = False) -> dict[str, Any]:
+        """O que a página Apps mostra de um escopo (e o Zé lê pelo `apps_listar`).
+        Com `rapido=True`, devolve o último retrato em cache e revalida em segundo plano."""
         chave = self.chave()
         if not chave or not self._ler().get("sessao"):
             return {"configurado": False, "chave": "", "contas": [], "apps": {}, "nomes": {}}
+        if rapido and self._aguardando_login.get(escopo, 0.0) <= self.agora():
+            guardado = self._contas_em_cache(escopo)
+            if guardado is not None:
+                em, contas = guardado
+                if not any(c.get("estado") == "aguardando" for c in contas):
+                    if self.agora() - em > CACHE_CONTAS_S:
+                        self._atualizar_contas_em_fundo(escopo)
+                    apps = sorted({c["app"] for c in contas})
+                    return {
+                        "configurado": True,
+                        "chave": chave[-4:],
+                        "escopo": escopo,
+                        "contas": contas,
+                        "apps": {a: self.permissoes(a, escopo) for a in apps},
+                        "nomes": self._nomes(apps),
+                        "erro": "",
+                    }
         erro, contas = "", []
         try:
             contas = self.contas(escopo)
@@ -296,7 +395,10 @@ class Apps:
             erro = str(falha)
         apps = sorted({c["app"] for c in contas})
         if not erro:
+            self._gravar_cache_contas(escopo, contas)
             self._registrar(apps, sum(c["estado"] == "conectado" for c in contas), escopo)
+            if not any(c["estado"] == "aguardando" for c in contas):
+                self._aguardando_login.pop(escopo, None)
         return {
             "configurado": True,
             "chave": chave[-4:],
@@ -359,6 +461,8 @@ class Apps:
                 raise AppsErro(f"Já existe uma conta {nome} neste app.")
             cliente.apagar_conta(conta["id"])
         resultado: dict[str, str] = self._com_sessao(lambda c, s: c.link(s, app, nome), escopo)
+        self._invalidar_contas(escopo)
+        self._aguardando_login[escopo] = self.agora() + JANELA_LOGIN_S
         return resultado
 
     def desconectar(self, conta: str, escopo: str = PESSOAL) -> None:
@@ -366,6 +470,8 @@ class Apps:
         if not any(c["id"] == conta for c in self.contas(escopo)):
             raise AppsErro("Conta não encontrada.")
         self._cliente().apagar_conta(conta)
+        self._invalidar_contas(escopo)
+        self._aguardando_login.pop(escopo, None)
 
     def remover_app(self, app: str, escopo: str = PESSOAL) -> None:
         """Todas as contas do app no escopo saem, e as permissões dele também."""
@@ -377,6 +483,8 @@ class Apps:
             dados = self._ler()
             self._parte(dados, escopo).get("apps", {}).pop(app, None)
             self._gravar(dados)
+        self._invalidar_contas(escopo)
+        self._aguardando_login.pop(escopo, None)
 
     # --- catálogo e logos ---
 
@@ -387,25 +495,58 @@ class Apps:
             return {}
         return dados if isinstance(dados, dict) else {}
 
-    def catalogo(self) -> dict[str, Any]:
+    def _atualizar_catalogo_em_fundo(self) -> None:
+        with self._trava:
+            if self._revalidando_catalogo:
+                return
+            self._revalidando_catalogo = True
+
+        def rodar() -> None:
+            try:
+                if self.chave():
+                    self._baixar_catalogo()
+            except AppsErro as erro:
+                log.info("catálogo do Composio sem atualizar em segundo plano: %s", erro)
+            finally:
+                with self._trava:
+                    self._revalidando_catalogo = False
+
+        threading.Thread(target=rodar, name="apps-catalogo", daemon=True).start()
+
+    def catalogo(self, *, em_fundo: bool = False) -> dict[str, Any]:
         """Os apps que se conectam, mais usados primeiro, em forma curta para o painel:
         `[slug, nome, [índices dos filtros]]`. Guardado por um dia."""
+        em_memoria = self._cache_catalogo
+        if em_memoria is not None:
+            em_cache, resposta = em_memoria
+            velho_mem = self.agora() - em_cache > CATALOGO_VALE_S
+            if not velho_mem:
+                return resposta
+            if em_fundo and resposta.get("apps") and self.chave():
+                self._atualizar_catalogo_em_fundo()
+                return resposta
         guardado = self._catalogo_guardado()
         velho = self.agora() - float(guardado.get("em", 0)) > CATALOGO_VALE_S
         if (velho or "apps" not in guardado) and self.chave():
-            try:
-                guardado = self._baixar_catalogo()
-            except AppsErro as erro:
-                if not guardado.get("apps"):
-                    raise
-                log.info("catálogo do Composio sem atualizar: %s", erro)
+            if em_fundo and guardado.get("apps"):
+                self._atualizar_catalogo_em_fundo()
+            else:
+                try:
+                    guardado = self._baixar_catalogo()
+                except AppsErro as erro:
+                    if not guardado.get("apps"):
+                        raise
+                    log.info("catálogo do Composio sem atualizar: %s", erro)
         apps = guardado.get("apps", [])
         compacto = [
             [a["slug"], a["nome"], [FILTROS.index(c) for c in a["categorias"] if c in FILTROS]]
             for a in apps
         ]
         categorias = {a["slug"]: (a["categorias"] or ["Outros"])[0] for a in apps}
-        return {"filtros": list(FILTROS), "apps": compacto, "categorias": categorias}
+        resposta = {"filtros": list(FILTROS), "apps": compacto, "categorias": categorias}
+        if apps:
+            self._cache_catalogo = (float(guardado.get("em", 0)), resposta)
+        return resposta
 
     def _baixar_catalogo(self) -> dict[str, Any]:
         apps = []
@@ -433,6 +574,7 @@ class Apps:
         temporario = self.arquivo_catalogo.with_suffix(".next")
         temporario.write_text(json.dumps(guardado, ensure_ascii=False))
         temporario.replace(self.arquivo_catalogo)
+        self._cache_catalogo = None
         return guardado
 
     def logo(self, app: str) -> tuple[str, bytes]:

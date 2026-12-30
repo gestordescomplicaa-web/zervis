@@ -85,9 +85,12 @@ const doCatalogo = () => `<div class="ap-titulo"><h2>Catálogo</h2><span class="
 const ajustes = () => (estado.configurado ? ajustesHtml(estado.chave) : inicio());
 
 PAGINAS.apps = async () => {
-  // O projeto lembrado que sumiu (a pasta saiu) volta ao Pessoal.
-  estado = await lerEstado().catch((erro) => { if (!escopo) throw erro; escopo = ""; lembrar(LEMBRAR_ESCOPO, ""); return api("apps"); });
-  if (estado.configurado && !catalogo) catalogo = await api("apps/catalogo").catch(() => null);
+  // O projeto lembrado que sumiu (a pasta saiu) volta ao Pessoal; estado e catálogo sobem juntos.
+  const pedirEstado = lerEstado().catch((erro) => { if (!escopo) throw erro; escopo = ""; lembrar(LEMBRAR_ESCOPO, ""); return api("apps"); });
+  const pedirCatalogo = catalogo ? Promise.resolve(catalogo) : api("apps/catalogo").catch(() => null);
+  const [novoEstado, novoCatalogo] = await Promise.all([pedirEstado, pedirCatalogo]);
+  estado = novoEstado;
+  if (estado.configurado && novoCatalogo) catalogo = novoCatalogo;
   const faixa = estado.erro ? `<div class="faixa"><span>${esc(estado.erro)}</span></div>` : "";
   const corpo = aba === "ajustes" ? ajustes() : estado.configurado ? `${seletor()}${conectados()}${doCatalogo()}` : inicio();
   return `${cabeca("Apps")}${sub("Contas de outros serviços que o Zé usa nas tarefas.")}${abasWorkspace("Integrações", ABAS_INTEGRACOES, "apps")}${abas()}${faixa}${corpo}`;

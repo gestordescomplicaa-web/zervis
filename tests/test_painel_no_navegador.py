@@ -3016,7 +3016,13 @@ def test_perfis_de_modulos_e_primeiro_acesso_guiado(tmp_path: Path) -> None:
                 nav, "document.querySelectorAll('[data-acao=modulo-perfil]').length === 4"
             )
             await nav.avaliar("document.querySelector('[data-perfil=empresas]').click()")
-            await _esperar(nav, "!document.querySelector('nav a[data-secao=empresas]').hidden")
+            await _esperar(
+                nav,
+                "!document.querySelector('nav a[data-secao=empresas]').hidden"
+                " && document.querySelector('[data-perfil=empresas]')"
+                "?.getAttribute('aria-pressed') === 'true'"
+                " && !!document.querySelector('[data-modulo=atendimento]')?.checked",
+            )
             assert await nav.avaliar("!document.querySelector('nav a[data-secao=canais]').hidden")
             assert await nav.avaliar("document.querySelector('[data-modulo=atendimento]').checked")
             assert await nav.avaliar("document.querySelector('nav a[data-secao=marketing]').hidden")
@@ -3119,18 +3125,44 @@ def test_menu_enxuto_integracoes_canais_e_memoria_com_hashes_antigos(tmp_path: P
                     == "page"
                 )
 
-            # 2) Canais no Core com abas WhatsApp · Telegram · Instagram + hash antigo #atendimento.
+            # 2) Canais no Core com abas WhatsApp · Telegram · Instagram + logos + #atendimento.
             await _carregar(nav, endereco + "#canais")
             await _esperar(nav, "document.querySelectorAll('[data-acao=canais-aba]').length === 3")
+            marcas_abas = await nav.avaliar(
+                "[...document.querySelectorAll('[data-acao=canais-aba] svg.logo-marca')]"
+                ".map((el) => el.dataset.marca)"
+            )
+            assert marcas_abas == ["whatsapp", "telegram", "instagram"]
+            assert (
+                await nav.avaliar(
+                    "!!document.querySelector("
+                    "'#cartao-whatsapp h2 svg.logo-marca[data-marca=whatsapp]')"
+                )
+                is True
+            )
             await nav.avaliar(
                 "document.querySelector('[data-acao=canais-aba][data-aba=telegram]').click()"
             )
             await _esperar(nav, "!document.querySelector('[data-painel-canal=telegram]').hidden")
             assert await nav.avaliar("!!document.getElementById('tg-token')")
+            assert (
+                await nav.avaliar(
+                    "!!document.querySelector("
+                    "'[data-painel-canal=telegram] h2 svg.logo-marca[data-marca=telegram]')"
+                )
+                is True
+            )
             await nav.avaliar(
                 "document.querySelector('[data-acao=canais-aba][data-aba=instagram]').click()"
             )
             await _esperar(nav, "!document.querySelector('[data-painel-canal=instagram]').hidden")
+            assert (
+                await nav.avaliar(
+                    "!!document.querySelector("
+                    "'[data-painel-canal=instagram] h2 svg.logo-marca[data-marca=instagram]')"
+                )
+                is True
+            )
 
             await _carregar(nav, endereco + "#atendimento")
             await _esperar(nav, "!!document.getElementById('cartao-whatsapp')")

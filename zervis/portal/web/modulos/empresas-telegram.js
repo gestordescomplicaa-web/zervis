@@ -1,4 +1,5 @@
 import { $, api, botao, cartao, esc, mostrar, ocupado, toast } from "../painel.js";
+import { logoMarca } from "./logos.js";
 
 // Cartão e ações do Bot do Telegram (usado em Canais → Telegram, ADR 0166).
 
@@ -24,7 +25,7 @@ export function blocoTelegram(estadoTg) {
   const pend = (estadoTg.pendentes || []).length
     ? `<p class="nota">IDs que tentaram falar no privado: ${(estadoTg.pendentes || []).map((p) => `<code>${esc(p.id)}</code> (${esc(p.nome)})`).join(", ")}</p>`
     : "";
-  return cartao(`Bot do Telegram ${st}`, `<div class="emp-campos">
+  return cartao("", `<div class="cabeca"><h2>${logoMarca("telegram", 20)}Bot do Telegram</h2>${st}</div><div class="emp-campos">
     <label>Token do @BotFather<input id="tg-token" type="password" placeholder="${estadoTg.configurado ? "Salvo (deixe vazio para manter)" : "123456:ABC..."}" autocomplete="off"></label>
     <label>IDs pessoais autorizados (privado)<input id="tg-pessoais" value="${esc((estadoTg.chats_pessoais || []).join(", "))}" placeholder="Ex.: 123456789 (opcional)" autocomplete="off"></label>
     <label class="interruptor"><input type="checkbox" id="tg-ativo" ${estadoTg.ativo || !estadoTg.configurado ? "checked" : ""}> Bot ligado</label>

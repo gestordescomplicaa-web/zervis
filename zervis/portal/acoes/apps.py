@@ -61,8 +61,8 @@ class AcoesApps(Pagina):
             raise PedidoInvalido("Projeto desconhecido.")
         return pasta
 
-    def _estado(self, escopo: str = "") -> dict[str, Any]:
-        estado = apps.PADRAO.estado(escopo)  # antes das contagens: ele as atualiza
+    def _estado(self, escopo: str = "", *, rapido: bool = False) -> dict[str, Any]:
+        estado = apps.PADRAO.estado(escopo, rapido=rapido)  # antes das contagens: ele as atualiza
         return {
             **estado,
             "projetos": self._projetos(),
@@ -70,14 +70,14 @@ class AcoesApps(Pagina):
         }
 
     def apps(self) -> dict[str, Any]:
-        return self._estado()
+        return self._estado(rapido=True)
 
     def projeto_apps(self, dados: dict[str, Any]) -> dict[str, Any]:
         """O estado de um escopo (o Pessoal ou um projeto), para o seletor da página."""
-        return self._estado(self._escopo(dados))
+        return self._estado(self._escopo(dados), rapido=True)
 
     def catalogo_apps(self) -> dict[str, Any]:
-        return self._apps(apps.PADRAO.catalogo)
+        return self._apps(lambda: apps.PADRAO.catalogo(em_fundo=True))
 
     def chave_apps(self, dados: dict[str, Any]) -> dict[str, Any]:
         self._apps(lambda: apps.PADRAO.salvar_chave(_texto(dados, "chave")))
@@ -131,7 +131,7 @@ class AcoesApps(Pagina):
         lista = self._apps(lambda: apps.PADRAO.ferramentas(_texto(dados, "app"), escopo=escopo))
         return {"ferramentas": lista}
 
-    def logo_app(self, consulta: dict[str, str]) -> tuple[str, Iterator[bytes], str]:
+    def logo_app(self, consulta: dict[str, str]) -> tuple[str, Iterator[bytes], str, str]:
         """O logo guardado pelo Zé: o painel não busca imagem de fora (CSP)."""
         tipo, corpo = self._apps(lambda: apps.PADRAO.logo(consulta.get("app", "")))
-        return tipo, iter([corpo]), apps.REGRA_LOGO
+        return tipo, iter([corpo]), apps.REGRA_LOGO, "private, max-age=86400"

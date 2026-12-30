@@ -423,3 +423,61 @@ def test_as_ferramentas_do_ze_leem_o_estado_e_recusam_sem_chave(
     assert {"mcp__jarvis__apps_listar", "mcp__jarvis__app_ferramentas"} <= set(ferramentas.LIVRES)
     assert EXECUTAR not in ferramentas.LIVRES
     assert ferramentas.de_fora(EXECUTAR) == "um app conectado"
+
+
+def test_estado_rapido_usa_cache_e_invalida_ao_conectar_ou_desconectar(
+    tmp_path: Path, falso: ComposioFalso
+) -> None:
+    agora = [1000.0]
+    ze = Apps(tmp_path / "c", tmp_path / "e", pedir=falso, agora=lambda: agora[0])
+    _configurado(ze)
+    falso.contas = [_conta("ca_1", "gmail", "pessoal")]
+    primeiro = ze.estado(rapido=True)
+    assert [c["app"] for c in primeiro["contas"]] == ["gmail"]
+    pedidos_antes = len(falso.pedidos)
+    # Dentro da janela de cache, estado(rapido=True) não vai ao Composio.
+    agora[0] += 10.0
+    segundo = ze.estado(rapido=True)
+    assert [c["app"] for c in segundo["contas"]] == ["gmail"]
+    assert len(falso.pedidos) == pedidos_antes
+    # Uma instância nova (reinício do Zé) lê o cache do disco sem bloquear na rede.
+    ze2 = Apps(tmp_path / "c", tmp_path / "e", pedir=falso, agora=lambda: agora[0])
+    terceiro = ze2.estado(rapido=True)
+    assert [c["app"] for c in terceiro["contas"]] == ["gmail"]
+    assert len(falso.pedidos) == pedidos_antes
+    # Ao conectar um novo app, a janela de login volta a consultar o Composio ao vivo.
+    ze.conectar("hubspot", "vendas", "livre", "pergunta")
+    pedidos_conectar = len(falso.pedidos)
+    ze.estado(rapido=True)
+    assert len(falso.pedidos) > pedidos_conectar
+    # Desconectar limpa o cache e reflete a remoção na hora.
+    ze.desconectar("ca_1")
+    apos_remover = ze.estado(rapido=True)
+    assert all(c["id"] != "ca_1" for c in apos_remover["contas"])
+
+
+def test_catalogo_em_fundo_responde_na_hora_com_cache_vencido(
+    tmp_path: Path, falso: ComposioFalso
+) -> None:
+    import time
+
+    agora = [1000.0]
+    ze = Apps(tmp_path / "c", tmp_path / "e", pedir=falso, agora=lambda: agora[0])
+    _configurado(ze)
+    falso.catalogo = [
+        {"slug": "gmail", "name": "Gmail", "meta": {"categories": [{"name": "email"}]}}
+    ]
+    assert [a[0] for a in ze.catalogo(em_fundo=True)["apps"]] == ["gmail"]
+    falso.catalogo = [
+        {"slug": "notion", "name": "Notion", "meta": {"categories": [{"name": "notes"}]}}
+    ]
+    agora[0] += 25 * 3600
+    # Devolve o cache na hora sem travar e dispara a atualização em segundo plano.
+    imediato = ze.catalogo(em_fundo=True)
+    assert [a[0] for a in imediato["apps"]] == ["gmail"]
+    ate = time.monotonic() + 2.0
+    while time.monotonic() < ate:
+        if [a[0] for a in ze.catalogo(em_fundo=True)["apps"]] == ["notion"]:
+            break
+        time.sleep(0.02)
+    assert [a[0] for a in ze.catalogo(em_fundo=True)["apps"]] == ["notion"]

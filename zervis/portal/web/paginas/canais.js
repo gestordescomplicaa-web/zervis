@@ -1,6 +1,7 @@
 import { ACOES, recarregar } from "../modulos/acoes.js";
 import { acoesTelegram, blocoTelegram } from "../modulos/empresas-telegram.js";
 import { compartilhado } from "../modulos/estado.js";
+import { logoMarca } from "../modulos/logos.js";
 import { PAGINAS, api, cabeca, esc, sub } from "../painel.js";
 import { blocoWhatsapp, cartaoInstagram, vigiarAtendimento } from "./atendimento.js";
 
@@ -29,7 +30,7 @@ function salvarAba(id) {
 /** @param {string} ativa */
 function barraAbas(ativa) {
   return `<div class="abas" role="tablist" aria-label="Canais">${ABAS_CANAIS
-    .map(([id, nome]) => `<button type="button" role="tab" class="aba" data-acao="canais-aba" data-aba="${id}" aria-selected="${id === ativa}">${esc(nome)}</button>`)
+    .map(([id, nome]) => `<button type="button" role="tab" class="aba" data-acao="canais-aba" data-aba="${id}" aria-selected="${id === ativa}">${logoMarca(id, 17)}<span>${esc(nome)}</span></button>`)
     .join("")}</div>`;
 }
 
