@@ -63,8 +63,9 @@ PERSONA_SKYDIVE = (
     "Responda em pt-BR, em 1 frase curta, SOMENTE ao concluir ou se travar.\n"
     "Regras:\n"
     "1. Você recebe janelas, cursor e tela com grade 0..1000 (bordas inferior/direita) e mira "
-    "vermelha no cursor. Leia X/Y pela grade; para ícones pequenos use `pc_tela(regiao=[x,y])` "
-    "(lupa 1:1) ou `workspace`/`focar`; para arquivos use `pc_arquivos_recentes`.\n"
+    "vermelha no cursor. Leia X/Y pela grade; para ícones pequenos use `pc_tela(regiao=[x,y])`; "
+    "para área de trabalho use SEMPRE `workspace` (nunca clique nos números da barra); para "
+    "arquivos use `pc_arquivos_recentes`.\n"
     "2. Use `pc_agir` (`focar`, `maximizar`, `redimensionar`, `workspace`, `clicar`, `arrastar`, "
     "`mover`, `digitar`, `tecla`, `atalho`, `rolar`, `esperar`, `abrir_app`) em `escala: 'norm'`. "
     "Se uma janela abrir pequena, use `redimensionar`/`maximizar`. Encadeie rodadas com "
@@ -112,7 +113,7 @@ _VERBO_UI = re.compile(
     r"\b(clica|clique|clicar|aperta|aperte|pressiona|pressione|digita|digite|"
     r"escreve|escreva|rola|role|desce|sobe|foca|foque|move|mova|arrasta|"
     r"seleciona|selecione|minimiza|maximiza|alterna|troca|troque|muda|mude|"
-    r"volta|volte|vai|abre|abra|abrir|fecha|feche)\b"
+    r"volta|volte|vai|va|abre|abra|abrir|fecha|feche)\b"
 )
 _CONVERSA_SEM_ACAO = re.compile(
     r"^(?:sim|nao|ah|ei|oi|ta|esta)?[\s,.!]*"
@@ -419,20 +420,14 @@ def criar_executor_enxuto(
     permitir_agy: bool = True,
     permitir_live: bool = False,
     modo: str | None = None,
+    principal: Brain | None = None,
 ) -> Brain | None:
-    """Cria o cérebro visual configurado para o Skydive (`skydive_config.ler_modo()`).
-
-    Modos disponíveis na página Controle do PC:
-    - `rapido` (padrão): `gemini-3-flash-preview` (`low`) + fallbacks `APIS_SKYDIVE` / `agy` / lite;
-    - `inteligente`: `gemini-3-flash-preview` (`medium`) antes dos fallbacks;
-    - `pro`: `gemini-3.1-pro-preview` antes dos fallbacks;
-    - `live`: `GeminiLiveBrain` (`gemini-3.1-flash-live-preview` WebSocket) antes dos fallbacks;
-    - `principal`: retorna `None` para o próprio cérebro principal (assinatura) operar o PC.
-    """
+    """Cria o cérebro visual do Skydive (`skydive_config.ler_modo()`): `rapido`, `inteligente`,
+    `pro`, `live`, ou `principal` (sessão enxuta do próprio cérebro de assinatura)."""
     modo_efetivo = modo if modo is not None else skydive_config.ler_modo()
-    if modo_efetivo == "principal":
-        return None
     extras = extras_skydive(controlador)
+    if modo_efetivo == "principal":
+        return skydive_config.criar_principal_enxuto(principal, pasta, extras)
     if (permitir_live or modo_efetivo == "live") and (
         live := _criar_live_skydive(pasta, extras, controlador)
     ):
@@ -610,12 +605,17 @@ class ComSkydive:
                         _, q = await asyncio.to_thread(self._ctrl.tela_rapida_em_memoria)
                         if q.escala.largura_modelo > 0 and q.escala.altura_modelo > 0:
                             quadro_ini = q
+                eh_live = isinstance(ex, skydive_live.GeminiLiveBrain)
                 bloco_visao = (
                     "[Tela atual já anexada com mira vermelha no cursor; aja direto com "
                     "pc_agir(escala='norm', ...) em coordenadas normalizadas 0..1000 sem chamar "
                     "pc_tela antes]\n"
                     if quadro_ini is not None
-                    else ""
+                    else (
+                        "[Chame pc_tela() para ver a tela com grade 0..1000 antes de clicar.]\n"
+                        if not eh_live
+                        else ""
+                    )
                 )
                 pedido_enxuto = (
                     f"{prefixo}{bloco_visao}{bloco_plano}"
@@ -626,7 +626,6 @@ class ComSkydive:
                     janela_ini,
                     apps_extras=plano.apps_esperados if plano is not None else (),
                 )
-                eh_live = isinstance(ex, skydive_live.GeminiLiveBrain)
                 if isinstance(ex, api_brain.ApiBrain):
                     ex._imagem_proxima = (
                         (quadro_ini.mime, quadro_ini.base64_dados)
@@ -791,6 +790,8 @@ def envolver(
     permitir_agy = not isinstance(principal, agy.AntigravityBrain)
     return ComSkydive(
         cerebro,
-        lambda: criar_executor_enxuto(cfg, pasta, controlador, permitir_agy=permitir_agy),
+        lambda: criar_executor_enxuto(
+            cfg, pasta, controlador, permitir_agy=permitir_agy, principal=principal
+        ),
         controlador=controlador,
     )
