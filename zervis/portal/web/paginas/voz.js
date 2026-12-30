@@ -84,7 +84,10 @@ function cartaoSintese(s) {
  * @param {{fixo: string, porta: number, endereco?: string}} t */
 function enderecoFixo(t) {
   if (t.fixo) return `<p class="nota">Endereço fixo ativo: <span class="mono">${esc(t.fixo)}</span> ${botao("Voltar ao automático", "tunel-rapido", "", "discreta")}</p>`;
-  const temporario = String(t.endereco || "").includes(".trycloudflare.com");
+  let temporario = false;
+  try {
+    temporario = new URL(String(t.endereco || "")).hostname.endsWith(".trycloudflare.com");
+  } catch { /* sem URL */ }
   return `<details class="detalhes" id="fixo-detalhes"${temporario ? " open" : ""}><summary>Usar domínio fixo permanente (Cloudflare — recomendado para VPS 24/7)</summary>
     <ol class="passos-fixo">
       <li>No Cloudflare: <strong>Zero Trust → Networks → Tunnels → Create a tunnel</strong>, tipo <strong>Cloudflared</strong>, com um nome (ex.: <code>ze</code>).</li>
