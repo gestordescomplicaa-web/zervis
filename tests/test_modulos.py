@@ -214,3 +214,94 @@ def test_ativar_modulo_imersao_avisa_quando_servidor_nao_responde(
     assert "servidor da Imersão não respondeu" in r["aviso"]
     acoes.alterar_modulo({"modulo": "imersao", "ativo": False})
     assert falso.parado == 1
+
+
+def test_perfis_de_modulos_respeitam_ambiente_e_persistem(tmp_path: Path) -> None:
+    arquivo = tmp_path / "modulos.json"
+    assert modulos.perfil_atual(modulos.padrao()) == "pessoal"
+    assert modulos.modulos_do_perfil("mensageiros") == {
+        **modulos.padrao(),
+        "atendimento": True,
+    }
+    empresas = modulos.aplicar_perfil("empresas", servidor=False, arquivo=arquivo)
+    assert empresas == {**modulos.padrao(), "atendimento": True, "empresas": True}
+    assert stat.S_IMODE(arquivo.stat().st_mode) == 0o600
+    assert modulos.perfil_atual(empresas) == "empresas"
+
+    completo_pc = modulos.modulos_do_perfil("completo", servidor=False)
+    assert all(completo_pc.values())
+    assert modulos.perfil_atual(completo_pc, servidor=False) == "completo"
+
+    completo_vps = modulos.modulos_do_perfil("completo", servidor=True)
+    assert completo_vps["atendimento"] is True
+    assert completo_vps["empresas"] is True
+    assert completo_vps["imersao"] is True
+    assert completo_vps["projetos3d"] is False
+    assert completo_vps["dispositivos"] is False
+    assert modulos.perfil_atual(completo_vps, servidor=True) == "completo"
+
+    custom = {**modulos.padrao(), "marketing": True}
+    assert modulos.perfil_atual(custom) == ""
+
+    with pytest.raises(modulos.PerfilInvalido):
+        modulos.aplicar_perfil("desconhecido", arquivo=arquivo)
+
+
+def test_painel_aplica_perfil_de_modulos_e_controla_imersivo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class FakeImersivo:
+        def __init__(self) -> None:
+            self.iniciado = 0
+            self.parado = 0
+
+        def iniciar(self) -> None:
+            self.iniciado += 1
+
+        def aguardar(self, prazo: float = 5.0) -> bool:
+            return True
+
+        def parar(self) -> None:
+            self.parado += 1
+
+    monkeypatch.setattr(modulos, "ARQUIVO", tmp_path / "modulos.json")
+    base = atividade.Atividade(tmp_path / "atividade.db")
+    monkeypatch.setattr(atividade, "PADRAO", base)
+    monkeypatch.setattr(
+        maquina,
+        "detectar",
+        lambda: maquina.Maquina("Ubuntu", omarchy=False, tela=False, audio=False, modo="servidor"),
+    )
+    falso = FakeImersivo()
+    nucleo: Any = SimpleNamespace(
+        cfg=config.validar({}, "teste"),
+        imersivo=falso,
+        modulos_ativos=modulos.padrao(),
+        aplicar_acesso=lambda: "",
+        aplicar_perfil=lambda _p: "",
+        provedor="claude",
+        testar_omniroute=lambda: (True, "ok"),
+    )
+    acoes = Acoes(nucleo, tmp_path, tmp_path)
+
+    r_emp = acoes.aplicar_perfil_modulos({"perfil": "empresas"})
+    assert r_emp["perfil_atual"] == "empresas"
+    assert r_emp["ativos"]["atendimento"] is True and r_emp["ativos"]["empresas"] is True
+    assert r_emp["ativos"]["marketing"] is False
+    assert falso.iniciado == 0
+    assert any("Perfil de módulos: Empresas & Agência" in r["titulo"] for r in base.listar())
+
+    r_full = acoes.aplicar_perfil_modulos({"perfil": "completo"})
+    assert r_full["perfil_atual"] == "completo"
+    assert r_full["ativos"]["imersao"] is True
+    assert r_full["ativos"]["projetos3d"] is False
+    assert r_full["ativos"]["dispositivos"] is False
+    assert falso.iniciado == 1
+
+    r_core = acoes.aplicar_perfil_modulos({"perfil": "pessoal"})
+    assert r_core["perfil_atual"] == "pessoal"
+    assert all(not v for v in r_core["ativos"].values())
+    assert falso.parado == 1
+
+    with pytest.raises(PedidoInvalido):
+        acoes.aplicar_perfil_modulos({"perfil": "invalido"})

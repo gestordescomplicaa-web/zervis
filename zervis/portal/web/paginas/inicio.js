@@ -22,17 +22,32 @@ function pedidosDoInicio(e) {
   return PEDIDOS;
 }
 
-/** Guia curto exibido apenas antes de conectar o primeiro cérebro (some automaticamente depois). @param {any} e */
+/** @type {Record<string, string>} */
+const NOMES_PERFIL = {
+  pessoal: "Pessoal & Código",
+  mensageiros: "Pessoal + Mensageiros",
+  empresas: "Empresas & Agência",
+  completo: "Completo",
+};
+
+/** Guia curto exibido antes de conectar o primeiro cérebro (some automaticamente depois). @param {any} e */
 function guiaInicial(e) {
   const p = e?.primeiros_passos;
   if (!p || p.cerebro_pronto !== false) return "";
-  const seloVoz = p.voz_pronta ? '<span class="etiqueta bom">Configurado</span>' : '<span class="etiqueta">Opcional</span>';
+  const nomePerfil = NOMES_PERFIL[p.perfil_modulos || ""] || "";
+  const acaoModulos = p.modulos_escolhidos
+    ? `<span class="guia-extras"><span class="etiqueta bom">${esc(nomePerfil || "Definido")}</span> <a class="guia-link" href="#modulos">Alterar</a></span>`
+    : '<a class="guia-link" href="#modulos">Escolher perfil →</a>';
+  const canalConfigurado = Boolean(p.canal_pronto || p.voz_pronta);
+  const seloCanal = canalConfigurado ? '<span class="etiqueta bom">Configurado</span>' : '<span class="etiqueta">Opcional</span>';
+  const linkCanal = p.atendimento_ativo ? "#atendimento" : p.empresas_ativo ? "#empresas" : "#modulos";
+  const rotuloCanal = p.atendimento_ativo ? "WhatsApp" : p.empresas_ativo ? "Telegram" : "Canais";
   return `<div class="guia-inicial" role="region" aria-label="Primeiros passos">
-    <div class="guia-cabeca"><strong>Comece em 1 minuto</strong><span class="etiqueta alerta">Falta o cérebro</span></div>
+    <div class="guia-cabeca"><strong>Primeiros passos</strong><span class="etiqueta alerta">Falta o cérebro</span></div>
     <ol class="guia-passos">
-      <li><div><strong>1. Conecte um cérebro</strong><small>Cole 1 chave de API (Gemini, OpenAI, Anthropic) ou conecte Claude, Codex ou Google.</small></div><a class="guia-link" href="#modelos">Abrir Modelos →</a></li>
-      <li><div><strong>2. Envie seu primeiro comando</strong><small>Use um dos atalhos abaixo ou escreva o que precisa no campo do chat.</small></div><span class="etiqueta">Abaixo</span></li>
-      <li><div><strong>3. Voz e Controle do PC</strong><small>Ative a entrada por voz ou conecte seu computador ao Skydive quando quiser.</small></div><span class="guia-extras">${seloVoz} <a class="guia-link" href="#voz">Voz</a> · <a class="guia-link" href="#pc">Controle do PC</a></span></li>
+      <li><div><strong>1. Escolher perfil de módulos</strong><small>Defina em um clique quais recursos ficam ativos no painel e no cérebro.</small></div>${acaoModulos}</li>
+      <li><div><strong>2. Conectar cérebro</strong><small>Cole uma chave de API (Gemini, OpenAI, Anthropic) ou conecte Claude, Codex ou Google.</small></div><a class="guia-link" href="#modelos">Abrir Modelos →</a></li>
+      <li><div><strong>3. Conectar canal</strong><small>Opcional. Conecte WhatsApp, Telegram ou voz para usar fora do painel.</small></div><span class="guia-extras">${seloCanal} <a class="guia-link" href="${linkCanal}">${rotuloCanal}</a> · <a class="guia-link" href="#voz">Voz</a></span></li>
     </ol>
   </div>`;
 }

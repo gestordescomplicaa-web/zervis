@@ -22,6 +22,10 @@ class ModuloInvalido(ValueError):
     """Identificador de módulo desconhecido."""
 
 
+class PerfilInvalido(ValueError):
+    """Identificador de perfil de módulos desconhecido."""
+
+
 class Modulo(NamedTuple):
     id: str
     nome: str
@@ -29,6 +33,14 @@ class Modulo(NamedTuple):
     paginas: tuple[str, ...]
     grupos: tuple[str, ...]
     so_pc: bool = False
+
+
+class PerfilModulos(NamedTuple):
+    id: str
+    nome: str
+    descricao: str
+    modulos: tuple[str, ...]
+    todos_compativeis: bool = False
 
 
 OPCIONAIS: tuple[Modulo, ...] = (
@@ -89,6 +101,35 @@ POR_ID: dict[str, Modulo] = {m.id: m for m in OPCIONAIS}
 IDS: tuple[str, ...] = tuple(m.id for m in OPCIONAIS)
 PAGINA_PARA_MODULO: dict[str, str] = {p: m.id for m in OPCIONAIS for p in m.paginas}
 
+PERFIS: tuple[PerfilModulos, ...] = (
+    PerfilModulos(
+        "pessoal",
+        "Pessoal & Código",
+        "Só o núcleo: voz, chat, sessões de código, navegador, automações e memória.",
+        (),
+    ),
+    PerfilModulos(
+        "mensageiros",
+        "Pessoal + Mensageiros",
+        "Núcleo com WhatsApp e Instagram para atendimento e avisos.",
+        ("atendimento",),
+    ),
+    PerfilModulos(
+        "empresas",
+        "Empresas & Agência",
+        "Núcleo com redes sociais, gestão de empresas, grupos, memória isolada e áudio.",
+        ("atendimento", "empresas"),
+    ),
+    PerfilModulos(
+        "completo",
+        "Completo",
+        "Todos os módulos compatíveis com este ambiente.",
+        (),
+        todos_compativeis=True,
+    ),
+)
+PERFIS_POR_ID: dict[str, PerfilModulos] = {p.id: p for p in PERFIS}
+
 
 def padrao() -> dict[str, bool]:
     """Núcleo limpo: todos os módulos opcionais desligados por padrão."""
@@ -147,6 +188,35 @@ def definir(
     return gravar(atual, arquivo)
 
 
+def modulos_do_perfil(perfil: str, servidor: bool = False) -> dict[str, bool]:
+    """Mapa de módulos de um perfil pronto, respeitando o ambiente PC/servidor."""
+    alvo = PERFIS_POR_ID.get(perfil)
+    if alvo is None:
+        raise PerfilInvalido(f"Perfil desconhecido: {perfil}")
+    if alvo.todos_compativeis:
+        return {m.id: (not m.so_pc if servidor else True) for m in OPCIONAIS}
+    ligados = set(alvo.modulos)
+    return {m.id: (m.id in ligados and not (servidor and m.so_pc)) for m in OPCIONAIS}
+
+
+def aplicar_perfil(
+    perfil: str,
+    servidor: bool = False,
+    arquivo: Path | None = None,
+) -> dict[str, bool]:
+    """Aplica um perfil pronto de módulos e grava a escolha em `modulos.json`."""
+    return gravar(modulos_do_perfil(perfil, servidor=servidor), arquivo)
+
+
+def perfil_atual(ativos: Mapping[str, bool], servidor: bool = False) -> str:
+    """Identificador do perfil ativo que corresponde exatamente ao estado atual, ou vazio."""
+    estado = {m.id: bool(ativos.get(m.id, False)) for m in OPCIONAIS}
+    for perfil in PERFIS:
+        if estado == modulos_do_perfil(perfil.id, servidor=servidor):
+            return perfil.id
+    return ""
+
+
 def grupos_desligados(ativos: Mapping[str, bool]) -> frozenset[str]:
     """Grupos de ferramentas que ficam fora do cérebro quando o módulo está desligado."""
     return frozenset(g for m in OPCIONAIS if not ativos.get(m.id, False) for g in m.grupos)
@@ -166,10 +236,23 @@ def desativados(ativos: Mapping[str, bool]) -> list[Modulo]:
 
 def para_painel(ativos: Mapping[str, bool], modo: str, servidor: bool) -> dict[str, Any]:
     """Dados da página Ajustes → Módulos."""
+    atual = perfil_atual(ativos, servidor=servidor)
     return {
         "modo": modo,
         "servidor": servidor,
         "ativos": {m.id: bool(ativos.get(m.id, False)) for m in OPCIONAIS},
+        "perfil_atual": atual,
+        "perfis": [
+            {
+                "id": p.id,
+                "nome": p.nome,
+                "descricao": p.descricao,
+                "modulos": [m.id for m in OPCIONAIS if mapa[m.id]],
+                "ativo": atual == p.id,
+            }
+            for p in PERFIS
+            for mapa in (modulos_do_perfil(p.id, servidor=servidor),)
+        ],
         "itens": [
             {
                 "id": m.id,

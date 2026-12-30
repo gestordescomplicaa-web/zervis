@@ -264,8 +264,20 @@
     "Remover (2)": []
   },
   "configurar": {
+    "Completo Ativo Todos os módulos compatíveis com este ambiente. Redes sociais · Empresas · Marketing · Prospecção · Imersão 3D · Projetos 3D · Dispositivos": [
+      "modulos/perfil(perfil)"
+    ],
     "Continuar": [
       "perfil(fuso,nome,sobre)"
+    ],
+    "Empresas & Agência Aplicar Núcleo com redes sociais, gestão de empresas, grupos, memória isolada e áudio. Redes sociais · Empresas": [
+      "modulos/perfil(perfil)"
+    ],
+    "Pessoal & Código Aplicar Só o núcleo: voz, chat, sessões de código, navegador, automações e memória. Só o núcleo": [
+      "modulos/perfil(perfil)"
+    ],
+    "Pessoal + Mensageiros Aplicar Núcleo com WhatsApp e Instagram para atendimento e avisos. Redes sociais": [
+      "modulos/perfil(perfil)"
     ],
     "Pular e usar agora": []
   },
@@ -586,7 +598,20 @@
       "conta/entrar(id)"
     ]
   },
-  "modulos": {},
+  "modulos": {
+    "Completo Ativo Todos os módulos compatíveis com este ambiente. Redes sociais · Empresas · Marketing · Prospecção · Imersão 3D · Projetos 3D · Dispositivos": [
+      "modulos/perfil(perfil)"
+    ],
+    "Empresas & Agência Aplicar Núcleo com redes sociais, gestão de empresas, grupos, memória isolada e áudio. Redes sociais · Empresas": [
+      "modulos/perfil(perfil)"
+    ],
+    "Pessoal & Código Aplicar Só o núcleo: voz, chat, sessões de código, navegador, automações e memória. Só o núcleo": [
+      "modulos/perfil(perfil)"
+    ],
+    "Pessoal + Mensageiros Aplicar Núcleo com WhatsApp e Instagram para atendimento e avisos. Redes sociais": [
+      "modulos/perfil(perfil)"
+    ]
+  },
   "pc": {
     "Ativar Controle do PC": [
       "pc/iniciar(apps_permitidos,duracao_s)"

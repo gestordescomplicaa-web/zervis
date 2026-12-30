@@ -2930,3 +2930,127 @@ def test_paleta_rapida_e_icones_lucide_no_menu(tmp_path: Path) -> None:
 
     with _painel(tmp_path, estado=estado) as (dep, end):
         asyncio.run(conferir(dep, end))
+
+
+@pytest.mark.skipif(CHROMIUM is None, reason="Chromium não encontrado nesta máquina")
+def test_perfis_de_modulos_e_primeiro_acesso_guiado(tmp_path: Path) -> None:
+    """Perfis rápidos de módulos em #modulos e #configurar e checklist de 3 passos no #inicio."""
+    from zervis import modulos as mod_cfg
+
+    base = json.loads(RESPOSTAS.read_text())["leituras"]
+    ativos = mod_cfg.padrao()
+    estado_guia: dict[str, Any] = {
+        "cerebro_pronto": False,
+        "voz_pronta": False,
+        "canal_pronto": False,
+        "modulos_escolhidos": False,
+        "perfil_modulos": "pessoal",
+        "atendimento_ativo": False,
+        "empresas_ativo": False,
+        "prospeccao_ativa": False,
+    }
+    chamadas_perfil: list[str] = []
+
+    def estado() -> dict[str, Any]:
+        e: dict[str, Any] = copy.deepcopy(base["estado"])
+        e["modulos"] = dict(ativos)
+        return e
+
+    def ler_modulos() -> dict[str, Any]:
+        return mod_cfg.para_painel(ativos, modo="pc", servidor=False)
+
+    def ler_inicio() -> dict[str, Any]:
+        ini: dict[str, Any] = copy.deepcopy(base["inicio"])
+        ini["primeiros_passos"] = dict(estado_guia)
+        return ini
+
+    def aplicar_perfil(dados: dict[str, Any]) -> dict[str, Any]:
+        perfil = str(dados["perfil"])
+        chamadas_perfil.append(perfil)
+        novos = mod_cfg.modulos_do_perfil(perfil, servidor=False)
+        ativos.clear()
+        ativos.update(novos)
+        estado_guia["modulos_escolhidos"] = True
+        estado_guia["perfil_modulos"] = perfil
+        estado_guia["atendimento_ativo"] = novos["atendimento"]
+        estado_guia["empresas_ativo"] = novos["empresas"]
+        return {**ler_modulos(), "aviso": f"Perfil {mod_cfg.PERFIS_POR_ID[perfil].nome} aplicado."}
+
+    def alterar_modulo(dados: dict[str, Any]) -> dict[str, Any]:
+        ativos[str(dados["modulo"])] = bool(dados["ativo"])
+        estado_guia["modulos_escolhidos"] = True
+        estado_guia["perfil_modulos"] = mod_cfg.perfil_atual(ativos, servidor=False)
+        return {**ler_modulos(), "aviso": "Módulo atualizado."}
+
+    async def conferir(depuracao: str, endereco: str) -> None:
+        async with websockets.connect(depuracao, max_size=None) as ws:
+            nav = _Navegador(ws)
+
+            # 1) Checklist de 3 passos no Início antes de conectar cérebro.
+            await _carregar(nav, endereco + "#inicio")
+            await _esperar(nav, "!!document.querySelector('.guia-inicial')")
+            passos_texto = await nav.avaliar(
+                "[...document.querySelectorAll('.guia-passos li strong')]"
+                ".map((el) => el.textContent.trim())"
+            )
+            assert passos_texto == [
+                "1. Escolher perfil de módulos",
+                "2. Conectar cérebro",
+                "3. Conectar canal",
+            ]
+
+            # 2) #modulos exibe os 4 perfis prontos e aplica Empresas & Agência em 1 clique.
+            await _carregar(nav, endereco + "#modulos")
+            await _esperar(
+                nav, "document.querySelectorAll('[data-acao=modulo-perfil]').length === 4"
+            )
+            await nav.avaliar("document.querySelector('[data-perfil=empresas]').click()")
+            await _esperar(nav, "!document.querySelector('nav a[data-secao=empresas]').hidden")
+            assert await nav.avaliar(
+                "!document.querySelector('nav a[data-secao=atendimento]').hidden"
+            )
+            assert await nav.avaliar("document.querySelector('nav a[data-secao=marketing]').hidden")
+            assert (
+                await nav.avaliar(
+                    "document.querySelector('[data-perfil=empresas]').getAttribute('aria-pressed')"
+                )
+                == "true"
+            )
+            assert chamadas_perfil[-1] == "empresas"
+
+            # Alternar um módulo isolado marca Personalizado.
+            await nav.avaliar("document.querySelector('[data-modulo=marketing]').click()")
+            await _esperar(nav, "!!document.querySelector('[data-perfil-personalizado]')")
+
+            # 3) #configurar preserva o texto digitado no perfil ao trocar o perfil de módulos.
+            await _carregar(nav, endereco + "#configurar")
+            await _esperar(
+                nav, "document.querySelectorAll('[data-acao=modulo-perfil]').length === 4"
+            )
+            await nav.avaliar("document.getElementById('perfil-nome').value = 'Ana'")
+            await nav.avaliar("document.querySelector('[data-perfil=mensageiros]').click()")
+            await _esperar(
+                nav,
+                "document.querySelector('[data-perfil=mensageiros]')"
+                "?.getAttribute('aria-pressed') === 'true'",
+            )
+            assert await nav.avaliar("document.getElementById('perfil-nome').value") == "Ana"
+
+            # 4) No #inicio: passo 1 mostra o perfil escolhido; com cérebro pronto, guia some.
+            await _carregar(nav, endereco + "#inicio")
+            await _esperar(nav, "!!document.querySelector('.guia-inicial')")
+            guia_txt = await nav.avaliar("document.querySelector('.guia-inicial').textContent")
+            assert "Pessoal + Mensageiros" in guia_txt
+
+            estado_guia["cerebro_pronto"] = True
+            await nav.avaliar("abrir()")
+            await _esperar(nav, "!document.querySelector('.guia-inicial')")
+            assert not nav.erros, nav.erros
+
+    with _painel(
+        tmp_path,
+        estado=estado,
+        leituras_vivas={"modulos": ler_modulos, "inicio": ler_inicio},
+        extras={"modulos/perfil": aplicar_perfil, "modulos/alterar": alterar_modulo},
+    ) as (dep, end):
+        asyncio.run(conferir(dep, end))

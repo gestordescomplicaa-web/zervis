@@ -294,6 +294,38 @@ class AcoesConfiguracao(Pagina):
         )
         return {**self.painel.modulos(), "aviso": aviso}
 
+    def aplicar_perfil_modulos(self, dados: dict[str, Any]) -> dict[str, Any]:
+        perfil = str(dados.get("perfil", "")).strip()
+        m = maquina_atual.detectar()
+        antes_imersao = bool(self.n.modulos_ativos.get("imersao"))
+        try:
+            novos = modulos.aplicar_perfil(perfil, servidor=m.servidor)
+        except modulos.PerfilInvalido as erro:
+            raise PedidoInvalido(str(erro)) from None
+        self.n.modulos_ativos.clear()
+        self.n.modulos_ativos.update(novos)
+        aviso_extra = ""
+        agora_imersao = bool(novos.get("imersao"))
+        if antes_imersao != agora_imersao:
+            imersivo = self.n.imersivo
+            if agora_imersao:
+                imersivo.iniciar()
+                if hasattr(imersivo, "aguardar") and not imersivo.aguardar():
+                    aviso_extra = " O servidor da Imersão não respondeu."
+            else:
+                imersivo.parar()
+        nome = modulos.PERFIS_POR_ID[perfil].nome
+        atividade.PADRAO.registrar(
+            "execucao",
+            f"Perfil de módulos: {nome}",
+            autorizacao="painel",
+        )
+        aviso = (
+            f"Perfil {nome} aplicado.{aviso_extra}"
+            " Reinicie o Zérvis para atualizar as ferramentas do cérebro."
+        )
+        return {**self.painel.modulos(), "aviso": aviso}
+
     def orcamento(self) -> dict[str, Any]:
         from zervis.cerebro import orcamento as mod_orc
 
