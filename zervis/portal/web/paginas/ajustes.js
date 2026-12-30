@@ -17,6 +17,7 @@ const ASSUNTOS = [
     [["Nome e fuso", ""], ["Abertura do dia", "#cartao-abertura"]]],
   ["pc", "Controle do PC", "Skydive visual e Estação Remota na VPS.", "skydive mouse teclado tela estacao remota desktop windows mac linux", []],
   ["automacoes", "Automações e Webhooks", "Agendamentos, webhooks externos e gatilhos.", "cron agenda tarefa webhook evento alerta gatilho", []],
+  ["canais", "Canais", "WhatsApp, Telegram e Instagram conectados ao Zérvis.", "whatsapp zap telegram bot instagram canais mensageiros", []],
   ["empresas", "Empresas", "Grupos WhatsApp/Telegram, memória isolada e áudio.", "empresa grupo telegram whatsapp audio memoria vitrine cota harness", []],
   ["atendimento", "Redes sociais", "WhatsApp, Instagram e o atendimento.", "zap direct comentarios leads agente clientes",
     [["WhatsApp", "WhatsApp"], ["Instagram", "Instagram"], ["Atendimento", "Atendimento"], ["Agente", "Agente"], ["Avisos", "Avisos"]]],

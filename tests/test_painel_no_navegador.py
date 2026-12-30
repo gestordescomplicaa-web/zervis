@@ -318,7 +318,7 @@ def test_todas_as_paginas_abrem_sem_erro(tmp_path: Path) -> None:
 def test_clicar_rapido_no_menu_mostra_a_ultima_pagina(tmp_path: Path) -> None:
     # Caso real de 15/10/2026: a página anterior voltava depois e quebrava a nova
     # ("Cannot set properties of null").
-    ordem = ["sessoes", "inicio", "memoria", "melhorias", "skills", "inicio", "sessoes"]
+    ordem = ["sessoes", "inicio", "memoria", "melhorias", "integracoes", "inicio", "sessoes"]
     with _painel(tmp_path, atraso_s=0.2) as (depuracao, endereco):
         erros, texto = asyncio.run(_clicar_rapido(depuracao, endereco, ordem))
     assert not erros, erros
@@ -2819,7 +2819,7 @@ def test_menu_esconde_modulos_desligados_e_reexibe_ao_ativar(tmp_path: Path) -> 
                 "[...document.querySelectorAll('.lateral > nav a[data-secao]')]"
                 ".filter((a) => !a.hidden).map((a) => a.dataset.secao)"
             )
-            assert "sessoes" in visiveis and "apps" in visiveis
+            assert "sessoes" in visiveis and "integracoes" in visiveis and "canais" in visiveis
             assert "marketing" not in visiveis and "dispositivos" not in visiveis
             assert "imersao" not in visiveis and "projetos3d" not in visiveis
             areas = await nav.avaliar(
@@ -3006,9 +3006,8 @@ def test_perfis_de_modulos_e_primeiro_acesso_guiado(tmp_path: Path) -> None:
             )
             await nav.avaliar("document.querySelector('[data-perfil=empresas]').click()")
             await _esperar(nav, "!document.querySelector('nav a[data-secao=empresas]').hidden")
-            assert await nav.avaliar(
-                "!document.querySelector('nav a[data-secao=atendimento]').hidden"
-            )
+            assert await nav.avaliar("!document.querySelector('nav a[data-secao=canais]').hidden")
+            assert await nav.avaliar("document.querySelector('[data-modulo=atendimento]').checked")
             assert await nav.avaliar("document.querySelector('nav a[data-secao=marketing]').hidden")
             assert (
                 await nav.avaliar(
@@ -3053,4 +3052,107 @@ def test_perfis_de_modulos_e_primeiro_acesso_guiado(tmp_path: Path) -> None:
         leituras_vivas={"modulos": ler_modulos, "inicio": ler_inicio},
         extras={"modulos/perfil": aplicar_perfil, "modulos/alterar": alterar_modulo},
     ) as (dep, end):
+        asyncio.run(conferir(dep, end))
+
+
+@pytest.mark.skipif(CHROMIUM is None, reason="Chromium não encontrado nesta máquina")
+def test_menu_enxuto_integracoes_canais_e_memoria_com_hashes_antigos(tmp_path: Path) -> None:
+    """PR 3/4: menu enxuto com Integrações, Canais (Core) e Memória em abas, mantendo 100% de
+    compatibilidade com hashes antigos (#conectores, #apps, #skills, #atendimento, #pesquisas)."""
+    base = json.loads(RESPOSTAS.read_text())["leituras"]
+    ativos = {k: False for k in base["estado"]["modulos"]}
+
+    def estado() -> dict[str, Any]:
+        e: dict[str, Any] = copy.deepcopy(base["estado"])
+        e["modulos"] = dict(ativos)
+        return e
+
+    async def conferir(depuracao: str, endereco: str) -> None:
+        async with websockets.connect(depuracao, max_size=None) as ws:
+            nav = _Navegador(ws)
+            await _carregar(nav, endereco + "#inicio")
+            await _esperar(nav, "document.querySelector('nav a[data-secao=marketing]').hidden")
+
+            visiveis = await nav.avaliar(
+                "[...document.querySelectorAll('.lateral > nav a[data-secao]')]"
+                ".filter((a) => !a.hidden).map((a) => a.dataset.secao)"
+            )
+            for item_core in (
+                "inicio",
+                "pc",
+                "sessoes",
+                "foco",
+                "canais",
+                "memoria",
+                "integracoes",
+            ):
+                assert item_core in visiveis, visiveis
+            for agrupado in ("pesquisas", "skills", "apps", "conectores", "atendimento"):
+                assert agrupado not in visiveis, visiveis
+
+            # 1) Integrações + hashes antigos (#conectores, #apps, #skills).
+            await _carregar(nav, endereco + "#integracoes")
+            await _esperar(nav, "document.querySelectorAll('.abas-workspace a.aba').length === 3")
+            for h_antigo in ("conectores", "apps", "skills"):
+                await _carregar(nav, f"{endereco}#{h_antigo}")
+                await _esperar(
+                    nav,
+                    f"document.querySelector('.abas-workspace a[href=\"#{h_antigo}\"]')"
+                    "?.getAttribute('aria-current') === 'page'",
+                )
+                assert (
+                    await nav.avaliar(
+                        "document.querySelector('nav a[data-secao=integracoes]')"
+                        "?.getAttribute('aria-current')"
+                    )
+                    == "page"
+                )
+
+            # 2) Canais no Core com abas WhatsApp · Telegram · Instagram + hash antigo #atendimento.
+            await _carregar(nav, endereco + "#canais")
+            await _esperar(nav, "document.querySelectorAll('[data-acao=canais-aba]').length === 3")
+            await nav.avaliar(
+                "document.querySelector('[data-acao=canais-aba][data-aba=telegram]').click()"
+            )
+            await _esperar(nav, "!document.querySelector('[data-painel-canal=telegram]').hidden")
+            assert await nav.avaliar("!!document.getElementById('tg-token')")
+            await nav.avaliar(
+                "document.querySelector('[data-acao=canais-aba][data-aba=instagram]').click()"
+            )
+            await _esperar(nav, "!document.querySelector('[data-painel-canal=instagram]').hidden")
+
+            await _carregar(nav, endereco + "#atendimento")
+            await _esperar(nav, "!!document.getElementById('cartao-whatsapp')")
+            assert (
+                await nav.avaliar(
+                    "document.querySelector('nav a[data-secao=canais]')"
+                    "?.getAttribute('aria-current')"
+                )
+                == "page"
+            )
+
+            # 3) Empresas sem o formulário do Telegram no rodapé, com link para Canais.
+            await _carregar(nav, endereco + "#empresas")
+            await _esperar(nav, "!!document.querySelector('[data-abrir-canal=telegram]')")
+            assert await nav.avaliar("!document.getElementById('tg-token')")
+
+            # 4) Memória com aba Pesquisas + hash antigo #pesquisas.
+            await _carregar(nav, endereco + "#memoria")
+            await _esperar(nav, "document.querySelectorAll('.abas-workspace a.aba').length === 2")
+            await _carregar(nav, endereco + "#pesquisas")
+            await _esperar(
+                nav,
+                "document.querySelector('.abas-workspace a[href=\"#pesquisas\"]')"
+                "?.getAttribute('aria-current') === 'page'",
+            )
+            assert (
+                await nav.avaliar(
+                    "document.querySelector('nav a[data-secao=memoria]')"
+                    "?.getAttribute('aria-current')"
+                )
+                == "page"
+            )
+            assert not nav.erros, nav.erros
+
+    with _painel(tmp_path, estado=estado) as (dep, end):
         asyncio.run(conferir(dep, end))

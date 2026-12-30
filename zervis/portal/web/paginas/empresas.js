@@ -2,7 +2,6 @@ import { ACOES } from "../modulos/acoes.js";
 import { acoesRecursosEmpresa, blocoAprovacoes, garantirEstiloEmpresas, listaGrupos, opcoesGrupoWa, resumoCota, workspaceEmpresa } from "../modulos/empresas-grupos.js";
 import { abaMemoria, acoesMemoriaEmpresa } from "../modulos/empresas-memoria.js";
 import { acoesPainelEmpresa, painelEmpresa } from "../modulos/empresas-painel.js";
-import { acoesTelegram, blocoTelegram } from "../modulos/empresas-telegram.js";
 import { PAGINAS, $, api, botao, cabeca, cartao, confirmar, esc, item, mostrar, ocupado, sub, toast, vazio } from "../painel.js";
 
 // As empresas geridas (ADR 0105, 0108 e Harness Corporativo): workspace unificado com abas
@@ -104,6 +103,13 @@ function camposDadosEmpresa(e) {
   <p class="resultado" id="resultado-empresa"></p>`;
 }
 
+function rodapeCanais() {
+  const statusTg = estadoTg.ativo
+    ? `Bot do Telegram ativo (@${esc(estadoTg.bot_username || "bot")}).`
+    : "Conecte WhatsApp ou o bot do Telegram em Canais para ligar novos grupos.";
+  return `<p class="nota">${statusTg} <a href="#canais" data-abrir-canal="telegram">Abrir Canais →</a></p>`;
+}
+
 function desenhar() {
   const lugar = $("empresas");
   if (!lugar) return;
@@ -128,7 +134,7 @@ function desenhar() {
     blocoAprovacoes(ultimo.aprovacoes)
     + topo
     + cartao("", `<div class="lista">${lista}</div>`)
-    + blocoTelegram(estadoTg);
+    + rodapeCanais();
 }
 
 /** Atualiza só o `<select>` de grupos do WhatsApp sem redesenhar nem perder o que já foi marcado. */
@@ -196,6 +202,12 @@ function abrirEmpresa(id, aba) {
 function garantirOuvinteAutoModo() {
   if (ouvinteAutoModo) return;
   ouvinteAutoModo = true;
+  document.addEventListener("click", (ev) => {
+    const link = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest?.("[data-abrir-canal]"));
+    if (link?.dataset.abrirCanal) {
+      try { localStorage.setItem("ze.canais-aba", link.dataset.abrirCanal); } catch { /* vale só agora */ }
+    }
+  });
   document.addEventListener("change", (ev) => {
     const alvo = /** @type {HTMLInputElement | null} */ (ev.target);
     if (!alvo || alvo.type !== "checkbox" || !alvo.checked) return;
@@ -221,7 +233,7 @@ PAGINAS.empresas = async () => {
   memoriaAtual = null;
   carregandoMemoria = false;
   catalogoApps = null;
-  return `${cabeca("Empresas", botao("Adicionar empresa", "empresa-nova", "", "principal"))}${sub("Gerencie cada empresa num só lugar: grupos de WhatsApp e Telegram, conectores MCP, Apps Composio, permissões e relatórios.")}<div id="empresas">${blocoAprovacoes(ultimo.aprovacoes)}${cartao("", `<div class="lista">${ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.")}</div>`)}${blocoTelegram(estadoTg)}</div>`;
+  return `${cabeca("Empresas", botao("Adicionar empresa", "empresa-nova", "", "principal"))}${sub("Gerencie cada empresa num só lugar: grupos de WhatsApp e Telegram, conectores MCP, Apps Composio, permissões e relatórios.")}<div id="empresas">${blocoAprovacoes(ultimo.aprovacoes)}${cartao("", `<div class="lista">${ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.")}</div>`)}${rodapeCanais()}</div>`;
 };
 
 Object.assign(ACOES, acoesRecursosEmpresa({
@@ -247,7 +259,6 @@ Object.assign(ACOES, acoesRecursosEmpresa({
   },
 }), {
   "empresa-fechar": () => { empresaAberta = null; editandoGrupo = null; memoriaAtual = null; desenhar(); },
-  ...acoesTelegram({ atualizar: (dados) => { estadoTg = dados; desenhar(); } }),
   "empresa-cancelar": () => { empresaAberta = null; desenhar(); },
   "empresa-aba": (/** @type {HTMLButtonElement} */ b) => {
     const nova = b.dataset.aba || "grupos";
