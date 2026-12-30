@@ -191,26 +191,8 @@ def _prospeccao(_: Fontes) -> list[Item]:
 
 def _marketing(_: Fontes) -> list[Item]:
     from zervis import marketing_posts
-    from zervis.video import videos
 
     agora, itens = time.time(), []
-    for v in videos.PADRAO.listar():
-        feito = v.feito_em or v.criado
-        if v.estado == "rascunho" and agora - feito < RASCUNHO_VALE_S:
-            tela = videos.PADRAO.para_tela(v)
-            if tela.get("pronto"):
-                itens.append(
-                    Item(
-                        f"video:{v.id}",
-                        "marketing",
-                        "Marketing",
-                        "Revisar o vídeo",
-                        _curto(v.titulo or v.tema),
-                        feito,
-                        "info",
-                        "Assistir",
-                    )
-                )
     for p in marketing_posts.PADRAO.listar():
         if p.estado == "rascunho" and agora - p.criado < RASCUNHO_VALE_S:
             itens.append(
@@ -349,19 +331,7 @@ def agora(n: Fontes) -> list[dict[str, Any]]:
 
     def marketing() -> None:
         from zervis import marketing_posts
-        from zervis.video import videos
 
-        for v in videos.PADRAO.listar():
-            if v.estado in ("criando", "publicando"):
-                fazendo = "Criando o vídeo" if v.estado == "criando" else "Publicando o vídeo"
-                vivo.append(
-                    {
-                        "secao": "marketing",
-                        "titulo": f"{fazendo}: {_curto(v.tema, 60)}",
-                        "detalhe": v.etapa or "Na fila",
-                        "vivo": True,
-                    }
-                )
         for p in marketing_posts.PADRAO.listar():
             if p.estado in ("criando", "publicando"):
                 fazendo = "Criando o post" if p.estado == "criando" else "Publicando o post"

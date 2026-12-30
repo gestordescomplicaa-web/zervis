@@ -219,13 +219,11 @@ class AcoesCerebro(Pagina):
     def _extras_api() -> list[dict[str, Any]]:
         """Resumo de todas as demais funcionalidades do Zérvis que usam assinatura ou API."""
         from zervis import apps, lugares
-        from zervis.video import pixabay
         from zervis.voz import deepgram
 
         dg = deepgram.ler_chave(lugares.CONFIG / "deepgram.key")
         eleven = deepgram.ler_chave(lugares.CONFIG / "elevenlabs.key")
         fish_k = deepgram.ler_chave(lugares.CONFIG / "fish.key")
-        px = pixabay.chave()
         comp = apps.PADRAO.configurado()
         return [
             {
@@ -254,27 +252,13 @@ class AcoesCerebro(Pagina):
             },
             {
                 "id": "fish",
-                "nome": "Fish Audio · Narração e Vídeos",
+                "nome": "Fish Audio · Síntese de voz",
                 "tipo": "api",
                 "icone": "audio-lines",
                 "pronto": bool(fish_k),
-                "detalhe": f"Chave salva ····{fish_k[-4:]}"
-                if fish_k
-                else "Opcional (narração natural)",
+                "detalhe": f"Chave salva ····{fish_k[-4:]}" if fish_k else "Opcional (voz natural)",
                 "alvo": "#voz",
                 "acao_texto": "Abrir Voz",
-            },
-            {
-                "id": "pixabay",
-                "nome": "Pixabay · Banco de mídia (Vídeos)",
-                "tipo": "api",
-                "icone": "image",
-                "pronto": bool(px),
-                "detalhe": f"Chave salva ····{px[-4:]}"
-                if px
-                else "Opcional para vídeos em Marketing",
-                "alvo": "#marketing",
-                "acao_texto": "Abrir Marketing",
             },
             {
                 "id": "composio",

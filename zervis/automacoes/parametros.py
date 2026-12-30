@@ -23,12 +23,11 @@ NOMES = {
     "pergunta": "Pergunta ao Zé",
     "ligacao": "Ligação",
     "artigo": "Artigo do blog",
-    "video": "Vídeo",
     "post": "Carrossel",
     "roteiro": "Roteiro no navegador",
 }
 DIAS = ("Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado")  # cron: 0 = domingo
-MARKETING = ("artigo", "video", "post")
+MARKETING = ("artigo", "post")
 _SEMANAL = re.compile(r"cron (\d{1,2}) (\d{1,2}) \* \* (\S+)")
 _INTERVALO = re.compile(r"a cada (\d+)(d|h|m)")
 UNIDADES = {"m": ("minuto", "minutos"), "h": ("hora", "horas"), "d": ("dia", "dias")}
@@ -151,11 +150,6 @@ def ler(tipo: str, texto: str) -> dict[str, Any]:
     temas = [str(t) for t in pedido.get("temas") or [] if str(t).strip()]
     if tipo == "artigo":
         return {"tema": str(pedido.get("tema") or ""), "publicar": publicar}
-    if tipo == "video":
-        from zervis.video import roteiro
-
-        duracao = int(pedido.get("duracao") or roteiro.DURACAO_PADRAO)
-        return {"temas": temas, "duracao": duracao, "publicar": publicar}
     if tipo == "post":
         return {"temas": temas, "publicar": publicar}
     return {}
@@ -177,13 +171,6 @@ def montar(tipo: str, texto: str, mudancas: dict[str, Any]) -> str:
     if tipo == "artigo":
         tema = " ".join(str(novos["tema"]).split())[:120]
         return json.dumps({"tema": tema, "publicar": publicar}, ensure_ascii=False)
-    if tipo == "video":
-        from zervis.video.videos import VideoErro, Videos
-
-        try:
-            return Videos.pedido_agendado(list(temas), int(novos["duracao"]), publicar)
-        except (VideoErro, TypeError, ValueError) as erro:
-            raise ParametroErro(str(erro) or "Duração inválida.") from None
     from zervis.marketing_posts import PostErro, Posts
 
     try:

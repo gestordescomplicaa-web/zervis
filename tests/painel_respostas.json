@@ -1,1399 +1,2697 @@
 {
- "leituras": {
-  "navegador": {"disponivel": true, "falta": "", "aberto": false, "endereco": "", "titulo": "", "modo": "ze", "parado": false, "passo": null, "passos": []},
-  "pc": {"controle_ativo": false, "segundos_restantes": 0, "apps_permitidos": [], "janela_ativa": {"app": "code", "titulo": "Projeto - Editor"}, "capacidades": {"plataforma": "linux", "backend": "hyprland-wayland", "janelas": true, "tela": true, "mouse": true, "teclado": true, "arvore": false, "clipboard": true}, "aviso_mouse": "", "estacoes": {"estacoes": [], "ativa_id": "", "online": 0}, "janelas": [{"id": "0x1", "app": "code", "titulo": "Projeto - Editor", "x": 0, "y": 0, "largura": 1280, "altura": 800, "ativa": true, "workspace": "1", "sensivel": false}], "erro_janelas": "", "historico": []},
-  "cofre": [],
-  "orcamento": {"mes": "2026-12", "custo_usd": 0.0, "custo_api_usd": 0.0, "teto_mensal_usd": 0.0, "aviso_pct": 80, "atingido": false},
-  "modulos": {"modo": "auto", "servidor": false, "ativos": {"atendimento": true, "empresas": true, "marketing": true, "prospeccao": true, "imersao": true, "projetos3d": true, "dispositivos": true}, "perfil_atual": "completo", "perfis": [{"id": "pessoal", "nome": "Pessoal & Código", "descricao": "Só o núcleo: voz, chat, sessões de código, navegador, automações e memória.", "modulos": [], "ativo": false}, {"id": "mensageiros", "nome": "Pessoal + Mensageiros", "descricao": "Núcleo com WhatsApp e Instagram para atendimento e avisos.", "modulos": ["atendimento"], "ativo": false}, {"id": "empresas", "nome": "Empresas & Agência", "descricao": "Núcleo com redes sociais, gestão de empresas, grupos, memória isolada e áudio.", "modulos": ["atendimento", "empresas"], "ativo": false}, {"id": "completo", "nome": "Completo", "descricao": "Todos os módulos compatíveis com este ambiente.", "modulos": ["atendimento", "empresas", "marketing", "prospeccao", "imersao", "projetos3d", "dispositivos"], "ativo": true}], "itens": [{"id": "atendimento", "nome": "Redes sociais", "descricao": "WhatsApp conectado, atendimento automático e Instagram.", "ativo": true, "so_pc": false}, {"id": "empresas", "nome": "Empresas", "descricao": "Grupos de WhatsApp e Telegram, vitrines, memória isolada e resposta em áudio.", "ativo": true, "so_pc": false}, {"id": "marketing", "nome": "Marketing", "descricao": "Site, blog, posts, vídeos e métricas do Instagram.", "ativo": true, "so_pc": false}, {"id": "prospeccao", "nome": "Prospecção", "descricao": "Busca de empresas, qualificação e envio pelo WhatsApp.", "ativo": true, "so_pc": false}, {"id": "imersao", "nome": "Imersão 3D", "descricao": "Avatar holográfico, cenas 3D e controle por gestos.", "ativo": true, "so_pc": false}, {"id": "projetos3d", "nome": "Projetos 3D", "descricao": "Peças 3D, fatiamento e impressão.", "ativo": true, "so_pc": true}, {"id": "dispositivos", "nome": "Dispositivos", "descricao": "Aparelhos da rede local (câmera, impressora e TV).", "ativo": true, "so_pc": true}]},
-  "roteiros": [{"nome": "distancia-no-maps", "titulo": "Distância no Maps", "quando": "Quando eu pedir a distância entre duas cidades.", "valores": [{"chave": "origem", "rotulo": "Origem", "exemplo": "Caruaru"}, {"chave": "destino", "rotulo": "Destino", "exemplo": "Recife"}], "passos": ["Abrir google.com/maps", "Clicar em \"Rotas\"", "Digitar \"{origem}\" em \"Ponto de partida\"", "Digitar \"{destino}\" em \"Destino\"", "Apertar Enter"], "pronto": "A rota aparece com a distância em km.", "ligada": true, "usos": 4, "tokens_gravar": 21400}],
-  "prospeccao": {"config": {"ligada": true, "sozinho": false, "cidade": "Caruaru, PE", "ramos": ["clínica odontológica", "imobiliária"], "oferta": "Automação de atendimento no WhatsApp.", "por_dia": 2, "convite": "um diagnóstico gratuito de 20 minutos", "link": "https://calendar.app.google/exemplo", "link_na_mensagem": true, "vagas": "5 diagnósticos por mês"}, "apify": true, "obter_chave": "https://console.apify.com/settings/integrations", "hoje": {"enviadas": 1, "limite": 2}, "proximo": "Hoje, 14:20", "horario": "Dias úteis, das 9h às 17h", "contagem": {"nova": 0, "aprovar": 1, "fila": 1, "enviada": 20, "respondeu": 1, "reuniao": 0, "sem_interesse": 3, "descartada": 14}, "aguardando": [{"id": "a2", "nome": "Imobiliária Centro", "status": "aprovar", "rotulo": "Aguardando aprovação", "motivo": "", "ramo": "Dentista", "dono": "", "cargo": "", "telefones": [{"numero": "5581999887766", "origem": "Receita"}], "nota": 78, "sinal": "Clientes reclamam da demora no WhatsApp.", "mensagem": "Oi, Carlos, tudo bem?", "link": "https://maps.google.com/?cid=1", "cnpj": "11.222.333/0001-81", "enviado": 0, "resposta": "", "erro": "", "atualizado": 1795000000}], "erro": "", "ocupado": false, "grupos": [{"ramo": "Clínica odontológica", "total": 24, "contagem": {"enviada": 20, "respondeu": 1, "sem_interesse": 2, "fila": 1}, "empresas": [{"id": "a3", "nome": "Sorrir Clínica", "status": "respondeu", "rotulo": "Respondeu", "telefone": "5581999887766", "resposta": "Pode falar, <b>quem é</b>?", "erro": ""}, {"id": "a5", "nome": "Odonto Vida", "status": "fila", "rotulo": "Na fila de envio", "telefone": "558137210000", "resposta": "", "erro": "WhatsApp desconectado."}, {"id": "a1", "nome": "Clínica Sorriso Perfeito <img src=x onerror=alert(1)>", "status": "enviada", "rotulo": "Enviada", "telefone": "5581999887766", "resposta": "", "erro": ""}]}, {"ramo": "Imobiliária", "total": 1, "contagem": {"sem_interesse": 1}, "empresas": [{"id": "a6", "nome": "Imobiliária Norte", "status": "sem_interesse", "rotulo": "Sem interesse", "telefone": "", "resposta": "Não tenho interesse.", "erro": ""}]}], "descartadas": 14},
-  "empresas": {"empresas": [{"id": "padaria", "nome": "Padaria", "grupo": "120363000000000001@g.us", "grupo_nome": "Padaria — equipe", "pasta": "~/projetos/padaria", "ligada": true, "criada": "2026-11-18T14:00:00-03:00", "limite_tokens_mes": 500000, "motor": "antigravity", "modelo": "", "grupos": [{"id": "financeiro", "chat": "120363000000000001@g.us", "nome": "Padaria — equipe", "area": "Financeiro", "canal": "whatsapp", "instrucoes": "", "modo": "leitura_conectores", "conectores": ["n8n-padaria"], "apps": ["notion"], "limite_tokens_dia": 50000, "limite_tokens_mes": 250000, "limite_hora": 20, "acao_limite": "bloquear", "autorizados": [], "ligado": true, "consumo": {"dia": "2026-12-10", "mes": "2026-12", "turnos_dia": 2, "turnos_mes": 12, "tokens_efetivos_dia": 4200, "tokens_efetivos_mes": 42000, "tokens_totais_dia": 12000, "tokens_totais_mes": 120000, "custo_usd_dia": 0.02, "custo_usd_mes": 0.18, "bloqueios_mes": 0}}], "consumo": {"dia": "2026-12-10", "mes": "2026-12", "turnos_dia": 2, "turnos_mes": 12, "tokens_efetivos_dia": 4200, "tokens_efetivos_mes": 42000, "tokens_totais_dia": 12000, "tokens_totais_mes": 120000, "custo_usd_dia": 0.02, "custo_usd_mes": 0.18, "bloqueios_mes": 0}, "recursos": {"conectores": [{"id": "n8n-padaria", "livres": 3}], "apps": [{"id": "notion", "nome": "Notion"}]}, "vitrine": "~/.local/share/zervis/empresas/padaria/vitrine", "publicados": 2, "sobre": "Abrimos das 6h às 20h."}], "pastas": ["~/projetos/padaria"], "motores": [{"titulo": "Antigravity · conta Google", "itens": [{"valor": "antigravity|", "nome": "Automático (Sonnet)", "detalhe": "Conta Google."}]}], "aprovacoes": []},
-  "telegram": {"configurado": false, "ativo": false, "rodando": false, "bot_username": "", "bot_nome": "", "chats_pessoais": [], "grupos_vistos": [], "pendentes": []},
-  "marketing/metricas": {"configurado": true, "conta": "ze-metricas@exemplo.iam.gserviceaccount.com", "dias": 28, "busca": {"site": "sc-domain:exemplo.com.br", "dias": 28, "cliques": 42, "impressoes": 1830, "ctr": 2.3, "posicao": 14.6, "por": "buscas", "linhas": [{"nome": "automação de processos", "cliques": 12, "impressoes": 340, "posicao": 8.2}]}, "visitas": {"dias": 28, "blog": false, "visitantes": 310, "visitas": 402, "visualizacoes": 960, "tempo_medio_s": 74, "por": "paginas", "linhas": [{"nome": "/blog/exemplo", "titulo": "Exemplo", "visualizacoes": 120, "visitantes": 98, "tempo_medio_s": 95}]}},
-  "marketing/prs": [{"numero": 3, "titulo": "blog: Exemplo", "endereco": "https://github.com/exemplo/site/pull/3"}],
-  "marketing/videos": {"lista": [{"id": "a1b2c3d4", "tema": "Atendimento fora do horário", "artigo": "", "estilo": "zervis", "voz": true, "estado": "rascunho", "etapa": "", "erro": "", "titulo": "Sua recepção perde pacientes no WhatsApp", "legenda": "Legenda de exemplo.", "duracao": 27.5, "criado": 1763490000, "cenas": 7, "pronto": true}, {"id": "b2c3d4e5", "tema": "Menos faltas na agenda", "artigo": "", "estilo": "zervis", "voz": true, "estado": "criando", "etapa": "Desenhando os quadros (240 de 690)", "erro": "", "titulo": "", "legenda": "", "duracao": 0, "criado": 1763491000, "cenas": 0, "pronto": false}], "estilos": [{"id": "zervis", "nome": "Zérvis", "descricao": "Escuro, vidro e luz na cor da marca.", "proprio": false}], "indisponivel": "", "modelos": [{"id": "claude-opus-5-5", "nome": "Opus 5.5"}, {"id": "claude-sonnet-5-5", "nome": "Sonnet 5.5"}], "duracoes": [15, 30, 45, 60], "vozes": [{"id": "", "nome": "Voz do Zé", "detalhe": "a da página Voz"}, {"id": "cadu", "nome": "Cadu", "detalhe": "local"}, {"id": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6", "nome": "Locutor", "detalhe": "sua"}], "locutor": "", "preferencias": {"linha": "empresarios", "duracao": 45, "modelo": "claude-opus-5-5", "estilo": "editorial", "voz": true, "locutor": "", "modelo_voz": "s2.1-pro"}, "modelos_voz": [{"id": "", "nome": "Igual à página Voz"}, {"id": "s2.1-pro", "nome": "S2.1 Pro · alta qualidade"}, {"id": "drama-3", "nome": "Drama 3 · a mais expressiva"}], "paleta": {"origem": "site", "url": "nubank.com.br", "cores": {"fundo": "#ffffff", "superficie": "#f1f0f2", "texto": "#150c22", "suave": "#7e7985", "destaque": "#641d80", "destaque2": "#801d67"}}, "instagram": true, "publicavel": true},
-  "marketing": {
-    "videos": {"lista": [{"id": "a1b2c3d4", "tema": "Atendimento fora do horário", "artigo": "", "estilo": "zervis", "voz": true, "estado": "rascunho", "etapa": "", "erro": "", "titulo": "Sua recepção perde pacientes no WhatsApp", "legenda": "Legenda de exemplo.", "duracao": 27.5, "criado": 1763490000, "cenas": 7, "pronto": true}, {"id": "b2c3d4e5", "tema": "Menos faltas na agenda", "artigo": "", "estilo": "zervis", "voz": true, "estado": "criando", "etapa": "Desenhando os quadros (240 de 690)", "erro": "", "titulo": "", "legenda": "", "duracao": 0, "criado": 1763491000, "cenas": 0, "pronto": false}], "estilos": [{"id": "zervis", "nome": "Zérvis", "descricao": "Escuro, vidro e luz na cor da marca.", "proprio": false}], "indisponivel": "", "modelos": [{"id": "claude-opus-5-5", "nome": "Opus 5.5"}, {"id": "claude-sonnet-5-5", "nome": "Sonnet 5.5"}], "duracoes": [15, 30, 45, 60], "vozes": [{"id": "", "nome": "Voz do Zé", "detalhe": "a da página Voz"}, {"id": "cadu", "nome": "Cadu", "detalhe": "local"}, {"id": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6", "nome": "Locutor", "detalhe": "sua"}], "locutor": "", "preferencias": {"linha": "empresarios", "duracao": 45, "modelo": "claude-opus-5-5", "estilo": "editorial", "voz": true, "locutor": "", "modelo_voz": "s2.1-pro"}, "modelos_voz": [{"id": "", "nome": "Igual à página Voz"}, {"id": "s2.1-pro", "nome": "S2.1 Pro · alta qualidade"}, {"id": "drama-3", "nome": "Drama 3 · a mais expressiva"}], "paleta": {"origem": "site", "url": "nubank.com.br", "cores": {"fundo": "#ffffff", "superficie": "#f1f0f2", "texto": "#150c22", "suave": "#7e7985", "destaque": "#641d80", "destaque2": "#801d67"}}, "instagram": true, "publicavel": true},
-   "site": {"estado": "Configurado", "configurado": true, "blog": true, "pasta": "/home/exemplo/site", "base": "main"},
-   "artigos": [{"slug": "exemplo", "titulo": "Exemplo", "categoria": "ia-aplicada", "data": "2026-11-20", "estado": "Rascunho"}],
-   "categorias": {"ia-aplicada": 1},
-   "pedidos": [{"id": "a1b2c3d4", "nome": "Blog · Exemplo", "estado": "parada", "pr": "https://github.com/exemplo/site/pull/3", "publicando": false}],
-   "posts": [{"id": "b1c2d3e4", "tema": "Exemplo", "artigo": "", "estado": "rascunho", "erro": "", "legenda": "Exemplo", "chamada": "Exemplo", "permalink": "", "criado": 1794600000, "slides": 5}],
-   "marca": {"paleta": "site", "cores": {}, "atual": {"fundo": "#111114", "superficie": "#1b1b20", "texto": "#f4f4f6", "suave": "#a3a3ad", "destaque": "#4f8cff", "destaque2": "#8b5cf6"}, "site": {"fundo": "#111114", "superficie": "#1b1b20", "texto": "#f4f4f6", "suave": "#a3a3ad", "destaque": "#4f8cff", "destaque2": "#8b5cf6"}, "declarada": true, "instagram": true, "publicavel": true},
-   "comentarios": {"direct": {"ligado": true, "link": "https://calendar.app.google/exemplo", "como": "Seu objetivo é um só: levar a pessoa a marcar uma conversa.", "contatos": [{"usuario": "cliente.exemplo", "etapa": "link enviado", "resumo": "Oficina, 5 pessoas, perde orçamentos à noite", "motivo": "", "pausado": false, "respostas": 2}, {"usuario": "outro.cliente", "etapa": "com você", "resumo": null, "motivo": "pediu o preço", "pausado": true, "respostas": 1}]}, "ligado": true, "conectado": true, "contatos": 2, "recentes": [{"autor": "cliente.exemplo", "texto": "Quero isso na minha loja", "quando": 1763500000, "publico": true, "direct": true, "erro": ""}]}
-  },
-  "pesquisas": {
-   "pesquisas": [
-    {
-     "id": "20261103-191500-a1b2c3",
-     "pergunta": "Quem são os concorrentes da Loja Exemplo?",
-     "em": 1793740500,
-     "tipo": "profunda",
-     "fontes": 5,
-     "sites": [
-      "exemplo.com.br",
-      "noticias.exemplo"
-     ]
+  "leituras": {
+    "navegador": {
+      "disponivel": true,
+      "falta": "",
+      "aberto": false,
+      "endereco": "",
+      "titulo": "",
+      "modo": "ze",
+      "parado": false,
+      "passo": null,
+      "passos": []
     },
-    {
-     "id": "20261102-101000-d4e5f6",
-     "pergunta": "Notícias do varejo hoje",
-     "em": 1793625000,
-     "tipo": "resumida",
-     "fontes": 2,
-     "sites": []
-    }
-   ]
-  },
-  "atendimento": {
-   "whatsapp": {
-    "estado": "conectado",
-    "numero": "Exemplo"
-   },
-   "instagram": {
-    "conectado": true,
-    "usuario": "exemplo"
-   },
-   "avisos": {
-    "ligado": true
-   },
-   "agente": {
-    "nome": "Exemplo",
-    "empresa": "Exemplo",
-    "persona": "Exemplo",
-    "conhecimento": "Exemplo",
-    "outros_arquivos": 0,
-    "passar": "reclamar",
-    "passar_padrao": "Exemplo",
-    "ligado": true,
-    "modo": "teste",
-    "numeros_teste": [
-     "Exemplo"
-    ],
-    "ligacoes": true,
-    "cerebro": {
-     "atual": "Exemplo",
-     "nome": "Exemplo",
-     "rapido": false,
-     "opcoes": [
-      {
-       "titulo": "Exemplo",
-       "itens": [
+    "pc": {
+      "controle_ativo": false,
+      "segundos_restantes": 0,
+      "apps_permitidos": [],
+      "janela_ativa": {
+        "app": "code",
+        "titulo": "Projeto - Editor"
+      },
+      "capacidades": {
+        "plataforma": "linux",
+        "backend": "hyprland-wayland",
+        "janelas": true,
+        "tela": true,
+        "mouse": true,
+        "teclado": true,
+        "arvore": false,
+        "clipboard": true
+      },
+      "aviso_mouse": "",
+      "estacoes": {
+        "estacoes": [],
+        "ativa_id": "",
+        "online": 0
+      },
+      "janelas": [
         {
-         "valor": "Exemplo",
-         "nome": "Exemplo",
-         "detalhe": "Exemplo"
-        },
-        {
-         "valor": "Exemplo",
-         "nome": "Exemplo",
-         "detalhe": "Exemplo"
+          "id": "0x1",
+          "app": "code",
+          "titulo": "Projeto - Editor",
+          "x": 0,
+          "y": 0,
+          "largura": 1280,
+          "altura": 800,
+          "ativa": true,
+          "workspace": "1",
+          "sensivel": false
         }
-       ]
-      },
-      {
-       "titulo": "Exemplo",
-       "itens": [
-        {
-         "valor": "Exemplo",
-         "nome": "Exemplo",
-         "detalhe": "Exemplo"
-        },
-        {
-         "valor": "Exemplo",
-         "nome": "Exemplo",
-         "detalhe": "Exemplo"
-        }
-       ]
-      }
-     ]
-    },
-    "ligacoes_falta": "",
-    "pasta": "/home/exemplo/projeto",
-    "criado": true,
-    "publicado": true,
-    "pendente": false,
-    "erro": ""
-   },
-   "pausados": [
-    {
-     "telefone": "Exemplo",
-     "nome": "Exemplo",
-     "motivo": "Exemplo",
-     "desde": 1792000396.2576635
-    }
-   ],
-   "chaves": [
-    {
-     "motor": "anthropic",
-     "nome": "Exemplo",
-     "tem": false,
-     "fim": "",
-     "origem": "painel",
-     "modelo": "Exemplo"
-    },
-    {
-     "motor": "openai",
-     "nome": "Exemplo",
-     "tem": false,
-     "fim": "",
-     "origem": "painel",
-     "modelo": "gpt-5.4-mini"
-    }
-   ],
-   "memoria": {
-    "contatos": 1,
-    "mensagens": 20,
-    "lembra": 20
-   }
-  },
-  "atividade": {
-   "itens": [
-    {
-     "quando": 1792011523.8813016,
-     "tipo": "pedido",
-     "titulo": "oi",
-     "origem": "texto",
-     "resposta": "Exemplo"
-    },
-    {
-     "quando": 1792006634.0029652,
-     "tipo": "execucao",
-     "titulo": "Exemplo",
-     "origem": "painel"
-    }
-   ],
-   "resumo": {
-    "execucao": 161,
-    "negada": 8,
-    "falha": 53,
-    "nao_entendi": 3,
-    "correcao": 0,
-    "pedido": 176
-   }
-  },
-  "atividade/missoes": {
-   "missoes": [
-    {
-     "id": "m-exemplo-1",
-     "pedido": "Listar pedidos pendentes",
-     "resposta": "Dois pedidos pendentes, total R$ 600.",
-     "quando": 1792011525.0,
-     "inicio": 1792011523.5,
-     "origem": "texto",
-     "status": "ok",
-     "duracao_ms": 1500,
-     "consumo": 1800,
-     "consumo_partes": "completo 1,8 mil",
-     "provedor": "antigravity",
-     "modelo": "gemini-4-neon-low",
-     "custo_usd": 0.0,
-     "cobranca": "assinatura",
-     "erro": "",
-     "pode_repetir": true,
-     "passos": [
-      {
-       "quando": 1792011524.0,
-       "delta_ms": 500,
-       "tipo": "execucao",
-       "titulo": "Code Mode (1 chamadas MCP)",
-       "ferramenta": "code_mode",
-       "autorizacao": "sandbox",
-       "motivo": "",
-       "erro": "",
-       "entrada": {"codigo": "resultado = 600"},
-       "resultado": "{\"resultado\": 600}",
-       "duracao_ms": 120
-      }
-     ]
-    }
-   ],
-   "resumo": {
-    "total": 1,
-    "ok": 1,
-    "parcial": 0,
-    "negada": 0,
-    "interrompida": 0,
-    "falha": 0,
-    "tokens_total": 1800,
-    "custo_usd_total": 0.0
-   }
-  },
-  "automacoes": [{"id": "a1", "nome": "Reels da semana", "tipo": "video", "tipo_nome": "Vídeo", "agenda": "cron 0 9 * * 1,3,5", "agenda_frase": "Segunda, quarta e sexta, 9h", "quando": {"modo": "semana", "dias": [1, 3, 5], "hora": "09:00"}, "proxima": "2026-11-27T09:00:00-03:00", "ativo": true, "ultimo_status": "ok", "parametros": {"temas": ["Atendimento no WhatsApp", "Agenda <b>cheia</b>"], "duracao": 30, "publicar": true}, "duracoes": [15, 30, 45, 60]}, {"id": "a2", "nome": "Artigo do blog", "tipo": "artigo", "tipo_nome": "Artigo do blog", "agenda": "cron 0 9 * * 2", "agenda_frase": "Toda terça, 9h", "quando": {"modo": "semana", "dias": [2], "hora": "09:00"}, "proxima": "2026-12-01T09:00:00-03:00", "ativo": true, "ultimo_status": "nunca", "parametros": {"tema": "", "publicar": false}}, {"id": "a3", "nome": "Previsão do tempo", "tipo": "pergunta", "tipo_nome": "Pergunta ao Zé", "agenda": "a cada 1d", "agenda_frase": "Todo dia", "quando": {"modo": "intervalo", "quantos": 1, "unidade": "d"}, "proxima": "2026-11-26T08:00:00-03:00", "ativo": false, "ultimo_status": "ok", "parametros": {"texto": "Diga a previsão do tempo de hoje."}}, {"id": "a4", "nome": "Ligar para a <i>contabilidade</i>", "tipo": "ligacao", "tipo_nome": "Ligação", "agenda": "2026-11-28 10:00", "agenda_frase": "Uma vez", "quando": {"modo": "uma_vez"}, "proxima": "2026-11-28T10:00:00-03:00", "ativo": true, "ultimo_status": "nunca", "parametros": {}}],
-  "webhooks": {"url_base": "https://exemplo.trycloudflare.com", "gatilhos": [{"slug": "alertas-n8n", "nome": "Alertas n8n", "ativo": true, "modo": "avisar", "prioridade": "alta", "filtro_campo": "status", "filtro_contem": "erro,falha", "filtro_valor_min": null, "url": "https://exemplo.trycloudflare.com/webhook/alertas-n8n"}], "eventos": [{"quando": 1792011523.0, "slug": "alertas-n8n", "nome": "Alertas n8n", "modo": "avisar", "status": "avisado", "mensagem": "Webhook Alertas n8n: status: erro", "motivo": ""}]},
-  "cerebro": {
-   "via": {
-    "ligada": false,
-    "quando": "live",
-    "motor": "plano",
-    "modelo": "claude-sonnet-5-5",
-    "endereco": "",
-    "raciocinio": "low"
-   },
-   "ativa": false,
-   "motores": [
-    {
-     "id": "contas",
-     "nome": "Exemplo",
-     "detalhe": "Exemplo",
-     "modelo": ""
-    },
-    {
-     "id": "codex",
-     "nome": "Exemplo",
-     "detalhe": "Exemplo",
-     "modelo": ""
-    }
-   ],
-   "listas": {
-    "plano": [
-     {
-      "id": "claude-fable-5-1",
-      "nome": "Exemplo"
-     },
-     {
-      "id": "claude-opus-5-5",
-      "nome": "Exemplo"
-     }
-    ],
-    "codex": [
-     {
-      "id": "gpt-6.1-sol",
-      "nome": "Exemplo"
-     },
-     {
-      "id": "gpt-6-astra",
-      "nome": "Exemplo"
-     }
-    ],
-    "anthropic": [
-     {
-      "id": "claude-fable-5-1",
-      "nome": "Exemplo"
-     },
-     {
-      "id": "claude-opus-5-5",
-      "nome": "Exemplo"
-     }
-    ],
-    "omniroute": []
-   },
-   "chaves": {
-    "contas": {
-     "usa": false
-    },
-    "codex": {
-     "usa": false
-    },
-    "plano": {
-     "usa": false
-    },
-    "openai": {
-     "usa": true,
-     "tem": false,
-     "origem": "painel",
-     "fim": ""
-    },
-    "anthropic": {
-     "usa": true,
-     "tem": false,
-     "origem": "painel",
-     "fim": ""
-    },
-    "openrouter": {
-     "usa": true,
-     "tem": false,
-     "origem": "painel",
-     "fim": ""
-    },
-    "ponte": {
-     "usa": true,
-     "tem": false,
-     "origem": "painel",
-     "fim": ""
-    },
-    "omniroute": {
-     "usa": false
-    }
-   },
-   "completo": {
-    "provedor": "claude",
-    "modelo": "claude-sonnet-5-5",
-    "modelos": [
-     {
-      "id": "claude-fable-5-1",
-      "nome": "Exemplo"
-     },
-     {
-      "id": "claude-opus-5-5",
-      "nome": "Exemplo"
-     }
-    ],
-    "omniroute": {
-     "endereco": "https://exemplo.invalid",
-     "tem_chave": false
-    }
-   },
-   "agentes": [
-    {
-     "id": "claude",
-     "nome": "Exemplo",
-     "disponivel": true
-    },
-    {
-     "id": "codex",
-     "nome": "Exemplo",
-     "disponivel": true
-    }
-   ],
-   "sessoes": {
-    "agentes": [
-     {
-      "id": "claude",
-      "nome": "Exemplo",
-      "disponivel": true
-     },
-     {
-      "id": "codex",
-      "nome": "Exemplo",
-      "disponivel": true
-     }
-    ],
-    "total": 6
-   }
-  },
-  "conectores": {
-   "conectores": [
-    {
-     "nome": "crm",
-     "origem": "painel",
-     "tipo": "http",
-     "comando": "",
-     "argumentos": [],
-     "url": "https://mcp.exemplo.com/mcp",
-     "ambiente": [],
-     "cabecalhos": {
-      "Authorization": "CRM_TOKEN"
-     },
-     "livres": [
-      "buscar_contatos"
-     ],
-     "bloqueadas": [],
-     "projetos": [
-      "loja"
-     ],
-     "ligado": true,
-     "segredos": {
-      "CRM_TOKEN": false
-     },
-     "oauth": false,
-     "conectado": false,
-     "app_proprio": false,
-     "conversa": false
-    },
-    {
-     "nome": "notion",
-     "origem": "painel",
-     "tipo": "http",
-     "comando": "",
-     "argumentos": [],
-     "url": "https://mcp.notion.com/mcp",
-     "ambiente": [],
-     "cabecalhos": {},
-     "livres": [],
-     "bloqueadas": [],
-     "projetos": [],
-     "oauth": true,
-     "conectado": false,
-     "ligado": true,
-     "segredos": {},
-     "app_proprio": false,
-     "conversa": true
-    }
-   ],
-   "pendente": false
-  },
-  "configuracao": {
-   "feita": true,
-   "perfil": {
-    "nome": "Exemplo",
-    "sobre": "Exemplo",
-    "fuso": ""
-   },
-   "fuso_sistema": "America/Sao_Paulo",
-   "fusos": [
-    "America/Sao_Paulo",
-    "UTC"
-   ],
-   "acesso": {
-    "metodo": "login",
-    "origem": "agente",
-    "fim": ""
-   },
-   "agentes": [
-    {
-     "id": "claude",
-     "nome": "Exemplo",
-     "instalado": true,
-     "logado": true,
-     "entrar": "claude"
-    },
-    {
-     "id": "codex",
-     "nome": "Exemplo",
-     "instalado": true,
-     "logado": true,
-     "entrar": "Exemplo"
-    }
-   ],
-   "chave_anthropic": "https://exemplo.invalid",
-   "chave_openai": "https://exemplo.invalid",
-   "openai_salva": true
-  },
-  "contas": {
-   "agentes": [
-    {
-     "id": "claude",
-     "nome": "Exemplo",
-     "instalado": true,
-     "em_uso": "Exemplo",
-     "contas": [
-      {
-       "id": "Exemplo",
-       "nome": "Exemplo",
-       "padrao": true,
-       "comando": "claude",
-       "logado": true,
-       "email": "Exemplo",
-       "plano": ""
-      },
-      {
-       "id": "Exemplo-provedor",
-       "nome": "DeepSeek",
-       "padrao": false,
-       "provedor": "deepseek",
-       "comando": "",
-       "logado": true,
-       "email": "",
-       "plano": "DeepSeek · chave de API"
-      }
-     ],
-     "provedores": [
-      {
-       "id": "deepseek",
-       "nome": "DeepSeek",
-       "criar_chave": "https://platform.deepseek.com/api_keys"
-      }
-     ]
-    },
-    {
-     "id": "codex",
-     "nome": "Exemplo",
-     "instalado": true,
-     "em_uso": "Exemplo",
-     "contas": [
-      {
-       "id": "Exemplo",
-       "nome": "Exemplo",
-       "padrao": true,
-       "comando": "Exemplo",
-       "logado": true,
-       "email": "Exemplo",
-       "plano": "plus"
-      },
-      {
-       "id": "Exemplo",
-       "nome": "Exemplo",
-       "padrao": false,
-       "comando": "Exemplo",
-       "logado": true,
-       "email": "Exemplo",
-       "plano": "free"
-      }
-     ],
-     "provedores": []
-    }
-   ]
-  },
-  "conversa": {
-   "dia": "2026-11-25",
-   "itens": [],
-   "esperando": [],
-   "aprovacoes": [
-    {
-     "id": "a1",
-     "quando": "2026-10-15T09:00:00-03:00",
-     "descricao": "Exemplo"
-    }
-   ]
-  },
-  "escuta": {
-   "deepgram": {
-    "tem": true,
-    "fim": "a1b2"
-   },
-   "cadastro": "https://exemplo.invalid",
-   "ativacao": true
-  },
-  "estado": {
-   "ze": "ativo",
-   "cerebro": {
-    "provedor": "claude",
-    "modelo": "claude-sonnet-5-5"
-   },
-   "via_rapida": {
-    "ativa": false,
-    "motor": "plano",
-    "modelo": "claude-sonnet-5-5"
-   },
-   "consumo": "Exemplo",
-   "latencia": [],
-   "foco": "Exemplo",
-   "tela_ts": 1791929788.8202186,
-   "modo_fala": "live",
-   "escuta": {
-    "modo": "sempre",
-    "janela": true
-   },
-   "chamado": "botao",
-   "espera": "normal",
-   "whatsapp": {
-    "ligado": true,
-    "disponivel": true
-   },
-   "voz_remota": {
-    "conectada": false
-   },
-   "manutencao": {
-    "ligada": true,
-    "aguardando": false
-   },
-   "tela": null,
-   "inicio": 1,
-   "atualizacao": null,
-   "versao": {
-    "disponivel": true,
-    "rodando": false
-   },
-   "modulos": {
-    "atendimento": true,
-    "empresas": true,
-    "marketing": true,
-    "prospeccao": true,
-    "imersao": true,
-    "projetos3d": true,
-    "dispositivos": true
-   }
-  },
-  "foco": {
-   "atual": {
-    "id": "frente-exemplo-2",
-    "titulo": "Exemplo",
-    "proximo_passo": "Exemplo",
-    "bloqueio": "",
-    "projeto": "",
-    "mexida": "Exemplo"
-   },
-   "ativas": [
-    {
-     "id": "frente-exemplo",
-     "titulo": "Exemplo",
-     "proximo_passo": "",
-     "bloqueio": "",
-     "projeto": "",
-     "mexida": "Exemplo"
-    }
-   ],
-   "travadas": [],
-   "pausadas": [],
-   "ideias": [
-    {
-     "id": "frente-exemplo-4",
-     "titulo": "Exemplo",
-     "proximo_passo": "",
-     "bloqueio": "",
-     "projeto": "",
-     "mexida": "Exemplo"
-    },
-    {
-     "id": "frente-exemplo-3",
-     "titulo": "Exemplo",
-     "proximo_passo": "",
-     "bloqueio": "",
-     "projeto": "",
-     "mexida": "Exemplo"
-    }
-   ],
-   "concluidas_hoje": 0,
-   "limite": 3
-  },
-  "inicio": {
-   "ze": "ativo",
-   "foco": {
-    "titulo": "Exemplo",
-    "passo": "Exemplo"
-   },
-   "sessoes": {
-    "total": 6,
-    "trabalhando": [
-     "Exemplo"
-    ]
-   },
-   "proximas": [],
-   "hoje": {
-    "respostas": 0,
-    "tokens_mil": 0,
-    "voz_s": null
-   },
-   "saudacao": "Boa tarde.",
-   "chamado": "voz",
-   "precisa": [
-    {
-     "id": "aprovacao:a1",
-     "secao": "conversa",
-     "area": "WhatsApp",
-     "titulo": "Aprovação pendente",
-     "detalhe": "Enviar o orçamento para Carlos Lima",
-     "quando": 1795622160,
-     "nivel": "alerta",
-     "acao": "Aprovar",
-     "link": "#inicio",
-     "aprovacao": "a1"
-    },
-    {
-     "id": "lead:l1",
-     "secao": "atendimento",
-     "area": "WhatsApp",
-     "titulo": "Responder Ana Ribeiro",
-     "detalhe": "“Vocês fazem orçamento para sábado?”",
-     "quando": 1795622280,
-     "nivel": "alerta",
-     "acao": "Responder",
-     "link": "#atendimento",
-     "aprovacao": ""
-    },
-    {
-     "id": "prospeccao:p1",
-     "secao": "prospeccao",
-     "area": "Prospecção",
-     "titulo": "Aprovar a mensagem para Imobiliária Centro",
-     "detalhe": "Nota 78",
-     "quando": 1795618800,
-     "nivel": "info",
-     "acao": "Revisar",
-     "link": "#prospeccao",
-     "aprovacao": ""
-    },
-    {
-     "id": "video:v1",
-     "secao": "marketing",
-     "area": "Marketing",
-     "titulo": "Revisar o vídeo",
-     "detalhe": "3 sinais de que a clínica perde pacientes",
-     "quando": 1795608000,
-     "nivel": "info",
-     "acao": "Assistir",
-     "link": "#marketing",
-     "aprovacao": ""
-    }
-   ],
-   "agora": [
-    {
-     "secao": "sessoes",
-     "titulo": "Sessão Exemplo",
-     "detalhe": "Escrevendo os testes",
-     "vivo": true
-    },
-    {
-     "secao": "marketing",
-     "titulo": "Criando o vídeo: Agenda cheia",
-     "detalhe": "Cena 3 de 5",
-     "vivo": true
-    },
-    {
-     "secao": "prospeccao",
-     "titulo": "Próxima mensagem da prospecção",
-     "detalhe": "1 de 2 hoje",
-     "hora": "Hoje, 14:20"
-    }
-   ]
-  },
-  "precisa": {
-   "itens": [
-    {
-     "id": "aprovacao:a1",
-     "secao": "conversa",
-     "area": "WhatsApp",
-     "titulo": "Aprovação pendente",
-     "detalhe": "Enviar o orçamento para Carlos Lima",
-     "quando": 1795622160,
-     "nivel": "alerta",
-     "acao": "Aprovar",
-     "link": "#inicio",
-     "aprovacao": "a1",
-     "chave": "a1b2c3d4e5f60718",
-     "novo": true,
-     "lido": false
-    },
-    {
-     "id": "lead:l1",
-     "secao": "atendimento",
-     "area": "WhatsApp",
-     "titulo": "Responder Ana Ribeiro",
-     "detalhe": "“Vocês fazem orçamento para sábado?”",
-     "quando": 1795622280,
-     "nivel": "alerta",
-     "acao": "Responder",
-     "link": "#atendimento",
-     "aprovacao": "",
-     "chave": "b1b2c3d4e5f60718",
-     "novo": false,
-     "lido": false
-    },
-    {
-     "id": "prospeccao:p1",
-     "secao": "prospeccao",
-     "area": "Prospecção",
-     "titulo": "Aprovar a mensagem para Imobiliária Centro",
-     "detalhe": "Nota 78",
-     "quando": 1795618800,
-     "nivel": "info",
-     "acao": "Revisar",
-     "link": "#prospeccao",
-     "aprovacao": "",
-     "chave": "c1b2c3d4e5f60718",
-     "novo": false,
-     "lido": true
-    },
-    {
-     "id": "video:v1",
-     "secao": "marketing",
-     "area": "Marketing",
-     "titulo": "Revisar o vídeo",
-     "detalhe": "3 sinais de que a clínica perde pacientes",
-     "quando": 1795608000,
-     "nivel": "info",
-     "acao": "Assistir",
-     "link": "#marketing",
-     "aprovacao": "",
-     "chave": "d1b2c3d4e5f60718",
-     "novo": false,
-     "lido": true
-    }
-   ],
-   "avisos": [
-    {
-     "quando": "2026-11-25T13:40:00-03:00",
-     "texto": "O vídeo da semana está pronto para revisar.",
-     "chave": "e1b2c3d4e5f60718",
-     "novo": true,
-     "lido": false
-    },
-    {
-     "quando": "2026-11-24T18:05:00-03:00",
-     "texto": "A sessão Site terminou.",
-     "chave": "f1b2c3d4e5f60718",
-     "novo": false,
-     "lido": true
-    }
-   ],
-   "novos": 2
-  },
-  "memoria": {
-   "usuario": [],
-   "jarvis": [
-    "Exemplo"
-   ],
-   "limites": {
-    "usuario": 2000,
-    "jarvis": 2500
-   },
-   "aprendidas": {
-    "usuario": [],
-    "jarvis": [
-     "Exemplo"
-    ]
-   },
-   "sugestoes": [
-    {
-     "id": "Exemplo",
-     "tipo": "memoria",
-     "resumo": "Exemplo"
-    },
-    {
-     "id": "a1b2c3",
-     "tipo": "skill",
-     "resumo": "Exemplo"
-    }
-   ],
-   "projetos": {
-    "ativa": true,
-    "paginas": 104
-   }
-  },
-  "sessoes/protecao": {
-    "disponivel": true
-  },
-  "pastas": [
-   "/home/exemplo/projeto",
-   "/home/exemplo/projeto"
-  ],
-  "remoto": {
-   "instalado": false,
-   "conectado": false,
-   "nome": "",
-   "ip": "",
-   "ativo": false,
-   "firewall": "",
-   "casa": "",
-   "endereco": "",
-   "senha": true,
-   "codigo": true,
-   "aparelhos": 2,
-   "lista": [
-    {
-     "id": "0123456789abcdef",
-     "aparelho": "Exemplo",
-     "origem": "Exemplo",
-     "desde": 1791953347.9587748
-    },
-    {
-     "id": "fedcba9876543210",
-     "aparelho": "Exemplo",
-     "origem": "Exemplo",
-     "desde": 1791952300.5785968
-    }
-   ],
-   "tunel": {
-    "ativo": true,
-    "endereco": "https://exemplo.invalid",
-    "qr": "Exemplo",
-    "fixo": "",
-    "porta": 8796
-   },
-   "app_voz": [
-    {
-     "id": "a1b2c3d4",
-     "nome": "Android · Zé Voz",
-     "desde": 1791990000.0,
-     "uso": 1792000000.0
-    }
-   ]
-  },
-  "sessoes": [
-   {
-    "id": "sessao1",
-    "nome": "Projeto 1",
-    "pasta": "/home/exemplo/projeto",
-    "motor": "claude",
-    "agente": "Exemplo",
-    "conta": "Principal",
-    "modelo": "",
-    "modelos": [
-     {
-      "id": "claude-fable-5-1",
-      "nome": "Exemplo"
-     },
-     {
-      "id": "claude-opus-5-5",
-      "nome": "Exemplo"
-     }
-    ],
-    "esforco": "",
-    "isolada": false,
-    "branch": "",
-    "melhorias": false,
-    "estado": "trabalhando",
-    "conta_id": "principal",
-    "limite": false,
-    "interrompida": "",
-    "resumo": "",
-    "atualizada": "2026-10-14T13:11:42-03:00"
-   },
-   {
-    "id": "sessao2",
-    "nome": "Projeto 2",
-    "pasta": "/home/exemplo/projeto",
-    "motor": "claude",
-    "agente": "Exemplo",
-    "conta": "Principal",
-    "modelo": "",
-    "modelos": [
-     {
-      "id": "claude-fable-5-1",
-      "nome": "Exemplo"
-     },
-     {
-      "id": "claude-opus-5-5",
-      "nome": "Exemplo"
-     }
-    ],
-    "esforco": "",
-    "isolada": false,
-    "branch": "",
-    "melhorias": false,
-    "estado": "parada",
-    "conta_id": "principal",
-    "limite": false,
-    "interrompida": "",
-    "resumo": "Exemplo",
-    "atualizada": "2026-10-14T03:01:24-03:00"
-   }
-  ],
-  "skills": [
-   {
-    "nome": "skill-exemplo",
-    "descricao": "Exemplo",
-    "ligada": true,
-    "sessoes": false,
-    "usos": 2
-   },
-   {
-    "nome": "skill-exemplo-2",
-    "descricao": "Exemplo",
-    "ligada": true,
-    "sessoes": true,
-    "usos": 0
-   }
-  ],
-  "skills/sugeridas": [
-   {
-    "nome": "codebase-exploration",
-    "descricao": "Entender a estrutura e as convenções de um repositório antes de implementar uma tarefa."
-   }
-  ],
-  "skills/agentes": [
-   {
-    "agente": "claude",
-    "nome": "skill-exemplo-4",
-    "descricao": "Exemplo"
-   },
-   {
-    "agente": "claude",
-    "nome": "skill-exemplo-3",
-    "descricao": "Exemplo"
-   }
-  ],
-  "atualizacoes": {
-   "canal": "desenvolvimento",
-   "ultima": {
-    "canal": "desenvolvimento",
-    "instalada": "0.1.0 (v0.1.0-12-gabc1234)",
-    "destino": "origin/master",
-    "alvo": "def5678def56",
-    "disponivel": true,
-    "motivo": "",
-    "texto": "Há 3 mudanças novas no código em desenvolvimento.",
-    "mudancas": 3,
-    "novidades": [
-     "Atualizações pelo painel: procurar, escolher o canal e atualizar com um clique.",
-     "Documentos antigos revisados."
-    ],
-    "mais": 0,
-    "procurado": 1792000000.0
-   },
-   "resultado": {
-    "estado": "ok",
-    "canal": "desenvolvimento",
-    "inicio": 1791990000.0,
-    "fim": 1791990060.0,
-    "de": "0.1.0 (v0.1.0-9-g1111111)",
-    "para": "0.1.0 (v0.1.0-12-gabc1234)",
-    "registro": "Atualizando 1111111 → origin/master (3 mudanças):\nAtualizado para origin/master. O painel respondeu.",
-    "rodando": false,
-    "texto": "Atualizei o Zé para 0.1.0 (v0.1.0-12-gabc1234)."
-   }
-  },
-  "sintese": {
-   "motor": "fish",
-   "erro": "",
-   "provedores": {
-    "elevenlabs": {
-     "titulo": "ElevenLabs",
-     "descricao": "Voz natural, na nuvem. Paga por caractere.",
-     "cadastro": "https://exemplo.invalid",
-     "chave": {
-      "tem": false,
-      "fim": ""
-     },
-     "voz": "",
-     "nome": "",
-     "caracteres_hoje": 0,
-     "vozes": [],
-     "conta": ""
-    },
-    "fish": {
-     "titulo": "Fish Audio",
-     "descricao": "Voz natural, na nuvem. Tem modelo grátis.",
-     "cadastro": "https://exemplo.invalid",
-     "chave": {
-      "tem": true,
-      "fim": "c3d4"
-     },
-     "voz": "voz-exemplo-1",
-     "nome": "Exemplo",
-     "caracteres_hoje": 1234,
-     "vozes": [
-      {
-       "id": "voz-exemplo-1",
-       "nome": "Exemplo",
-       "detalhe": "sua"
-      },
-      {
-       "id": "voz-exemplo-2",
-       "nome": "Outra",
-       "detalhe": ""
-      }
-     ],
-     "conta": "Saldo de API: US$ 3,20 · S2.1 Pro."
-    }
-   }
-  },
-  "autoconhecimento": {
-   "agora": {
-    "quem_responde": "Quem responde é o cérebro completo: Exemplo, com o Modelo Exemplo.",
-    "cerebro": "Exemplo, com o Modelo Exemplo",
-    "modelo": "Modelo Exemplo",
-    "provedor": "Exemplo",
-    "reserva": "Exemplo",
-    "rapidas": "Exemplo, com o Modelo Rápido, sempre",
-    "rapidas_agora": false,
-    "modelo_das_rapidas": "Modelo Rápido",
-    "voz": "Exemplo",
-    "escuta": "Exemplo",
-    "live": "Exemplo",
-    "modo": "Normal",
-    "ativacao": "Exemplo",
-    "espera": "Exemplo",
-    "maquina": "este computador (Linux)",
-    "versao": "0.0.0"
-   },
-   "capacidades": {
-    "ferramentas": 2,
-    "grupos": [
-     {
-      "chave": "sessoes",
-      "nome": "Sessões de código",
-      "faz": "abre, acompanha e conduz sessões com os agentes",
-      "ferramentas": [
-       "sessoes_listar",
-       "sessao_criar"
       ],
-      "livres": 1
-     }
+      "erro_janelas": "",
+      "historico": []
+    },
+    "cofre": [],
+    "orcamento": {
+      "mes": "2026-12",
+      "custo_usd": 0.0,
+      "custo_api_usd": 0.0,
+      "teto_mensal_usd": 0.0,
+      "aviso_pct": 80,
+      "atingido": false
+    },
+    "modulos": {
+      "modo": "auto",
+      "servidor": false,
+      "ativos": {
+        "atendimento": true,
+        "empresas": true,
+        "marketing": true,
+        "prospeccao": true,
+        "imersao": true,
+        "projetos3d": true,
+        "dispositivos": true
+      },
+      "perfil_atual": "completo",
+      "perfis": [
+        {
+          "id": "pessoal",
+          "nome": "Pessoal & Código",
+          "descricao": "Só o núcleo: voz, chat, sessões de código, navegador, automações e memória.",
+          "modulos": [],
+          "ativo": false
+        },
+        {
+          "id": "mensageiros",
+          "nome": "Pessoal + Mensageiros",
+          "descricao": "Núcleo com WhatsApp e Instagram para atendimento e avisos.",
+          "modulos": [
+            "atendimento"
+          ],
+          "ativo": false
+        },
+        {
+          "id": "empresas",
+          "nome": "Empresas & Agência",
+          "descricao": "Núcleo com redes sociais, gestão de empresas, grupos, memória isolada e áudio.",
+          "modulos": [
+            "atendimento",
+            "empresas"
+          ],
+          "ativo": false
+        },
+        {
+          "id": "completo",
+          "nome": "Completo",
+          "descricao": "Todos os módulos compatíveis com este ambiente.",
+          "modulos": [
+            "atendimento",
+            "empresas",
+            "marketing",
+            "prospeccao",
+            "imersao",
+            "projetos3d",
+            "dispositivos"
+          ],
+          "ativo": true
+        }
+      ],
+      "itens": [
+        {
+          "id": "atendimento",
+          "nome": "Redes sociais",
+          "descricao": "WhatsApp conectado, atendimento automático e Instagram.",
+          "ativo": true,
+          "so_pc": false
+        },
+        {
+          "id": "empresas",
+          "nome": "Empresas",
+          "descricao": "Grupos de WhatsApp e Telegram, vitrines, memória isolada e resposta em áudio.",
+          "ativo": true,
+          "so_pc": false
+        },
+        {
+          "id": "marketing",
+          "nome": "Marketing",
+          "descricao": "Site, blog, posts, vídeos e métricas do Instagram.",
+          "ativo": true,
+          "so_pc": false
+        },
+        {
+          "id": "prospeccao",
+          "nome": "Prospecção",
+          "descricao": "Busca de empresas, qualificação e envio pelo WhatsApp.",
+          "ativo": true,
+          "so_pc": false
+        },
+        {
+          "id": "imersao",
+          "nome": "Imersão 3D",
+          "descricao": "Avatar holográfico, cenas 3D e controle por gestos.",
+          "ativo": true,
+          "so_pc": false
+        },
+        {
+          "id": "projetos3d",
+          "nome": "Projetos 3D",
+          "descricao": "Peças 3D, fatiamento e impressão.",
+          "ativo": true,
+          "so_pc": true
+        },
+        {
+          "id": "dispositivos",
+          "nome": "Dispositivos",
+          "descricao": "Aparelhos da rede local (câmera, impressora e TV).",
+          "ativo": true,
+          "so_pc": true
+        }
+      ]
+    },
+    "roteiros": [
+      {
+        "nome": "distancia-no-maps",
+        "titulo": "Distância no Maps",
+        "quando": "Quando eu pedir a distância entre duas cidades.",
+        "valores": [
+          {
+            "chave": "origem",
+            "rotulo": "Origem",
+            "exemplo": "Caruaru"
+          },
+          {
+            "chave": "destino",
+            "rotulo": "Destino",
+            "exemplo": "Recife"
+          }
+        ],
+        "passos": [
+          "Abrir google.com/maps",
+          "Clicar em \"Rotas\"",
+          "Digitar \"{origem}\" em \"Ponto de partida\"",
+          "Digitar \"{destino}\" em \"Destino\"",
+          "Apertar Enter"
+        ],
+        "pronto": "A rota aparece com a distância em km.",
+        "ligada": true,
+        "usos": 4,
+        "tokens_gravar": 21400
+      }
+    ],
+    "prospeccao": {
+      "config": {
+        "ligada": true,
+        "sozinho": false,
+        "cidade": "Caruaru, PE",
+        "ramos": [
+          "clínica odontológica",
+          "imobiliária"
+        ],
+        "oferta": "Automação de atendimento no WhatsApp.",
+        "por_dia": 2,
+        "convite": "um diagnóstico gratuito de 20 minutos",
+        "link": "https://calendar.app.google/exemplo",
+        "link_na_mensagem": true,
+        "vagas": "5 diagnósticos por mês"
+      },
+      "apify": true,
+      "obter_chave": "https://console.apify.com/settings/integrations",
+      "hoje": {
+        "enviadas": 1,
+        "limite": 2
+      },
+      "proximo": "Hoje, 14:20",
+      "horario": "Dias úteis, das 9h às 17h",
+      "contagem": {
+        "nova": 0,
+        "aprovar": 1,
+        "fila": 1,
+        "enviada": 20,
+        "respondeu": 1,
+        "reuniao": 0,
+        "sem_interesse": 3,
+        "descartada": 14
+      },
+      "aguardando": [
+        {
+          "id": "a2",
+          "nome": "Imobiliária Centro",
+          "status": "aprovar",
+          "rotulo": "Aguardando aprovação",
+          "motivo": "",
+          "ramo": "Dentista",
+          "dono": "",
+          "cargo": "",
+          "telefones": [
+            {
+              "numero": "5581999887766",
+              "origem": "Receita"
+            }
+          ],
+          "nota": 78,
+          "sinal": "Clientes reclamam da demora no WhatsApp.",
+          "mensagem": "Oi, Carlos, tudo bem?",
+          "link": "https://maps.google.com/?cid=1",
+          "cnpj": "11.222.333/0001-81",
+          "enviado": 0,
+          "resposta": "",
+          "erro": "",
+          "atualizado": 1795000000
+        }
+      ],
+      "erro": "",
+      "ocupado": false,
+      "grupos": [
+        {
+          "ramo": "Clínica odontológica",
+          "total": 24,
+          "contagem": {
+            "enviada": 20,
+            "respondeu": 1,
+            "sem_interesse": 2,
+            "fila": 1
+          },
+          "empresas": [
+            {
+              "id": "a3",
+              "nome": "Sorrir Clínica",
+              "status": "respondeu",
+              "rotulo": "Respondeu",
+              "telefone": "5581999887766",
+              "resposta": "Pode falar, <b>quem é</b>?",
+              "erro": ""
+            },
+            {
+              "id": "a5",
+              "nome": "Odonto Vida",
+              "status": "fila",
+              "rotulo": "Na fila de envio",
+              "telefone": "558137210000",
+              "resposta": "",
+              "erro": "WhatsApp desconectado."
+            },
+            {
+              "id": "a1",
+              "nome": "Clínica Sorriso Perfeito <img src=x onerror=alert(1)>",
+              "status": "enviada",
+              "rotulo": "Enviada",
+              "telefone": "5581999887766",
+              "resposta": "",
+              "erro": ""
+            }
+          ]
+        },
+        {
+          "ramo": "Imobiliária",
+          "total": 1,
+          "contagem": {
+            "sem_interesse": 1
+          },
+          "empresas": [
+            {
+              "id": "a6",
+              "nome": "Imobiliária Norte",
+              "status": "sem_interesse",
+              "rotulo": "Sem interesse",
+              "telefone": "",
+              "resposta": "Não tenho interesse.",
+              "erro": ""
+            }
+          ]
+        }
+      ],
+      "descartadas": 14
+    },
+    "empresas": {
+      "empresas": [
+        {
+          "id": "padaria",
+          "nome": "Padaria",
+          "grupo": "120363000000000001@g.us",
+          "grupo_nome": "Padaria — equipe",
+          "pasta": "~/projetos/padaria",
+          "ligada": true,
+          "criada": "2026-11-18T14:00:00-03:00",
+          "limite_tokens_mes": 500000,
+          "motor": "antigravity",
+          "modelo": "",
+          "grupos": [
+            {
+              "id": "financeiro",
+              "chat": "120363000000000001@g.us",
+              "nome": "Padaria — equipe",
+              "area": "Financeiro",
+              "canal": "whatsapp",
+              "instrucoes": "",
+              "modo": "leitura_conectores",
+              "conectores": [
+                "n8n-padaria"
+              ],
+              "apps": [
+                "notion"
+              ],
+              "limite_tokens_dia": 50000,
+              "limite_tokens_mes": 250000,
+              "limite_hora": 20,
+              "acao_limite": "bloquear",
+              "autorizados": [],
+              "ligado": true,
+              "consumo": {
+                "dia": "2026-12-10",
+                "mes": "2026-12",
+                "turnos_dia": 2,
+                "turnos_mes": 12,
+                "tokens_efetivos_dia": 4200,
+                "tokens_efetivos_mes": 42000,
+                "tokens_totais_dia": 12000,
+                "tokens_totais_mes": 120000,
+                "custo_usd_dia": 0.02,
+                "custo_usd_mes": 0.18,
+                "bloqueios_mes": 0
+              }
+            }
+          ],
+          "consumo": {
+            "dia": "2026-12-10",
+            "mes": "2026-12",
+            "turnos_dia": 2,
+            "turnos_mes": 12,
+            "tokens_efetivos_dia": 4200,
+            "tokens_efetivos_mes": 42000,
+            "tokens_totais_dia": 12000,
+            "tokens_totais_mes": 120000,
+            "custo_usd_dia": 0.02,
+            "custo_usd_mes": 0.18,
+            "bloqueios_mes": 0
+          },
+          "recursos": {
+            "conectores": [
+              {
+                "id": "n8n-padaria",
+                "livres": 3
+              }
+            ],
+            "apps": [
+              {
+                "id": "notion",
+                "nome": "Notion"
+              }
+            ]
+          },
+          "vitrine": "~/.local/share/zervis/empresas/padaria/vitrine",
+          "publicados": 2,
+          "sobre": "Abrimos das 6h às 20h."
+        }
+      ],
+      "pastas": [
+        "~/projetos/padaria"
+      ],
+      "motores": [
+        {
+          "titulo": "Antigravity · conta Google",
+          "itens": [
+            {
+              "valor": "antigravity|",
+              "nome": "Automático (Sonnet)",
+              "detalhe": "Conta Google."
+            }
+          ]
+        }
+      ],
+      "aprovacoes": []
+    },
+    "telegram": {
+      "configurado": false,
+      "ativo": false,
+      "rodando": false,
+      "bot_username": "",
+      "bot_nome": "",
+      "chats_pessoais": [],
+      "grupos_vistos": [],
+      "pendentes": []
+    },
+    "marketing/metricas": {
+      "configurado": true,
+      "conta": "ze-metricas@exemplo.iam.gserviceaccount.com",
+      "dias": 28,
+      "busca": {
+        "site": "sc-domain:exemplo.com.br",
+        "dias": 28,
+        "cliques": 42,
+        "impressoes": 1830,
+        "ctr": 2.3,
+        "posicao": 14.6,
+        "por": "buscas",
+        "linhas": [
+          {
+            "nome": "automação de processos",
+            "cliques": 12,
+            "impressoes": 340,
+            "posicao": 8.2
+          }
+        ]
+      },
+      "visitas": {
+        "dias": 28,
+        "blog": false,
+        "visitantes": 310,
+        "visitas": 402,
+        "visualizacoes": 960,
+        "tempo_medio_s": 74,
+        "por": "paginas",
+        "linhas": [
+          {
+            "nome": "/blog/exemplo",
+            "titulo": "Exemplo",
+            "visualizacoes": 120,
+            "visitantes": 98,
+            "tempo_medio_s": 95
+          }
+        ]
+      }
+    },
+    "marketing/prs": [
+      {
+        "numero": 3,
+        "titulo": "blog: Exemplo",
+        "endereco": "https://github.com/exemplo/site/pull/3"
+      }
+    ],
+    "marketing": {
+      "site": {
+        "estado": "Configurado",
+        "configurado": true,
+        "blog": true,
+        "pasta": "/home/exemplo/site",
+        "base": "main"
+      },
+      "artigos": [
+        {
+          "slug": "exemplo",
+          "titulo": "Exemplo",
+          "categoria": "ia-aplicada",
+          "data": "2026-11-20",
+          "estado": "Rascunho"
+        }
+      ],
+      "categorias": {
+        "ia-aplicada": 1
+      },
+      "pedidos": [
+        {
+          "id": "a1b2c3d4",
+          "nome": "Blog · Exemplo",
+          "estado": "parada",
+          "pr": "https://github.com/exemplo/site/pull/3",
+          "publicando": false
+        }
+      ],
+      "posts": [
+        {
+          "id": "b1c2d3e4",
+          "tema": "Exemplo",
+          "artigo": "",
+          "estado": "rascunho",
+          "erro": "",
+          "legenda": "Exemplo",
+          "chamada": "Exemplo",
+          "permalink": "",
+          "criado": 1794600000,
+          "slides": 5
+        }
+      ],
+      "marca": {
+        "paleta": "site",
+        "cores": {},
+        "atual": {
+          "fundo": "#111114",
+          "superficie": "#1b1b20",
+          "texto": "#f4f4f6",
+          "suave": "#a3a3ad",
+          "destaque": "#4f8cff",
+          "destaque2": "#8b5cf6"
+        },
+        "site": {
+          "fundo": "#111114",
+          "superficie": "#1b1b20",
+          "texto": "#f4f4f6",
+          "suave": "#a3a3ad",
+          "destaque": "#4f8cff",
+          "destaque2": "#8b5cf6"
+        },
+        "declarada": true,
+        "instagram": true,
+        "publicavel": true
+      },
+      "comentarios": {
+        "direct": {
+          "ligado": true,
+          "link": "https://calendar.app.google/exemplo",
+          "como": "Seu objetivo é um só: levar a pessoa a marcar uma conversa.",
+          "contatos": [
+            {
+              "usuario": "cliente.exemplo",
+              "etapa": "link enviado",
+              "resumo": "Oficina, 5 pessoas, perde orçamentos à noite",
+              "motivo": "",
+              "pausado": false,
+              "respostas": 2
+            },
+            {
+              "usuario": "outro.cliente",
+              "etapa": "com você",
+              "resumo": null,
+              "motivo": "pediu o preço",
+              "pausado": true,
+              "respostas": 1
+            }
+          ]
+        },
+        "ligado": true,
+        "conectado": true,
+        "contatos": 2,
+        "recentes": [
+          {
+            "autor": "cliente.exemplo",
+            "texto": "Quero isso na minha loja",
+            "quando": 1763500000,
+            "publico": true,
+            "direct": true,
+            "erro": ""
+          }
+        ]
+      }
+    },
+    "pesquisas": {
+      "pesquisas": [
+        {
+          "id": "20261103-191500-a1b2c3",
+          "pergunta": "Quem são os concorrentes da Loja Exemplo?",
+          "em": 1793740500,
+          "tipo": "profunda",
+          "fontes": 5,
+          "sites": [
+            "exemplo.com.br",
+            "noticias.exemplo"
+          ]
+        },
+        {
+          "id": "20261102-101000-d4e5f6",
+          "pergunta": "Notícias do varejo hoje",
+          "em": 1793625000,
+          "tipo": "resumida",
+          "fontes": 2,
+          "sites": []
+        }
+      ]
+    },
+    "atendimento": {
+      "whatsapp": {
+        "estado": "conectado",
+        "numero": "Exemplo"
+      },
+      "instagram": {
+        "conectado": true,
+        "usuario": "exemplo"
+      },
+      "avisos": {
+        "ligado": true
+      },
+      "agente": {
+        "nome": "Exemplo",
+        "empresa": "Exemplo",
+        "persona": "Exemplo",
+        "conhecimento": "Exemplo",
+        "outros_arquivos": 0,
+        "passar": "reclamar",
+        "passar_padrao": "Exemplo",
+        "ligado": true,
+        "modo": "teste",
+        "numeros_teste": [
+          "Exemplo"
+        ],
+        "ligacoes": true,
+        "cerebro": {
+          "atual": "Exemplo",
+          "nome": "Exemplo",
+          "rapido": false,
+          "opcoes": [
+            {
+              "titulo": "Exemplo",
+              "itens": [
+                {
+                  "valor": "Exemplo",
+                  "nome": "Exemplo",
+                  "detalhe": "Exemplo"
+                },
+                {
+                  "valor": "Exemplo",
+                  "nome": "Exemplo",
+                  "detalhe": "Exemplo"
+                }
+              ]
+            },
+            {
+              "titulo": "Exemplo",
+              "itens": [
+                {
+                  "valor": "Exemplo",
+                  "nome": "Exemplo",
+                  "detalhe": "Exemplo"
+                },
+                {
+                  "valor": "Exemplo",
+                  "nome": "Exemplo",
+                  "detalhe": "Exemplo"
+                }
+              ]
+            }
+          ]
+        },
+        "ligacoes_falta": "",
+        "pasta": "/home/exemplo/projeto",
+        "criado": true,
+        "publicado": true,
+        "pendente": false,
+        "erro": ""
+      },
+      "pausados": [
+        {
+          "telefone": "Exemplo",
+          "nome": "Exemplo",
+          "motivo": "Exemplo",
+          "desde": 1792000396.2576635
+        }
+      ],
+      "chaves": [
+        {
+          "motor": "anthropic",
+          "nome": "Exemplo",
+          "tem": false,
+          "fim": "",
+          "origem": "painel",
+          "modelo": "Exemplo"
+        },
+        {
+          "motor": "openai",
+          "nome": "Exemplo",
+          "tem": false,
+          "fim": "",
+          "origem": "painel",
+          "modelo": "gpt-5.4-mini"
+        }
+      ],
+      "memoria": {
+        "contatos": 1,
+        "mensagens": 20,
+        "lembra": 20
+      }
+    },
+    "atividade": {
+      "itens": [
+        {
+          "quando": 1792011523.8813016,
+          "tipo": "pedido",
+          "titulo": "oi",
+          "origem": "texto",
+          "resposta": "Exemplo"
+        },
+        {
+          "quando": 1792006634.0029652,
+          "tipo": "execucao",
+          "titulo": "Exemplo",
+          "origem": "painel"
+        }
+      ],
+      "resumo": {
+        "execucao": 161,
+        "negada": 8,
+        "falha": 53,
+        "nao_entendi": 3,
+        "correcao": 0,
+        "pedido": 176
+      }
+    },
+    "atividade/missoes": {
+      "missoes": [
+        {
+          "id": "m-exemplo-1",
+          "pedido": "Listar pedidos pendentes",
+          "resposta": "Dois pedidos pendentes, total R$ 600.",
+          "quando": 1792011525.0,
+          "inicio": 1792011523.5,
+          "origem": "texto",
+          "status": "ok",
+          "duracao_ms": 1500,
+          "consumo": 1800,
+          "consumo_partes": "completo 1,8 mil",
+          "provedor": "antigravity",
+          "modelo": "gemini-4-neon-low",
+          "custo_usd": 0.0,
+          "cobranca": "assinatura",
+          "erro": "",
+          "pode_repetir": true,
+          "passos": [
+            {
+              "quando": 1792011524.0,
+              "delta_ms": 500,
+              "tipo": "execucao",
+              "titulo": "Code Mode (1 chamadas MCP)",
+              "ferramenta": "code_mode",
+              "autorizacao": "sandbox",
+              "motivo": "",
+              "erro": "",
+              "entrada": {
+                "codigo": "resultado = 600"
+              },
+              "resultado": "{\"resultado\": 600}",
+              "duracao_ms": 120
+            }
+          ]
+        }
+      ],
+      "resumo": {
+        "total": 1,
+        "ok": 1,
+        "parcial": 0,
+        "negada": 0,
+        "interrompida": 0,
+        "falha": 0,
+        "tokens_total": 1800,
+        "custo_usd_total": 0.0
+      }
+    },
+    "automacoes": [
+      {
+        "id": "a1",
+        "nome": "Reels da semana",
+        "tipo": "video",
+        "tipo_nome": "Vídeo",
+        "agenda": "cron 0 9 * * 1,3,5",
+        "agenda_frase": "Segunda, quarta e sexta, 9h",
+        "quando": {
+          "modo": "semana",
+          "dias": [
+            1,
+            3,
+            5
+          ],
+          "hora": "09:00"
+        },
+        "proxima": "2026-11-27T09:00:00-03:00",
+        "ativo": true,
+        "ultimo_status": "ok",
+        "parametros": {
+          "temas": [
+            "Atendimento no WhatsApp",
+            "Agenda <b>cheia</b>"
+          ],
+          "duracao": 30,
+          "publicar": true
+        },
+        "duracoes": [
+          15,
+          30,
+          45,
+          60
+        ]
+      },
+      {
+        "id": "a2",
+        "nome": "Artigo do blog",
+        "tipo": "artigo",
+        "tipo_nome": "Artigo do blog",
+        "agenda": "cron 0 9 * * 2",
+        "agenda_frase": "Toda terça, 9h",
+        "quando": {
+          "modo": "semana",
+          "dias": [
+            2
+          ],
+          "hora": "09:00"
+        },
+        "proxima": "2026-12-01T09:00:00-03:00",
+        "ativo": true,
+        "ultimo_status": "nunca",
+        "parametros": {
+          "tema": "",
+          "publicar": false
+        }
+      },
+      {
+        "id": "a3",
+        "nome": "Previsão do tempo",
+        "tipo": "pergunta",
+        "tipo_nome": "Pergunta ao Zé",
+        "agenda": "a cada 1d",
+        "agenda_frase": "Todo dia",
+        "quando": {
+          "modo": "intervalo",
+          "quantos": 1,
+          "unidade": "d"
+        },
+        "proxima": "2026-11-26T08:00:00-03:00",
+        "ativo": false,
+        "ultimo_status": "ok",
+        "parametros": {
+          "texto": "Diga a previsão do tempo de hoje."
+        }
+      },
+      {
+        "id": "a4",
+        "nome": "Ligar para a <i>contabilidade</i>",
+        "tipo": "ligacao",
+        "tipo_nome": "Ligação",
+        "agenda": "2026-11-28 10:00",
+        "agenda_frase": "Uma vez",
+        "quando": {
+          "modo": "uma_vez"
+        },
+        "proxima": "2026-11-28T10:00:00-03:00",
+        "ativo": true,
+        "ultimo_status": "nunca",
+        "parametros": {}
+      }
+    ],
+    "webhooks": {
+      "url_base": "https://exemplo.trycloudflare.com",
+      "gatilhos": [
+        {
+          "slug": "alertas-n8n",
+          "nome": "Alertas n8n",
+          "ativo": true,
+          "modo": "avisar",
+          "prioridade": "alta",
+          "filtro_campo": "status",
+          "filtro_contem": "erro,falha",
+          "filtro_valor_min": null,
+          "url": "https://exemplo.trycloudflare.com/webhook/alertas-n8n"
+        }
+      ],
+      "eventos": [
+        {
+          "quando": 1792011523.0,
+          "slug": "alertas-n8n",
+          "nome": "Alertas n8n",
+          "modo": "avisar",
+          "status": "avisado",
+          "mensagem": "Webhook Alertas n8n: status: erro",
+          "motivo": ""
+        }
+      ]
+    },
+    "cerebro": {
+      "via": {
+        "ligada": false,
+        "quando": "live",
+        "motor": "plano",
+        "modelo": "claude-sonnet-5-5",
+        "endereco": "",
+        "raciocinio": "low"
+      },
+      "ativa": false,
+      "motores": [
+        {
+          "id": "contas",
+          "nome": "Exemplo",
+          "detalhe": "Exemplo",
+          "modelo": ""
+        },
+        {
+          "id": "codex",
+          "nome": "Exemplo",
+          "detalhe": "Exemplo",
+          "modelo": ""
+        }
+      ],
+      "listas": {
+        "plano": [
+          {
+            "id": "claude-fable-5-1",
+            "nome": "Exemplo"
+          },
+          {
+            "id": "claude-opus-5-5",
+            "nome": "Exemplo"
+          }
+        ],
+        "codex": [
+          {
+            "id": "gpt-6.1-sol",
+            "nome": "Exemplo"
+          },
+          {
+            "id": "gpt-6-astra",
+            "nome": "Exemplo"
+          }
+        ],
+        "anthropic": [
+          {
+            "id": "claude-fable-5-1",
+            "nome": "Exemplo"
+          },
+          {
+            "id": "claude-opus-5-5",
+            "nome": "Exemplo"
+          }
+        ],
+        "omniroute": []
+      },
+      "chaves": {
+        "contas": {
+          "usa": false
+        },
+        "codex": {
+          "usa": false
+        },
+        "plano": {
+          "usa": false
+        },
+        "openai": {
+          "usa": true,
+          "tem": false,
+          "origem": "painel",
+          "fim": ""
+        },
+        "anthropic": {
+          "usa": true,
+          "tem": false,
+          "origem": "painel",
+          "fim": ""
+        },
+        "openrouter": {
+          "usa": true,
+          "tem": false,
+          "origem": "painel",
+          "fim": ""
+        },
+        "ponte": {
+          "usa": true,
+          "tem": false,
+          "origem": "painel",
+          "fim": ""
+        },
+        "omniroute": {
+          "usa": false
+        }
+      },
+      "completo": {
+        "provedor": "claude",
+        "modelo": "claude-sonnet-5-5",
+        "modelos": [
+          {
+            "id": "claude-fable-5-1",
+            "nome": "Exemplo"
+          },
+          {
+            "id": "claude-opus-5-5",
+            "nome": "Exemplo"
+          }
+        ],
+        "omniroute": {
+          "endereco": "https://exemplo.invalid",
+          "tem_chave": false
+        }
+      },
+      "agentes": [
+        {
+          "id": "claude",
+          "nome": "Exemplo",
+          "disponivel": true
+        },
+        {
+          "id": "codex",
+          "nome": "Exemplo",
+          "disponivel": true
+        }
+      ],
+      "sessoes": {
+        "agentes": [
+          {
+            "id": "claude",
+            "nome": "Exemplo",
+            "disponivel": true
+          },
+          {
+            "id": "codex",
+            "nome": "Exemplo",
+            "disponivel": true
+          }
+        ],
+        "total": 6
+      }
+    },
+    "conectores": {
+      "conectores": [
+        {
+          "nome": "crm",
+          "origem": "painel",
+          "tipo": "http",
+          "comando": "",
+          "argumentos": [],
+          "url": "https://mcp.exemplo.com/mcp",
+          "ambiente": [],
+          "cabecalhos": {
+            "Authorization": "CRM_TOKEN"
+          },
+          "livres": [
+            "buscar_contatos"
+          ],
+          "bloqueadas": [],
+          "projetos": [
+            "loja"
+          ],
+          "ligado": true,
+          "segredos": {
+            "CRM_TOKEN": false
+          },
+          "oauth": false,
+          "conectado": false,
+          "app_proprio": false,
+          "conversa": false
+        },
+        {
+          "nome": "notion",
+          "origem": "painel",
+          "tipo": "http",
+          "comando": "",
+          "argumentos": [],
+          "url": "https://mcp.notion.com/mcp",
+          "ambiente": [],
+          "cabecalhos": {},
+          "livres": [],
+          "bloqueadas": [],
+          "projetos": [],
+          "oauth": true,
+          "conectado": false,
+          "ligado": true,
+          "segredos": {},
+          "app_proprio": false,
+          "conversa": true
+        }
+      ],
+      "pendente": false
+    },
+    "configuracao": {
+      "feita": true,
+      "perfil": {
+        "nome": "Exemplo",
+        "sobre": "Exemplo",
+        "fuso": ""
+      },
+      "fuso_sistema": "America/Sao_Paulo",
+      "fusos": [
+        "America/Sao_Paulo",
+        "UTC"
+      ],
+      "acesso": {
+        "metodo": "login",
+        "origem": "agente",
+        "fim": ""
+      },
+      "agentes": [
+        {
+          "id": "claude",
+          "nome": "Exemplo",
+          "instalado": true,
+          "logado": true,
+          "entrar": "claude"
+        },
+        {
+          "id": "codex",
+          "nome": "Exemplo",
+          "instalado": true,
+          "logado": true,
+          "entrar": "Exemplo"
+        }
+      ],
+      "chave_anthropic": "https://exemplo.invalid",
+      "chave_openai": "https://exemplo.invalid",
+      "openai_salva": true
+    },
+    "contas": {
+      "agentes": [
+        {
+          "id": "claude",
+          "nome": "Exemplo",
+          "instalado": true,
+          "em_uso": "Exemplo",
+          "contas": [
+            {
+              "id": "Exemplo",
+              "nome": "Exemplo",
+              "padrao": true,
+              "comando": "claude",
+              "logado": true,
+              "email": "Exemplo",
+              "plano": ""
+            },
+            {
+              "id": "Exemplo-provedor",
+              "nome": "DeepSeek",
+              "padrao": false,
+              "provedor": "deepseek",
+              "comando": "",
+              "logado": true,
+              "email": "",
+              "plano": "DeepSeek · chave de API"
+            }
+          ],
+          "provedores": [
+            {
+              "id": "deepseek",
+              "nome": "DeepSeek",
+              "criar_chave": "https://platform.deepseek.com/api_keys"
+            }
+          ]
+        },
+        {
+          "id": "codex",
+          "nome": "Exemplo",
+          "instalado": true,
+          "em_uso": "Exemplo",
+          "contas": [
+            {
+              "id": "Exemplo",
+              "nome": "Exemplo",
+              "padrao": true,
+              "comando": "Exemplo",
+              "logado": true,
+              "email": "Exemplo",
+              "plano": "plus"
+            },
+            {
+              "id": "Exemplo",
+              "nome": "Exemplo",
+              "padrao": false,
+              "comando": "Exemplo",
+              "logado": true,
+              "email": "Exemplo",
+              "plano": "free"
+            }
+          ],
+          "provedores": []
+        }
+      ]
+    },
+    "conversa": {
+      "dia": "2026-11-25",
+      "itens": [],
+      "esperando": [],
+      "aprovacoes": [
+        {
+          "id": "a1",
+          "quando": "2026-10-15T09:00:00-03:00",
+          "descricao": "Exemplo"
+        }
+      ]
+    },
+    "escuta": {
+      "deepgram": {
+        "tem": true,
+        "fim": "a1b2"
+      },
+      "cadastro": "https://exemplo.invalid",
+      "ativacao": true
+    },
+    "estado": {
+      "ze": "ativo",
+      "cerebro": {
+        "provedor": "claude",
+        "modelo": "claude-sonnet-5-5"
+      },
+      "via_rapida": {
+        "ativa": false,
+        "motor": "plano",
+        "modelo": "claude-sonnet-5-5"
+      },
+      "consumo": "Exemplo",
+      "latencia": [],
+      "foco": "Exemplo",
+      "tela_ts": 1791929788.8202186,
+      "modo_fala": "live",
+      "escuta": {
+        "modo": "sempre",
+        "janela": true
+      },
+      "chamado": "botao",
+      "espera": "normal",
+      "whatsapp": {
+        "ligado": true,
+        "disponivel": true
+      },
+      "voz_remota": {
+        "conectada": false
+      },
+      "manutencao": {
+        "ligada": true,
+        "aguardando": false
+      },
+      "tela": null,
+      "inicio": 1,
+      "atualizacao": null,
+      "versao": {
+        "disponivel": true,
+        "rodando": false
+      },
+      "modulos": {
+        "atendimento": true,
+        "empresas": true,
+        "marketing": true,
+        "prospeccao": true,
+        "imersao": true,
+        "projetos3d": true,
+        "dispositivos": true
+      }
+    },
+    "foco": {
+      "atual": {
+        "id": "frente-exemplo-2",
+        "titulo": "Exemplo",
+        "proximo_passo": "Exemplo",
+        "bloqueio": "",
+        "projeto": "",
+        "mexida": "Exemplo"
+      },
+      "ativas": [
+        {
+          "id": "frente-exemplo",
+          "titulo": "Exemplo",
+          "proximo_passo": "",
+          "bloqueio": "",
+          "projeto": "",
+          "mexida": "Exemplo"
+        }
+      ],
+      "travadas": [],
+      "pausadas": [],
+      "ideias": [
+        {
+          "id": "frente-exemplo-4",
+          "titulo": "Exemplo",
+          "proximo_passo": "",
+          "bloqueio": "",
+          "projeto": "",
+          "mexida": "Exemplo"
+        },
+        {
+          "id": "frente-exemplo-3",
+          "titulo": "Exemplo",
+          "proximo_passo": "",
+          "bloqueio": "",
+          "projeto": "",
+          "mexida": "Exemplo"
+        }
+      ],
+      "concluidas_hoje": 0,
+      "limite": 3
+    },
+    "inicio": {
+      "ze": "ativo",
+      "foco": {
+        "titulo": "Exemplo",
+        "passo": "Exemplo"
+      },
+      "sessoes": {
+        "total": 6,
+        "trabalhando": [
+          "Exemplo"
+        ]
+      },
+      "proximas": [],
+      "hoje": {
+        "respostas": 0,
+        "tokens_mil": 0,
+        "voz_s": null
+      },
+      "saudacao": "Boa tarde.",
+      "chamado": "voz",
+      "precisa": [
+        {
+          "id": "aprovacao:a1",
+          "secao": "conversa",
+          "area": "WhatsApp",
+          "titulo": "Aprovação pendente",
+          "detalhe": "Enviar o orçamento para Carlos Lima",
+          "quando": 1795622160,
+          "nivel": "alerta",
+          "acao": "Aprovar",
+          "link": "#inicio",
+          "aprovacao": "a1"
+        },
+        {
+          "id": "lead:l1",
+          "secao": "atendimento",
+          "area": "WhatsApp",
+          "titulo": "Responder Ana Ribeiro",
+          "detalhe": "“Vocês fazem orçamento para sábado?”",
+          "quando": 1795622280,
+          "nivel": "alerta",
+          "acao": "Responder",
+          "link": "#atendimento",
+          "aprovacao": ""
+        },
+        {
+          "id": "prospeccao:p1",
+          "secao": "prospeccao",
+          "area": "Prospecção",
+          "titulo": "Aprovar a mensagem para Imobiliária Centro",
+          "detalhe": "Nota 78",
+          "quando": 1795618800,
+          "nivel": "info",
+          "acao": "Revisar",
+          "link": "#prospeccao",
+          "aprovacao": ""
+        },
+        {
+          "id": "video:v1",
+          "secao": "marketing",
+          "area": "Marketing",
+          "titulo": "Revisar o vídeo",
+          "detalhe": "3 sinais de que a clínica perde pacientes",
+          "quando": 1795608000,
+          "nivel": "info",
+          "acao": "Assistir",
+          "link": "#marketing",
+          "aprovacao": ""
+        }
+      ],
+      "agora": [
+        {
+          "secao": "sessoes",
+          "titulo": "Sessão Exemplo",
+          "detalhe": "Escrevendo os testes",
+          "vivo": true
+        },
+        {
+          "secao": "marketing",
+          "titulo": "Criando o vídeo: Agenda cheia",
+          "detalhe": "Cena 3 de 5",
+          "vivo": true
+        },
+        {
+          "secao": "prospeccao",
+          "titulo": "Próxima mensagem da prospecção",
+          "detalhe": "1 de 2 hoje",
+          "hora": "Hoje, 14:20"
+        }
+      ]
+    },
+    "precisa": {
+      "itens": [
+        {
+          "id": "aprovacao:a1",
+          "secao": "conversa",
+          "area": "WhatsApp",
+          "titulo": "Aprovação pendente",
+          "detalhe": "Enviar o orçamento para Carlos Lima",
+          "quando": 1795622160,
+          "nivel": "alerta",
+          "acao": "Aprovar",
+          "link": "#inicio",
+          "aprovacao": "a1",
+          "chave": "a1b2c3d4e5f60718",
+          "novo": true,
+          "lido": false
+        },
+        {
+          "id": "lead:l1",
+          "secao": "atendimento",
+          "area": "WhatsApp",
+          "titulo": "Responder Ana Ribeiro",
+          "detalhe": "“Vocês fazem orçamento para sábado?”",
+          "quando": 1795622280,
+          "nivel": "alerta",
+          "acao": "Responder",
+          "link": "#atendimento",
+          "aprovacao": "",
+          "chave": "b1b2c3d4e5f60718",
+          "novo": false,
+          "lido": false
+        },
+        {
+          "id": "prospeccao:p1",
+          "secao": "prospeccao",
+          "area": "Prospecção",
+          "titulo": "Aprovar a mensagem para Imobiliária Centro",
+          "detalhe": "Nota 78",
+          "quando": 1795618800,
+          "nivel": "info",
+          "acao": "Revisar",
+          "link": "#prospeccao",
+          "aprovacao": "",
+          "chave": "c1b2c3d4e5f60718",
+          "novo": false,
+          "lido": true
+        },
+        {
+          "id": "video:v1",
+          "secao": "marketing",
+          "area": "Marketing",
+          "titulo": "Revisar o vídeo",
+          "detalhe": "3 sinais de que a clínica perde pacientes",
+          "quando": 1795608000,
+          "nivel": "info",
+          "acao": "Assistir",
+          "link": "#marketing",
+          "aprovacao": "",
+          "chave": "d1b2c3d4e5f60718",
+          "novo": false,
+          "lido": true
+        }
+      ],
+      "avisos": [
+        {
+          "quando": "2026-11-25T13:40:00-03:00",
+          "texto": "O vídeo da semana está pronto para revisar.",
+          "chave": "e1b2c3d4e5f60718",
+          "novo": true,
+          "lido": false
+        },
+        {
+          "quando": "2026-11-24T18:05:00-03:00",
+          "texto": "A sessão Site terminou.",
+          "chave": "f1b2c3d4e5f60718",
+          "novo": false,
+          "lido": true
+        }
+      ],
+      "novos": 2
+    },
+    "memoria": {
+      "usuario": [],
+      "jarvis": [
+        "Exemplo"
+      ],
+      "limites": {
+        "usuario": 2000,
+        "jarvis": 2500
+      },
+      "aprendidas": {
+        "usuario": [],
+        "jarvis": [
+          "Exemplo"
+        ]
+      },
+      "sugestoes": [
+        {
+          "id": "Exemplo",
+          "tipo": "memoria",
+          "resumo": "Exemplo"
+        },
+        {
+          "id": "a1b2c3",
+          "tipo": "skill",
+          "resumo": "Exemplo"
+        }
+      ],
+      "projetos": {
+        "ativa": true,
+        "paginas": 104
+      }
+    },
+    "sessoes/protecao": {
+      "disponivel": true
+    },
+    "pastas": [
+      "/home/exemplo/projeto",
+      "/home/exemplo/projeto"
+    ],
+    "remoto": {
+      "instalado": false,
+      "conectado": false,
+      "nome": "",
+      "ip": "",
+      "ativo": false,
+      "firewall": "",
+      "casa": "",
+      "endereco": "",
+      "senha": true,
+      "codigo": true,
+      "aparelhos": 2,
+      "lista": [
+        {
+          "id": "0123456789abcdef",
+          "aparelho": "Exemplo",
+          "origem": "Exemplo",
+          "desde": 1791953347.9587748
+        },
+        {
+          "id": "fedcba9876543210",
+          "aparelho": "Exemplo",
+          "origem": "Exemplo",
+          "desde": 1791952300.5785968
+        }
+      ],
+      "tunel": {
+        "ativo": true,
+        "endereco": "https://exemplo.invalid",
+        "qr": "Exemplo",
+        "fixo": "",
+        "porta": 8796
+      },
+      "app_voz": [
+        {
+          "id": "a1b2c3d4",
+          "nome": "Android · Zé Voz",
+          "desde": 1791990000.0,
+          "uso": 1792000000.0
+        }
+      ]
+    },
+    "sessoes": [
+      {
+        "id": "sessao1",
+        "nome": "Projeto 1",
+        "pasta": "/home/exemplo/projeto",
+        "motor": "claude",
+        "agente": "Exemplo",
+        "conta": "Principal",
+        "modelo": "",
+        "modelos": [
+          {
+            "id": "claude-fable-5-1",
+            "nome": "Exemplo"
+          },
+          {
+            "id": "claude-opus-5-5",
+            "nome": "Exemplo"
+          }
+        ],
+        "esforco": "",
+        "isolada": false,
+        "branch": "",
+        "melhorias": false,
+        "estado": "trabalhando",
+        "conta_id": "principal",
+        "limite": false,
+        "interrompida": "",
+        "resumo": "",
+        "atualizada": "2026-10-14T13:11:42-03:00"
+      },
+      {
+        "id": "sessao2",
+        "nome": "Projeto 2",
+        "pasta": "/home/exemplo/projeto",
+        "motor": "claude",
+        "agente": "Exemplo",
+        "conta": "Principal",
+        "modelo": "",
+        "modelos": [
+          {
+            "id": "claude-fable-5-1",
+            "nome": "Exemplo"
+          },
+          {
+            "id": "claude-opus-5-5",
+            "nome": "Exemplo"
+          }
+        ],
+        "esforco": "",
+        "isolada": false,
+        "branch": "",
+        "melhorias": false,
+        "estado": "parada",
+        "conta_id": "principal",
+        "limite": false,
+        "interrompida": "",
+        "resumo": "Exemplo",
+        "atualizada": "2026-10-14T03:01:24-03:00"
+      }
     ],
     "skills": [
-     {
-      "nome": "exemplo",
-      "descricao": "Exemplo",
-      "usos": 2
-     }
-    ],
-    "conectores": [
-     {
-      "nome": "exemplo",
-      "livres": 3,
-      "bloqueadas": 1
-     }
-    ],
-    "sessoes": [
-     {
-      "nome": "Exemplo",
-      "agente": "Claude",
-      "estado": "parada"
-     }
-    ],
-    "automacoes": [
-     {
-      "nome": "Exemplo",
-      "agenda": "todo dia 08:00",
-      "ativa": true
-     }
-    ],
-    "lembrancas": 3,
-    "paginas": 10,
-    "whatsapp": "desligado"
-   },
-   "historico": {
-    "dias": 7,
-    "contagem": {
-     "execucao": 4,
-     "negada": 0,
-     "falha": 1,
-     "nao_entendi": 0,
-     "correcao": 0,
-     "pedido": 6
-    },
-    "por_dia": [
-     {
-      "dia": "2026-01-01",
-      "registros": 11,
-      "falhas": 1
-     }
-    ],
-    "mais_usadas": [
-     {
-      "ferramenta": "sessoes_listar",
-      "vezes": 3
-     }
-    ],
-    "recentes": [
-     {
-      "quando": 1767225600.0,
-      "tipo": "pedido",
-      "titulo": "Exemplo"
-     }
-    ]
-   }
-  },
-  "abertura": {
-   "ligada": true,
-   "cidade": "",
-   "cidade_do_fuso": "Sao Paulo",
-   "musica": false
-  },
-  "projetos3d": {
-   "projetos": [
-    {
-     "id": "suporte-de-celular",
-     "nome": "Suporte de celular",
-     "tipo": "peca",
-     "tipo_nome": "Peça funcional",
-     "pedido": "8 cm de altura, para celular de até 9 mm, inclinado a 60 graus",
-     "criado": 1794480000,
-     "sessao": "a1b2c3d4",
-     "pasta": "~/projetos/projetos-3d/suporte-de-celular",
-     "arquivos": [
       {
-       "nome": "modelo.stl",
-       "tamanho": 184284,
-       "modificado": 1794481000,
-       "medidas": {
-        "tamanho_mm": [
-         70.0,
-         62.5,
-         80.0
-        ],
-        "volume_cm3": 24.6,
-        "triangulos": 3684,
-        "fechada": true
-       },
-       "fatiado": {
-        "minutos": 41,
-        "gramas": 25.4,
-        "filamento": "Bambu PLA Lite @BBL A1",
-        "suporte": false
-       }
+        "nome": "skill-exemplo",
+        "descricao": "Exemplo",
+        "ligada": true,
+        "sessoes": false,
+        "usos": 2
       },
       {
-       "nome": "gerar.py",
-       "tamanho": 2310,
-       "modificado": 1794481000
+        "nome": "skill-exemplo-2",
+        "descricao": "Exemplo",
+        "ligada": true,
+        "sessoes": true,
+        "usos": 0
       }
-     ]
-    },
-    {
-     "id": "arte-do-galo",
-     "nome": "Arte do galo",
-     "tipo": "arte",
-     "tipo_nome": "Arte a partir de imagem",
-     "pedido": "Relevo de 100 mm com base de apoio",
-     "criado": 1794470000,
-     "sessao": "",
-     "pasta": "~/projetos/projetos-3d/arte-do-galo",
-     "arquivos": [
+    ],
+    "skills/sugeridas": [
       {
-       "nome": "entrada/referencia.png",
-       "tamanho": 412000,
-       "modificado": 1794470000
+        "nome": "codebase-exploration",
+        "descricao": "Entender a estrutura e as convenções de um repositório antes de implementar uma tarefa."
       }
-     ]
-    }
-   ],
-   "ajustes": {
-    "impressora": "Impressora da oficina",
-    "mesa_mm": [
-     256.0,
-     256.0,
-     256.0
     ],
-    "pipeline_arte": ""
-   },
-   "raiz": "~/projetos/projetos-3d",
-   "impressora": {
-    "configurada": true,
-    "ip": "192.168.0.20",
-    "serie": "03900A000000001",
-    "modelo": "A1",
-    "avisos": [
-     {
-      "quando": 1794500000,
-      "fala": "A primeira camada de Suporte celular está pronta.",
-      "texto": "A primeira camada de Suporte celular está pronta."
-     }
-    ]
-   },
-   "tv": true
-  },
-  "tv": {
-   "ip_tv": "192.168.0.30",
-   "ligado": true,
-   "endereco": "http://192.168.0.10:8798/tv?chave=exemplo",
-   "aberta": false
-  },
-  "dispositivos": {
-   "dispositivos": [
-    {
-     "id": "camera",
-     "nome": "Câmera",
-     "estado": "Conectada",
-     "bom": true,
-     "detalhe": "192.168.0.20 · 3 lentes"
-    }
-   ],
-   "tipos": [
-    {
-     "id": "impressora",
-     "nome": "Impressora 3D",
-     "descricao": "Bambu Lab na rede local: estado, câmera, avisos e impressão."
-    }
-   ]
-  },
-  "impressora": {
-   "configurada": false,
-   "ip": "",
-   "serie": "",
-   "modelo": "",
-   "avisos": []
-  },
-  "camera": {
-   "configurada": false,
-   "ip": "",
-   "usuario": "admin",
-   "intervalo_s": 30,
-   "ligado": false,
-   "girar": [],
-   "enviar": true,
-   "sem_fotos": [],
-   "estado": "Não configurada",
-   "lentes": 1,
-   "em_conversa": false,
-   "conversas": [],
-   "fotos": []
-  },
-  "apps": {"configurado": true, "chave": "3f9c", "contas": [{"id": "ca_exemplo1", "app": "gmail", "nome": "pessoal", "estado": "conectado", "desde": "2026-11-28T10:00:00Z"}, {"id": "ca_exemplo2", "app": "gmail", "nome": "trabalho", "estado": "conectado", "desde": "2026-11-28T10:05:00Z"}, {"id": "ca_exemplo3", "app": "notion", "nome": "trabalho <b>x</b>", "estado": "conectado", "desde": "2026-12-01T09:00:00Z"}, {"id": "ca_exemplo4", "app": "googlecalendar", "nome": "pessoal", "estado": "expirado", "desde": "2026-11-20T09:00:00Z"}], "apps": {"gmail": {"ler": "livre", "agir": "pergunta", "ferramentas": {}}, "googlecalendar": {"ler": "livre", "agir": "pergunta", "ferramentas": {}}, "notion": {"ler": "livre", "agir": "pergunta", "ferramentas": {}}}, "nomes": {"gmail": "Gmail", "googlecalendar": "Google Calendar", "notion": "Notion"}, "erro": "", "escopo": "", "projetos": [{"pasta": "/home/exemplo/projetos/padaria", "nome": "Padaria", "empresa": "Padaria", "mostrar": "~/projetos/padaria", "contas": 2}, {"pasta": "/home/exemplo/projetos/loja", "nome": "loja", "empresa": "", "mostrar": "~/projetos/loja", "contas": 0}], "pessoais": 3},
-  "apps/catalogo": {"filtros": ["E-mail", "Agenda", "Documentos", "Planilhas", "Comunicação", "CRM", "Projetos", "Redes sociais", "Marketing", "Pagamentos", "Arquivos", "Desenvolvimento"], "apps": [["gmail", "Gmail", [0]], ["googlecalendar", "Google Calendar", [1]], ["notion", "Notion", [2]], ["googlesheets", "Google Sheets", [3]], ["googledrive", "Google Drive", [10]], ["whatsapp", "WhatsApp", [4]], ["slack", "Slack", [4]], ["hubspot", "HubSpot", [5]], ["pipedrive", "Pipedrive", [5]], ["instagram", "Instagram", [7]], ["trello", "Trello", [6]], ["clickup", "ClickUp", [6]], ["calendly", "Calendly", [1]], ["stripe", "Stripe", [9]], ["canva", "Canva", []], ["github", "GitHub", [11]], ["outlook", "Outlook", [0]], ["airtable", "Airtable", [3]], ["asana", "Asana", [6]], ["shopify", "Shopify", []]], "categorias": {"gmail": "E-mail", "googlecalendar": "Agenda", "notion": "Documentos", "googlesheets": "Planilhas", "googledrive": "Arquivos", "whatsapp": "Comunicação", "slack": "Comunicação", "hubspot": "CRM", "pipedrive": "CRM", "instagram": "Redes sociais", "trello": "Projetos", "clickup": "Projetos", "calendly": "Agenda", "stripe": "Pagamentos", "canva": "Design", "github": "Desenvolvimento", "outlook": "E-mail", "airtable": "Planilhas", "asana": "Projetos", "shopify": "Vendas"}},
-  "roteamento": {"switch_auto": true, "empresas_isolam_api": true, "fila": [{"id": "antigravity", "nome": "Antigravity", "tipo": "assinatura", "ativo": true, "modelo": "", "configurado": true, "pronto": true, "motivo": "Pronto", "cooldown": null}, {"id": "claude", "nome": "Claude", "tipo": "assinatura", "ativo": true, "modelo": "claude-sonnet-5-5", "configurado": true, "pronto": true, "motivo": "Pronto", "cooldown": null}], "papeis": [{"id": "cerebro", "titulo": "Cérebro principal", "descricao": "Voz, chat, WhatsApp privado e ferramentas MCP.", "icone": "brain", "apenas_clis": false, "modo": "auto", "provedor": "", "modelo": "", "fallback": true, "ativo_agora": {"id": "antigravity", "nome": "Antigravity", "tipo": "assinatura", "modelo": ""}}], "historico": [], "extras_api": [{"id": "deepgram", "nome": "Deepgram · Reconhecimento de fala", "tipo": "api", "icone": "mic", "pronto": true, "detalhe": "Chave salva ····1234", "alvo": "#cartao-escuta", "acao_texto": "Gerenciar abaixo"}]}
- },
- "escritas": {
-  "roteamento/switch": {"switch_auto": true, "empresas_isolam_api": true, "fila": [{"id": "antigravity", "nome": "Antigravity", "tipo": "assinatura", "ativo": true, "modelo": "", "configurado": true, "pronto": true, "motivo": "Pronto", "cooldown": null}, {"id": "claude", "nome": "Claude", "tipo": "assinatura", "ativo": true, "modelo": "claude-sonnet-5-5", "configurado": true, "pronto": true, "motivo": "Pronto", "cooldown": null}], "papeis": [{"id": "cerebro", "titulo": "Cérebro principal", "descricao": "Voz, chat, WhatsApp privado e ferramentas MCP.", "icone": "brain", "apenas_clis": false, "modo": "auto", "provedor": "", "modelo": "", "fallback": true, "ativo_agora": {"id": "antigravity", "nome": "Antigravity", "tipo": "assinatura", "modelo": ""}}], "historico": [], "extras_api": [], "aviso": "Switch Auto atualizado."},
-  "roteamento/fila": {"switch_auto": true, "empresas_isolam_api": true, "fila": [{"id": "antigravity", "nome": "Antigravity", "tipo": "assinatura", "ativo": true, "modelo": "", "configurado": true, "pronto": true, "motivo": "Pronto", "cooldown": null}, {"id": "claude", "nome": "Claude", "tipo": "assinatura", "ativo": true, "modelo": "claude-sonnet-5-5", "configurado": true, "pronto": true, "motivo": "Pronto", "cooldown": null}], "papeis": [{"id": "cerebro", "titulo": "Cérebro principal", "descricao": "Voz, chat, WhatsApp privado e ferramentas MCP.", "icone": "brain", "apenas_clis": false, "modo": "auto", "provedor": "", "modelo": "", "fallback": true, "ativo_agora": {"id": "antigravity", "nome": "Antigravity", "tipo": "assinatura", "modelo": ""}}], "historico": [], "extras_api": [], "aviso": "Ordem da fila salva."},
-  "roteamento/papel": {"switch_auto": true, "empresas_isolam_api": true, "fila": [{"id": "antigravity", "nome": "Antigravity", "tipo": "assinatura", "ativo": true, "modelo": "", "configurado": true, "pronto": true, "motivo": "Pronto", "cooldown": null}, {"id": "claude", "nome": "Claude", "tipo": "assinatura", "ativo": true, "modelo": "claude-sonnet-5-5", "configurado": true, "pronto": true, "motivo": "Pronto", "cooldown": null}], "papeis": [{"id": "cerebro", "titulo": "Cérebro principal", "descricao": "Voz, chat, WhatsApp privado e ferramentas MCP.", "icone": "brain", "apenas_clis": false, "modo": "auto", "provedor": "", "modelo": "", "fallback": true, "ativo_agora": {"id": "antigravity", "nome": "Antigravity", "tipo": "assinatura", "modelo": ""}}], "historico": [], "extras_api": [], "aviso": "Papel atualizado."},
-  "roteamento/limpar-cooldown": {"switch_auto": true, "empresas_isolam_api": true, "fila": [{"id": "antigravity", "nome": "Antigravity", "tipo": "assinatura", "ativo": true, "modelo": "", "configurado": true, "pronto": true, "motivo": "Pronto", "cooldown": null}, {"id": "claude", "nome": "Claude", "tipo": "assinatura", "ativo": true, "modelo": "claude-sonnet-5-5", "configurado": true, "pronto": true, "motivo": "Pronto", "cooldown": null}], "papeis": [{"id": "cerebro", "titulo": "Cérebro principal", "descricao": "Voz, chat, WhatsApp privado e ferramentas MCP.", "icone": "brain", "apenas_clis": false, "modo": "auto", "provedor": "", "modelo": "", "fallback": true, "ativo_agora": {"id": "antigravity", "nome": "Antigravity", "tipo": "assinatura", "modelo": ""}}], "historico": [], "extras_api": [], "aviso": "Cooldowns limpos."},
-  "apps/projeto": {"configurado": true, "chave": "3f9c", "escopo": "/home/exemplo/projetos/padaria", "contas": [{"id": "ca_exemplo6", "app": "googlesheets", "nome": "financeiro", "estado": "conectado", "desde": "2026-12-02T10:00:00Z"}, {"id": "ca_exemplo7", "app": "hubspot", "nome": "vendas", "estado": "conectado", "desde": "2026-12-03T10:00:00Z"}], "apps": {"googlesheets": {"ler": "livre", "agir": "pergunta", "ferramentas": {}}, "hubspot": {"ler": "livre", "agir": "pergunta", "ferramentas": {}}}, "nomes": {"googlesheets": "Google Sheets", "hubspot": "HubSpot"}, "erro": "", "projetos": [{"pasta": "/home/exemplo/projetos/padaria", "nome": "Padaria", "empresa": "Padaria", "mostrar": "~/projetos/padaria", "contas": 2}, {"pasta": "/home/exemplo/projetos/loja", "nome": "loja", "empresa": "", "mostrar": "~/projetos/loja", "contas": 0}], "pessoais": 3},
-  "sessao/conectores": {"conectores": [], "apps": [{"app": "googlesheets", "nome": "Google Sheets", "conta": "financeiro", "estado": "conectado", "ler": "livre", "agir": "pergunta"}]},
-  "apps/ferramentas": {"ferramentas": [{"ferramenta": "GMAIL_FETCH_EMAILS", "nome": "Fetch emails", "descricao": "Exemplo.", "tipo": "ler", "permissao": "livre"}, {"ferramenta": "GMAIL_SEND_EMAIL", "nome": "Send email", "descricao": "Exemplo.", "tipo": "agir", "permissao": "pergunta"}]},
-  "apps/conectar": {"url": "https://exemplo.invalid/login", "conta": "ca_exemplo5"},
-  "conversa/anteriores": {"itens": [{"quando": "2026-11-24T20:35:00-03:00", "tipo": "voce", "texto": "Como foi o dia?"}, {"quando": "2026-11-24T20:35:00-03:00", "tipo": "ze", "texto": "Tranquilo."}], "mais": false},
-  "avisos/marcar": {},
-  "empresas/grupos": {"grupos": [{"chat": "120363000000000001@g.us", "nome": "Padaria — equipe", "participantes": 5, "empresa": "Padaria"}]},
-  "marketing/fotos": [{"nome": "exemplo.jpg", "miniatura": "data:image/gif;base64,R0lGODlhAQABAAAAACw="}],
-  "ze/sessao": {
-   "id": "sessao2"
-  },
-  "ze/melhorias": {
-   "copia": true,
-   "sessao": "sessao2",
-   "branch": "ze/sessao2",
-   "commits": [
-    "a1b2c3d Exemplo"
-   ],
-   "arquivos": [
-    "docs/exemplo.md"
-   ],
-   "protegidos": [],
-   "sem_commit": false,
-   "resumo": " docs/exemplo.md | 1 +"
-  },
-  "sessao/ler": {
-   "sessao": {
-    "id": "sessao2",
-    "nome": "Projeto 2",
-    "pasta": "/home/exemplo/projeto",
-    "motor": "claude",
-    "agente": "Exemplo",
-    "conta": "Principal",
-    "modelo": "",
-    "modelos": [
-     {
-      "id": "claude-fable-5-1",
-      "nome": "Exemplo"
-     },
-     {
-      "id": "claude-opus-5-5",
-      "nome": "Exemplo"
-     }
+    "skills/agentes": [
+      {
+        "agente": "claude",
+        "nome": "skill-exemplo-4",
+        "descricao": "Exemplo"
+      },
+      {
+        "agente": "claude",
+        "nome": "skill-exemplo-3",
+        "descricao": "Exemplo"
+      }
     ],
-    "esforco": "",
-    "isolada": true,
-    "branch": "ze/sessao2",
-    "melhorias": true,
-    "estado": "parada",
-    "conta_id": "principal",
-    "limite": false,
-    "interrompida": "",
-    "resumo": "Exemplo",
-    "atualizada": "2026-10-14T03:01:24-03:00"
-   },
-   "mensagens": []
-  },
-  "sessao/copia": {
-   "copia": true,
-   "commits": [],
-   "sem_commit": false,
-   "arquivos": [],
-   "resumo": ""
-  },
-  "terminal/abrir": {
-   "posicao": 0,
-   "fim": 0
-  },
-  "terminal/ler": {
-   "posicao": 0,
-   "vivo": false,
-   "dados": ""
-  },
-  "sessao/arquivos": {
-   "pasta": "",
-   "itens": [
-    {
-     "nome": "docs",
-     "caminho": "docs",
-     "pasta": true,
-     "tamanho": 0
+    "atualizacoes": {
+      "canal": "desenvolvimento",
+      "ultima": {
+        "canal": "desenvolvimento",
+        "instalada": "0.1.0 (v0.1.0-12-gabc1234)",
+        "destino": "origin/master",
+        "alvo": "def5678def56",
+        "disponivel": true,
+        "motivo": "",
+        "texto": "Há 3 mudanças novas no código em desenvolvimento.",
+        "mudancas": 3,
+        "novidades": [
+          "Atualizações pelo painel: procurar, escolher o canal e atualizar com um clique.",
+          "Documentos antigos revisados."
+        ],
+        "mais": 0,
+        "procurado": 1792000000.0
+      },
+      "resultado": {
+        "estado": "ok",
+        "canal": "desenvolvimento",
+        "inicio": 1791990000.0,
+        "fim": 1791990060.0,
+        "de": "0.1.0 (v0.1.0-9-g1111111)",
+        "para": "0.1.0 (v0.1.0-12-gabc1234)",
+        "registro": "Atualizando 1111111 → origin/master (3 mudanças):\nAtualizado para origin/master. O painel respondeu.",
+        "rodando": false,
+        "texto": "Atualizei o Zé para 0.1.0 (v0.1.0-12-gabc1234)."
+      }
     },
-    {
-     "nome": "README.md",
-     "caminho": "README.md",
-     "pasta": false,
-     "tamanho": 120
+    "sintese": {
+      "motor": "fish",
+      "erro": "",
+      "provedores": {
+        "elevenlabs": {
+          "titulo": "ElevenLabs",
+          "descricao": "Voz natural, na nuvem. Paga por caractere.",
+          "cadastro": "https://exemplo.invalid",
+          "chave": {
+            "tem": false,
+            "fim": ""
+          },
+          "voz": "",
+          "nome": "",
+          "caracteres_hoje": 0,
+          "vozes": [],
+          "conta": ""
+        },
+        "fish": {
+          "titulo": "Fish Audio",
+          "descricao": "Voz natural, na nuvem. Tem modelo grátis.",
+          "cadastro": "https://exemplo.invalid",
+          "chave": {
+            "tem": true,
+            "fim": "c3d4"
+          },
+          "voz": "voz-exemplo-1",
+          "nome": "Exemplo",
+          "caracteres_hoje": 1234,
+          "vozes": [
+            {
+              "id": "voz-exemplo-1",
+              "nome": "Exemplo",
+              "detalhe": "sua"
+            },
+            {
+              "id": "voz-exemplo-2",
+              "nome": "Outra",
+              "detalhe": ""
+            }
+          ],
+          "conta": "Saldo de API: US$ 3,20 · S2.1 Pro."
+        }
+      }
+    },
+    "autoconhecimento": {
+      "agora": {
+        "quem_responde": "Quem responde é o cérebro completo: Exemplo, com o Modelo Exemplo.",
+        "cerebro": "Exemplo, com o Modelo Exemplo",
+        "modelo": "Modelo Exemplo",
+        "provedor": "Exemplo",
+        "reserva": "Exemplo",
+        "rapidas": "Exemplo, com o Modelo Rápido, sempre",
+        "rapidas_agora": false,
+        "modelo_das_rapidas": "Modelo Rápido",
+        "voz": "Exemplo",
+        "escuta": "Exemplo",
+        "live": "Exemplo",
+        "modo": "Normal",
+        "ativacao": "Exemplo",
+        "espera": "Exemplo",
+        "maquina": "este computador (Linux)",
+        "versao": "0.0.0"
+      },
+      "capacidades": {
+        "ferramentas": 2,
+        "grupos": [
+          {
+            "chave": "sessoes",
+            "nome": "Sessões de código",
+            "faz": "abre, acompanha e conduz sessões com os agentes",
+            "ferramentas": [
+              "sessoes_listar",
+              "sessao_criar"
+            ],
+            "livres": 1
+          }
+        ],
+        "skills": [
+          {
+            "nome": "exemplo",
+            "descricao": "Exemplo",
+            "usos": 2
+          }
+        ],
+        "conectores": [
+          {
+            "nome": "exemplo",
+            "livres": 3,
+            "bloqueadas": 1
+          }
+        ],
+        "sessoes": [
+          {
+            "nome": "Exemplo",
+            "agente": "Claude",
+            "estado": "parada"
+          }
+        ],
+        "automacoes": [
+          {
+            "nome": "Exemplo",
+            "agenda": "todo dia 08:00",
+            "ativa": true
+          }
+        ],
+        "lembrancas": 3,
+        "paginas": 10,
+        "whatsapp": "desligado"
+      },
+      "historico": {
+        "dias": 7,
+        "contagem": {
+          "execucao": 4,
+          "negada": 0,
+          "falha": 1,
+          "nao_entendi": 0,
+          "correcao": 0,
+          "pedido": 6
+        },
+        "por_dia": [
+          {
+            "dia": "2026-01-01",
+            "registros": 11,
+            "falhas": 1
+          }
+        ],
+        "mais_usadas": [
+          {
+            "ferramenta": "sessoes_listar",
+            "vezes": 3
+          }
+        ],
+        "recentes": [
+          {
+            "quando": 1767225600.0,
+            "tipo": "pedido",
+            "titulo": "Exemplo"
+          }
+        ]
+      }
+    },
+    "abertura": {
+      "ligada": true,
+      "cidade": "",
+      "cidade_do_fuso": "Sao Paulo",
+      "musica": false
+    },
+    "projetos3d": {
+      "projetos": [
+        {
+          "id": "suporte-de-celular",
+          "nome": "Suporte de celular",
+          "tipo": "peca",
+          "tipo_nome": "Peça funcional",
+          "pedido": "8 cm de altura, para celular de até 9 mm, inclinado a 60 graus",
+          "criado": 1794480000,
+          "sessao": "a1b2c3d4",
+          "pasta": "~/projetos/projetos-3d/suporte-de-celular",
+          "arquivos": [
+            {
+              "nome": "modelo.stl",
+              "tamanho": 184284,
+              "modificado": 1794481000,
+              "medidas": {
+                "tamanho_mm": [
+                  70.0,
+                  62.5,
+                  80.0
+                ],
+                "volume_cm3": 24.6,
+                "triangulos": 3684,
+                "fechada": true
+              },
+              "fatiado": {
+                "minutos": 41,
+                "gramas": 25.4,
+                "filamento": "Bambu PLA Lite @BBL A1",
+                "suporte": false
+              }
+            },
+            {
+              "nome": "gerar.py",
+              "tamanho": 2310,
+              "modificado": 1794481000
+            }
+          ]
+        },
+        {
+          "id": "arte-do-galo",
+          "nome": "Arte do galo",
+          "tipo": "arte",
+          "tipo_nome": "Arte a partir de imagem",
+          "pedido": "Relevo de 100 mm com base de apoio",
+          "criado": 1794470000,
+          "sessao": "",
+          "pasta": "~/projetos/projetos-3d/arte-do-galo",
+          "arquivos": [
+            {
+              "nome": "entrada/referencia.png",
+              "tamanho": 412000,
+              "modificado": 1794470000
+            }
+          ]
+        }
+      ],
+      "ajustes": {
+        "impressora": "Impressora da oficina",
+        "mesa_mm": [
+          256.0,
+          256.0,
+          256.0
+        ],
+        "pipeline_arte": ""
+      },
+      "raiz": "~/projetos/projetos-3d",
+      "impressora": {
+        "configurada": true,
+        "ip": "192.168.0.20",
+        "serie": "03900A000000001",
+        "modelo": "A1",
+        "avisos": [
+          {
+            "quando": 1794500000,
+            "fala": "A primeira camada de Suporte celular está pronta.",
+            "texto": "A primeira camada de Suporte celular está pronta."
+          }
+        ]
+      },
+      "tv": true
+    },
+    "tv": {
+      "ip_tv": "192.168.0.30",
+      "ligado": true,
+      "endereco": "http://192.168.0.10:8798/tv?chave=exemplo",
+      "aberta": false
+    },
+    "dispositivos": {
+      "dispositivos": [
+        {
+          "id": "camera",
+          "nome": "Câmera",
+          "estado": "Conectada",
+          "bom": true,
+          "detalhe": "192.168.0.20 · 3 lentes"
+        }
+      ],
+      "tipos": [
+        {
+          "id": "impressora",
+          "nome": "Impressora 3D",
+          "descricao": "Bambu Lab na rede local: estado, câmera, avisos e impressão."
+        }
+      ]
+    },
+    "impressora": {
+      "configurada": false,
+      "ip": "",
+      "serie": "",
+      "modelo": "",
+      "avisos": []
+    },
+    "camera": {
+      "configurada": false,
+      "ip": "",
+      "usuario": "admin",
+      "intervalo_s": 30,
+      "ligado": false,
+      "girar": [],
+      "enviar": true,
+      "sem_fotos": [],
+      "estado": "Não configurada",
+      "lentes": 1,
+      "em_conversa": false,
+      "conversas": [],
+      "fotos": []
+    },
+    "apps": {
+      "configurado": true,
+      "chave": "3f9c",
+      "contas": [
+        {
+          "id": "ca_exemplo1",
+          "app": "gmail",
+          "nome": "pessoal",
+          "estado": "conectado",
+          "desde": "2026-11-28T10:00:00Z"
+        },
+        {
+          "id": "ca_exemplo2",
+          "app": "gmail",
+          "nome": "trabalho",
+          "estado": "conectado",
+          "desde": "2026-11-28T10:05:00Z"
+        },
+        {
+          "id": "ca_exemplo3",
+          "app": "notion",
+          "nome": "trabalho <b>x</b>",
+          "estado": "conectado",
+          "desde": "2026-12-01T09:00:00Z"
+        },
+        {
+          "id": "ca_exemplo4",
+          "app": "googlecalendar",
+          "nome": "pessoal",
+          "estado": "expirado",
+          "desde": "2026-11-20T09:00:00Z"
+        }
+      ],
+      "apps": {
+        "gmail": {
+          "ler": "livre",
+          "agir": "pergunta",
+          "ferramentas": {}
+        },
+        "googlecalendar": {
+          "ler": "livre",
+          "agir": "pergunta",
+          "ferramentas": {}
+        },
+        "notion": {
+          "ler": "livre",
+          "agir": "pergunta",
+          "ferramentas": {}
+        }
+      },
+      "nomes": {
+        "gmail": "Gmail",
+        "googlecalendar": "Google Calendar",
+        "notion": "Notion"
+      },
+      "erro": "",
+      "escopo": "",
+      "projetos": [
+        {
+          "pasta": "/home/exemplo/projetos/padaria",
+          "nome": "Padaria",
+          "empresa": "Padaria",
+          "mostrar": "~/projetos/padaria",
+          "contas": 2
+        },
+        {
+          "pasta": "/home/exemplo/projetos/loja",
+          "nome": "loja",
+          "empresa": "",
+          "mostrar": "~/projetos/loja",
+          "contas": 0
+        }
+      ],
+      "pessoais": 3
+    },
+    "apps/catalogo": {
+      "filtros": [
+        "E-mail",
+        "Agenda",
+        "Documentos",
+        "Planilhas",
+        "Comunicação",
+        "CRM",
+        "Projetos",
+        "Redes sociais",
+        "Marketing",
+        "Pagamentos",
+        "Arquivos",
+        "Desenvolvimento"
+      ],
+      "apps": [
+        [
+          "gmail",
+          "Gmail",
+          [
+            0
+          ]
+        ],
+        [
+          "googlecalendar",
+          "Google Calendar",
+          [
+            1
+          ]
+        ],
+        [
+          "notion",
+          "Notion",
+          [
+            2
+          ]
+        ],
+        [
+          "googlesheets",
+          "Google Sheets",
+          [
+            3
+          ]
+        ],
+        [
+          "googledrive",
+          "Google Drive",
+          [
+            10
+          ]
+        ],
+        [
+          "whatsapp",
+          "WhatsApp",
+          [
+            4
+          ]
+        ],
+        [
+          "slack",
+          "Slack",
+          [
+            4
+          ]
+        ],
+        [
+          "hubspot",
+          "HubSpot",
+          [
+            5
+          ]
+        ],
+        [
+          "pipedrive",
+          "Pipedrive",
+          [
+            5
+          ]
+        ],
+        [
+          "instagram",
+          "Instagram",
+          [
+            7
+          ]
+        ],
+        [
+          "trello",
+          "Trello",
+          [
+            6
+          ]
+        ],
+        [
+          "clickup",
+          "ClickUp",
+          [
+            6
+          ]
+        ],
+        [
+          "calendly",
+          "Calendly",
+          [
+            1
+          ]
+        ],
+        [
+          "stripe",
+          "Stripe",
+          [
+            9
+          ]
+        ],
+        [
+          "canva",
+          "Canva",
+          []
+        ],
+        [
+          "github",
+          "GitHub",
+          [
+            11
+          ]
+        ],
+        [
+          "outlook",
+          "Outlook",
+          [
+            0
+          ]
+        ],
+        [
+          "airtable",
+          "Airtable",
+          [
+            3
+          ]
+        ],
+        [
+          "asana",
+          "Asana",
+          [
+            6
+          ]
+        ],
+        [
+          "shopify",
+          "Shopify",
+          []
+        ]
+      ],
+      "categorias": {
+        "gmail": "E-mail",
+        "googlecalendar": "Agenda",
+        "notion": "Documentos",
+        "googlesheets": "Planilhas",
+        "googledrive": "Arquivos",
+        "whatsapp": "Comunicação",
+        "slack": "Comunicação",
+        "hubspot": "CRM",
+        "pipedrive": "CRM",
+        "instagram": "Redes sociais",
+        "trello": "Projetos",
+        "clickup": "Projetos",
+        "calendly": "Agenda",
+        "stripe": "Pagamentos",
+        "canva": "Design",
+        "github": "Desenvolvimento",
+        "outlook": "E-mail",
+        "airtable": "Planilhas",
+        "asana": "Projetos",
+        "shopify": "Vendas"
+      }
+    },
+    "roteamento": {
+      "switch_auto": true,
+      "empresas_isolam_api": true,
+      "fila": [
+        {
+          "id": "antigravity",
+          "nome": "Antigravity",
+          "tipo": "assinatura",
+          "ativo": true,
+          "modelo": "",
+          "configurado": true,
+          "pronto": true,
+          "motivo": "Pronto",
+          "cooldown": null
+        },
+        {
+          "id": "claude",
+          "nome": "Claude",
+          "tipo": "assinatura",
+          "ativo": true,
+          "modelo": "claude-sonnet-5-5",
+          "configurado": true,
+          "pronto": true,
+          "motivo": "Pronto",
+          "cooldown": null
+        }
+      ],
+      "papeis": [
+        {
+          "id": "cerebro",
+          "titulo": "Cérebro principal",
+          "descricao": "Voz, chat, WhatsApp privado e ferramentas MCP.",
+          "icone": "brain",
+          "apenas_clis": false,
+          "modo": "auto",
+          "provedor": "",
+          "modelo": "",
+          "fallback": true,
+          "ativo_agora": {
+            "id": "antigravity",
+            "nome": "Antigravity",
+            "tipo": "assinatura",
+            "modelo": ""
+          }
+        }
+      ],
+      "historico": [],
+      "extras_api": [
+        {
+          "id": "deepgram",
+          "nome": "Deepgram · Reconhecimento de fala",
+          "tipo": "api",
+          "icone": "mic",
+          "pronto": true,
+          "detalhe": "Chave salva ····1234",
+          "alvo": "#cartao-escuta",
+          "acao_texto": "Gerenciar abaixo"
+        }
+      ]
     }
-   ]
   },
-  "ze/central": {
-   "sessao": "sessao2",
-   "estado": "disponivel",
-   "aviso": "",
-   "candidatas": [
-    {
-     "id": "sessao2",
-     "motor": "claude",
-     "conta": "",
-     "branch": "ze/sessao2",
-     "conta_nome": ""
+  "escritas": {
+    "roteamento/switch": {
+      "switch_auto": true,
+      "empresas_isolam_api": true,
+      "fila": [
+        {
+          "id": "antigravity",
+          "nome": "Antigravity",
+          "tipo": "assinatura",
+          "ativo": true,
+          "modelo": "",
+          "configurado": true,
+          "pronto": true,
+          "motivo": "Pronto",
+          "cooldown": null
+        },
+        {
+          "id": "claude",
+          "nome": "Claude",
+          "tipo": "assinatura",
+          "ativo": true,
+          "modelo": "claude-sonnet-5-5",
+          "configurado": true,
+          "pronto": true,
+          "motivo": "Pronto",
+          "cooldown": null
+        }
+      ],
+      "papeis": [
+        {
+          "id": "cerebro",
+          "titulo": "Cérebro principal",
+          "descricao": "Voz, chat, WhatsApp privado e ferramentas MCP.",
+          "icone": "brain",
+          "apenas_clis": false,
+          "modo": "auto",
+          "provedor": "",
+          "modelo": "",
+          "fallback": true,
+          "ativo_agora": {
+            "id": "antigravity",
+            "nome": "Antigravity",
+            "tipo": "assinatura",
+            "modelo": ""
+          }
+        }
+      ],
+      "historico": [],
+      "extras_api": [],
+      "aviso": "Switch Auto atualizado."
+    },
+    "roteamento/fila": {
+      "switch_auto": true,
+      "empresas_isolam_api": true,
+      "fila": [
+        {
+          "id": "antigravity",
+          "nome": "Antigravity",
+          "tipo": "assinatura",
+          "ativo": true,
+          "modelo": "",
+          "configurado": true,
+          "pronto": true,
+          "motivo": "Pronto",
+          "cooldown": null
+        },
+        {
+          "id": "claude",
+          "nome": "Claude",
+          "tipo": "assinatura",
+          "ativo": true,
+          "modelo": "claude-sonnet-5-5",
+          "configurado": true,
+          "pronto": true,
+          "motivo": "Pronto",
+          "cooldown": null
+        }
+      ],
+      "papeis": [
+        {
+          "id": "cerebro",
+          "titulo": "Cérebro principal",
+          "descricao": "Voz, chat, WhatsApp privado e ferramentas MCP.",
+          "icone": "brain",
+          "apenas_clis": false,
+          "modo": "auto",
+          "provedor": "",
+          "modelo": "",
+          "fallback": true,
+          "ativo_agora": {
+            "id": "antigravity",
+            "nome": "Antigravity",
+            "tipo": "assinatura",
+            "modelo": ""
+          }
+        }
+      ],
+      "historico": [],
+      "extras_api": [],
+      "aviso": "Ordem da fila salva."
+    },
+    "roteamento/papel": {
+      "switch_auto": true,
+      "empresas_isolam_api": true,
+      "fila": [
+        {
+          "id": "antigravity",
+          "nome": "Antigravity",
+          "tipo": "assinatura",
+          "ativo": true,
+          "modelo": "",
+          "configurado": true,
+          "pronto": true,
+          "motivo": "Pronto",
+          "cooldown": null
+        },
+        {
+          "id": "claude",
+          "nome": "Claude",
+          "tipo": "assinatura",
+          "ativo": true,
+          "modelo": "claude-sonnet-5-5",
+          "configurado": true,
+          "pronto": true,
+          "motivo": "Pronto",
+          "cooldown": null
+        }
+      ],
+      "papeis": [
+        {
+          "id": "cerebro",
+          "titulo": "Cérebro principal",
+          "descricao": "Voz, chat, WhatsApp privado e ferramentas MCP.",
+          "icone": "brain",
+          "apenas_clis": false,
+          "modo": "auto",
+          "provedor": "",
+          "modelo": "",
+          "fallback": true,
+          "ativo_agora": {
+            "id": "antigravity",
+            "nome": "Antigravity",
+            "tipo": "assinatura",
+            "modelo": ""
+          }
+        }
+      ],
+      "historico": [],
+      "extras_api": [],
+      "aviso": "Papel atualizado."
+    },
+    "roteamento/limpar-cooldown": {
+      "switch_auto": true,
+      "empresas_isolam_api": true,
+      "fila": [
+        {
+          "id": "antigravity",
+          "nome": "Antigravity",
+          "tipo": "assinatura",
+          "ativo": true,
+          "modelo": "",
+          "configurado": true,
+          "pronto": true,
+          "motivo": "Pronto",
+          "cooldown": null
+        },
+        {
+          "id": "claude",
+          "nome": "Claude",
+          "tipo": "assinatura",
+          "ativo": true,
+          "modelo": "claude-sonnet-5-5",
+          "configurado": true,
+          "pronto": true,
+          "motivo": "Pronto",
+          "cooldown": null
+        }
+      ],
+      "papeis": [
+        {
+          "id": "cerebro",
+          "titulo": "Cérebro principal",
+          "descricao": "Voz, chat, WhatsApp privado e ferramentas MCP.",
+          "icone": "brain",
+          "apenas_clis": false,
+          "modo": "auto",
+          "provedor": "",
+          "modelo": "",
+          "fallback": true,
+          "ativo_agora": {
+            "id": "antigravity",
+            "nome": "Antigravity",
+            "tipo": "assinatura",
+            "modelo": ""
+          }
+        }
+      ],
+      "historico": [],
+      "extras_api": [],
+      "aviso": "Cooldowns limpos."
+    },
+    "apps/projeto": {
+      "configurado": true,
+      "chave": "3f9c",
+      "escopo": "/home/exemplo/projetos/padaria",
+      "contas": [
+        {
+          "id": "ca_exemplo6",
+          "app": "googlesheets",
+          "nome": "financeiro",
+          "estado": "conectado",
+          "desde": "2026-12-02T10:00:00Z"
+        },
+        {
+          "id": "ca_exemplo7",
+          "app": "hubspot",
+          "nome": "vendas",
+          "estado": "conectado",
+          "desde": "2026-12-03T10:00:00Z"
+        }
+      ],
+      "apps": {
+        "googlesheets": {
+          "ler": "livre",
+          "agir": "pergunta",
+          "ferramentas": {}
+        },
+        "hubspot": {
+          "ler": "livre",
+          "agir": "pergunta",
+          "ferramentas": {}
+        }
+      },
+      "nomes": {
+        "googlesheets": "Google Sheets",
+        "hubspot": "HubSpot"
+      },
+      "erro": "",
+      "projetos": [
+        {
+          "pasta": "/home/exemplo/projetos/padaria",
+          "nome": "Padaria",
+          "empresa": "Padaria",
+          "mostrar": "~/projetos/padaria",
+          "contas": 2
+        },
+        {
+          "pasta": "/home/exemplo/projetos/loja",
+          "nome": "loja",
+          "empresa": "",
+          "mostrar": "~/projetos/loja",
+          "contas": 0
+        }
+      ],
+      "pessoais": 3
+    },
+    "sessao/conectores": {
+      "conectores": [],
+      "apps": [
+        {
+          "app": "googlesheets",
+          "nome": "Google Sheets",
+          "conta": "financeiro",
+          "estado": "conectado",
+          "ler": "livre",
+          "agir": "pergunta"
+        }
+      ]
+    },
+    "apps/ferramentas": {
+      "ferramentas": [
+        {
+          "ferramenta": "GMAIL_FETCH_EMAILS",
+          "nome": "Fetch emails",
+          "descricao": "Exemplo.",
+          "tipo": "ler",
+          "permissao": "livre"
+        },
+        {
+          "ferramenta": "GMAIL_SEND_EMAIL",
+          "nome": "Send email",
+          "descricao": "Exemplo.",
+          "tipo": "agir",
+          "permissao": "pergunta"
+        }
+      ]
+    },
+    "apps/conectar": {
+      "url": "https://exemplo.invalid/login",
+      "conta": "ca_exemplo5"
+    },
+    "conversa/anteriores": {
+      "itens": [
+        {
+          "quando": "2026-11-24T20:35:00-03:00",
+          "tipo": "voce",
+          "texto": "Como foi o dia?"
+        },
+        {
+          "quando": "2026-11-24T20:35:00-03:00",
+          "tipo": "ze",
+          "texto": "Tranquilo."
+        }
+      ],
+      "mais": false
+    },
+    "avisos/marcar": {},
+    "empresas/grupos": {
+      "grupos": [
+        {
+          "chat": "120363000000000001@g.us",
+          "nome": "Padaria — equipe",
+          "participantes": 5,
+          "empresa": "Padaria"
+        }
+      ]
+    },
+    "marketing/fotos": [
+      {
+        "nome": "exemplo.jpg",
+        "miniatura": "data:image/gif;base64,R0lGODlhAQABAAAAACw="
+      }
+    ],
+    "ze/sessao": {
+      "id": "sessao2"
+    },
+    "ze/melhorias": {
+      "copia": true,
+      "sessao": "sessao2",
+      "branch": "ze/sessao2",
+      "commits": [
+        "a1b2c3d Exemplo"
+      ],
+      "arquivos": [
+        "docs/exemplo.md"
+      ],
+      "protegidos": [],
+      "sem_commit": false,
+      "resumo": " docs/exemplo.md | 1 +"
+    },
+    "sessao/ler": {
+      "sessao": {
+        "id": "sessao2",
+        "nome": "Projeto 2",
+        "pasta": "/home/exemplo/projeto",
+        "motor": "claude",
+        "agente": "Exemplo",
+        "conta": "Principal",
+        "modelo": "",
+        "modelos": [
+          {
+            "id": "claude-fable-5-1",
+            "nome": "Exemplo"
+          },
+          {
+            "id": "claude-opus-5-5",
+            "nome": "Exemplo"
+          }
+        ],
+        "esforco": "",
+        "isolada": true,
+        "branch": "ze/sessao2",
+        "melhorias": true,
+        "estado": "parada",
+        "conta_id": "principal",
+        "limite": false,
+        "interrompida": "",
+        "resumo": "Exemplo",
+        "atualizada": "2026-10-14T03:01:24-03:00"
+      },
+      "mensagens": []
+    },
+    "sessao/copia": {
+      "copia": true,
+      "commits": [],
+      "sem_commit": false,
+      "arquivos": [],
+      "resumo": ""
+    },
+    "terminal/abrir": {
+      "posicao": 0,
+      "fim": 0
+    },
+    "terminal/ler": {
+      "posicao": 0,
+      "vivo": false,
+      "dados": ""
+    },
+    "sessao/arquivos": {
+      "pasta": "",
+      "itens": [
+        {
+          "nome": "docs",
+          "caminho": "docs",
+          "pasta": true,
+          "tamanho": 0
+        },
+        {
+          "nome": "README.md",
+          "caminho": "README.md",
+          "pasta": false,
+          "tamanho": 120
+        }
+      ]
+    },
+    "ze/central": {
+      "sessao": "sessao2",
+      "estado": "disponivel",
+      "aviso": "",
+      "candidatas": [
+        {
+          "id": "sessao2",
+          "motor": "claude",
+          "conta": "",
+          "branch": "ze/sessao2",
+          "conta_nome": ""
+        }
+      ],
+      "arquivadas": []
     }
-   ],
-   "arquivadas": []
   }
- }
 }

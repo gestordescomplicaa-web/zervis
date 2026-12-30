@@ -162,23 +162,16 @@ def descrever(nome: str, entrada: dict[str, Any]) -> str:
         return f"Vou {acao} a automação {entrada.get('id', '')}."
     if nome == "mcp__jarvis__automacao_editar":
         return _edicao(entrada)
-    if nome == "mcp__jarvis__marketing_video_criar":
-        assunto = entrada.get("tema") or f"o artigo {entrada.get('artigo', '')}"
-        return f"Vou criar um vídeo de {entrada.get('duracao') or 30} segundos sobre {assunto}."
-    if nome in ("mcp__jarvis__marketing_video_agendar", "mcp__jarvis__marketing_post_agendar"):
-        o_que = "vídeos" if nome.endswith("video_agendar") else "carrosséis"
+    if nome == "mcp__jarvis__marketing_post_agendar":
         temas = [str(t) for t in entrada.get("temas") or []]
         sobre = f"sobre {', '.join(temas[:3])}" if temas else "com o tema escolhido pelo site"
         return (
-            f"Vou agendar {o_que} ({entrada.get('quando', '')}) {sobre}; {_quem_publica(entrada)}"
+            f"Vou agendar carrosséis ({entrada.get('quando', '')}) {sobre};"
+            f" {_quem_publica(entrada)}"
         )
     if nome == "mcp__jarvis__marketing_agendar":
         return (
             f"Vou agendar artigos do blog ({entrada.get('quando', '')}); {_quem_publica(entrada)}"
-        )
-    if nome == "mcp__jarvis__marketing_video_publicar":
-        return (
-            f"Vou publicar no Instagram o vídeo {_titulo_do_video(str(entrada.get('video', '')))}."
         )
     if nome == "mcp__jarvis__janela_abrir":
         return "Vou abrir a minha janela; a câmera acende."
@@ -202,17 +195,6 @@ def descrever(nome: str, entrada: dict[str, Any]) -> str:
         resumo = f": {argumentos[:120]}" if argumentos else ""
         return f"Vou usar {ferramenta.replace('_', ' ')} do {servidor}{resumo}."
     return f"Vou usar a ferramenta {nome}."
-
-
-def _titulo_do_video(ident: str) -> str:
-    """O título do vídeo, para a pergunta de aprovação dizer qual é (ADR 0109)."""
-    from zervis.video import videos
-
-    try:
-        v = videos.PADRAO.ler(ident)
-    except videos.VideoErro:
-        return ident
-    return f"“{v.titulo or v.tema}”"
 
 
 def _negado(motivo: str) -> SyncHookJSONOutput:
