@@ -28,7 +28,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from zervis import lugares, marketing, marketing_visual
+from zervis import lugares, marketing_visual
+from zervis import marca as marca_mod
 from zervis.marca import Marca
 from zervis.portal import publico
 from zervis.redes import instagram_publicar
@@ -315,7 +316,7 @@ class Posts:
     def __init__(
         self,
         pasta: Path = PASTA,
-        site: marketing.Marketing | None = None,
+        marca: Callable[[], Marca] | None = None,
         perguntar: Callable[[str], str] = _perguntar_ao_modelo,
         desenhar: Callable[..., list[Path]] = renderizar,
         fotos: Path = FOTOS,
@@ -327,7 +328,8 @@ class Posts:
     ) -> None:
         self.pasta = pasta
         self.pasta_fotos = fotos
-        self.site = site or marketing.PADRAO
+        self._ler_marca = marca or marca_mod.ler_salva
+        self.avisar: Callable[[str], None] | None = None
         self.perguntar = perguntar
         self.desenhar = desenhar
         self.instagram = instagram or Instagram()
@@ -493,20 +495,13 @@ class Posts:
         return texto
 
     def proximo_tema(self, temas: list[str]) -> tuple[str, str]:
-        """O primeiro tema da lista que ainda não virou post; sem ele, o artigo publicado mais
-        novo que ainda não virou post; sem ele, o diretor escolhe longe dos últimos posts."""
+        """O primeiro tema da lista que ainda não virou post; sem ele, o diretor escolhe longe dos
+        últimos posts."""
         feitos = self.listar()
         usados = {" ".join(p.tema.lower().split()) for p in feitos if p.tema}
         for tema in temas:
             if (limpo := " ".join(str(tema).split())[:200]) and limpo.lower() not in usados:
                 return limpo, ""
-        de_artigo = {p.artigo for p in feitos if p.artigo}
-        try:
-            for a in self.site.artigos():
-                if a.get("estado") == "Publicado" and a.get("slug") not in de_artigo:
-                    return "", str(a["slug"])
-        except (marketing.MarketingErro, OSError, ValueError):
-            pass  # um site fora do ar não impede o post
         recentes = "; ".join(p.tema for p in feitos[:12] if p.tema)
         return TEMA_LIVRE + (f" (os últimos foram: {recentes})" if recentes else ""), ""
 
@@ -517,12 +512,10 @@ class Posts:
     ) -> Post:
         """Começa um post (o texto e os slides levam um ou dois minutos). Sem `esperar`, volta
         logo, e o Zé avisa quando a prévia estiver pronta."""
-        tema, artigo = " ".join(tema.split())[:200], artigo.strip()
-        if not tema and not artigo:
-            raise PostErro("Diga o tema do post ou o artigo de origem.")
-        if artigo and not self.site.artigo(artigo):
-            raise PostErro("Artigo não encontrado no blog.")
-        post = self._gravar(Post(uuid.uuid4().hex[:8], tema, artigo, instrucao))
+        tema = " ".join(tema.split())[:200]
+        if not tema:
+            raise PostErro("Diga o tema do post.")
+        post = self._gravar(Post(uuid.uuid4().hex[:8], tema, "", instrucao))
         return self._comecar(post, esperar)
 
     def refazer(self, id_: str, instrucao: str, esperar: bool = False) -> Post:
@@ -540,14 +533,7 @@ class Posts:
         return post
 
     def _pedido(self, post: Post) -> str:
-        if post.artigo:
-            partes = [
-                "Transforme este artigo do blog num carrossel que leve ao artigo e à oferta.",
-                "## Artigo",
-                self.site.artigo(post.artigo)[:LIMITE_ARTIGO],
-            ]
-        else:
-            partes = [f"Tema: {post.tema}"]
+        partes = [f"Tema: {post.tema}"]
         if post.instrucao and post.slides:
             anterior = json.dumps(
                 {"slides": post.slides, "legenda": post.legenda}, ensure_ascii=False
@@ -556,7 +542,7 @@ class Posts:
         return "\n\n".join(partes)
 
     def _fazer(self, post: Post) -> None:
-        marca = self.site.marca()
+        marca = self._ler_marca()
         try:
             fotos = tuple(self.fotos())
             prompt = PROMPT.format(
@@ -564,8 +550,7 @@ class Posts:
                 if marca.instagram
                 else marca.nome or "uma empresa",
                 pedido=self._pedido(post),
-                manual=self.site.manual()
-                or "(o site não tem manual; use um tom profissional e direto)",
+                manual="(use um tom profissional e direto)",
                 icones=", ".join(sorted(marketing_visual.icones())),
                 fotos=", ".join(fotos) or "(nenhuma)",
             )
@@ -573,9 +558,9 @@ class Posts:
                 self.perguntar(prompt), fotos
             )
             foto = (self.pasta_fotos / post.foto).read_bytes() if post.foto else b""
-            self.desenhar(post, marca, self.site.logo(), self._dir(post.id), foto)
+            self.desenhar(post, marca, b"", self._dir(post.id), foto)
             post.estado, post.erro = "rascunho", ""
-            texto = f"O post {post.tema or post.artigo} está pronto para revisar em Marketing."
+            texto = f"O post {post.tema} está pronto para revisar em Marketing."
         except (PostErro, OSError, subprocess.SubprocessError, ValueError) as erro:
             log.warning("post %s: %s", post.id, erro)
             post.estado, post.erro = "erro", str(erro) if isinstance(erro, PostErro) else "Falhou."
@@ -634,8 +619,8 @@ class Posts:
         self._avisar(texto)
 
     def _avisar(self, texto: str) -> None:
-        if self.site.avisar is not None:
-            self.site.avisar(texto)
+        if self.avisar is not None:
+            self.avisar(texto)
 
     def para_tela(self, post: Post, com_imagens: bool = False) -> dict[str, Any]:
         dados = {

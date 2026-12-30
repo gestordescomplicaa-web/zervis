@@ -107,17 +107,21 @@ def _perguntar_ao_modelo(prompt: str, sistema: str) -> str:
 
 
 def _marca() -> tuple[str, str]:
-    """O nome da marca (do site) e o que ela faz (o atendente, se tiver), para a abertura."""
-    from zervis import marketing
+    """O nome da marca e o que ela faz (do atendente, se tiver), para a abertura."""
+    from zervis import marca
     from zervis.atendimento import agente
 
-    nome = marketing.PADRAO.marca().nome or "a nossa empresa"
+    nome = marca.ler_salva().nome
     try:
         p = agente.ler()
+        nome = nome or p.empresa
         sobre = _limpo(f"{p.empresa}. {p.conhecimento}", 600)
     except (OSError, ValueError, AttributeError):
         sobre = ""
-    return nome, sobre or "automação de atendimento e de tarefas com IA para empresas"
+    return (
+        nome or "a nossa empresa",
+        sobre or "automação de atendimento e de tarefas com IA para empresas",
+    )
 
 
 def _limpo(texto: Any, limite: int) -> str:

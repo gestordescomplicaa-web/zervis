@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from zervis import marketing
+from zervis import marca as marca_mod
 from zervis.marca import CORES_PADRAO, Marca, ler_marca
 from zervis.marketing_posts import Post, PostErro, Posts, html_do_slide, interpretar, renderizar
 from zervis.portal import publico
@@ -98,15 +98,13 @@ def test_a_marca_vem_do_site_e_a_paleta_pode_ser_propria(tmp_path: Path) -> None
     assert m.titulo == "Space Grotesk" and m.texto == ""  # fonte com símbolo é recusada
     assert ler_marca('{"zervis": 1}') is None
     assert ler_marca(json.dumps({"marca": {"logo": "../fora.png"}})).logo == ""  # type: ignore[union-attr]
-    site = marketing.Marketing(tmp_path / "marketing.json")
-    site.marca_do_site = lambda: m  # type: ignore[method-assign]
-    assert site.paleta()["paleta"] == "site" and site.marca().cor("destaque") == "#5B8CFF"
-    site.guardar_paleta("propria", {"destaque": "#FF6600", "fundo": "não"})
-    assert site.marca().cor("destaque") == "#FF6600" and site.marca().cor("fundo") == "#0A0A0F"
-    with pytest.raises(marketing.MarketingErro):
-        site.guardar_paleta("propria", {})
-    site.guardar_paleta("site", {})
-    assert site.marca().cor("destaque") == "#5B8CFF"
+    arq = tmp_path / "marketing.json"
+    salva = marca_mod.salvar_paleta(
+        {"destaque": "#FF6600", "fundo": "não"}, nome="Loja", instagram="@loja", arquivo=arq
+    )
+    assert salva.nome == "Loja" and salva.instagram == "loja"
+    assert salva.cor("destaque") == "#FF6600" and salva.cor("fundo") == CORES_PADRAO["fundo"]
+    assert marca_mod.ler_salva(arq).cor("destaque") == "#FF6600"
 
 
 # --- o texto e os slides ------------------------------------------------------------------
@@ -160,27 +158,13 @@ def test_os_slides_saem_em_jpeg_no_tamanho_do_feed(tmp_path: Path) -> None:
 # --- criar, refazer e publicar ------------------------------------------------------------
 
 
-class Site(marketing.Marketing):
-    def __init__(self, tmp: Path) -> None:
-        super().__init__(tmp / "marketing.json")
+class Site:
+    def __init__(self) -> None:
         self.avisos: list[str] = []
-        self.avisar = self.avisos.append
-
-    def marca(self) -> Marca:
-        return Marca(nome="Loja", instagram="loja")
-
-    def manual(self) -> str:
-        return "Público: donos de pequena empresa."
-
-    def artigo(self, slug: str) -> str:
-        return "## Um artigo\n\nTexto do artigo." if slug == "um-artigo" else ""
-
-    def logo(self) -> bytes:
-        return b""
 
 
 def _posts(tmp_path: Path, **extra: Any) -> tuple[Posts, Site, list[str]]:
-    site = Site(tmp_path)
+    site = Site()
     prompts: list[str] = []
 
     def perguntar(prompt: str) -> str:
@@ -199,33 +183,32 @@ def _posts(tmp_path: Path, **extra: Any) -> tuple[Posts, Site, list[str]]:
 
     ig = SimpleNamespace(conectado=True)
     opcoes: dict[str, Any] = {
-        "site": site, "perguntar": perguntar, "desenhar": desenhar, "instagram": ig,
+        "marca": lambda: Marca(nome="Loja", instagram="loja"),
+        "perguntar": perguntar, "desenhar": desenhar, "instagram": ig,
         "links": publico.Publicos(), "endereco": lambda: "https://ze.exemplo.com",
     }  # fmt: skip
     opcoes["fotos"] = tmp_path / "fotos"
-    return Posts(tmp_path / "posts", **{**opcoes, **extra}), site, prompts
+    posts = Posts(tmp_path / "posts", **{**opcoes, **extra})
+    posts.avisar = site.avisos.append
+    return posts, site, prompts
 
 
-def test_criar_a_partir_do_tema_ou_do_artigo_e_refazer(tmp_path: Path) -> None:
+def test_criar_a_partir_do_tema_e_refazer(tmp_path: Path) -> None:
     posts, site, prompts = _posts(tmp_path)
     p = posts.criar(tema="atendimento fora do horário", esperar=True)
     assert p.estado == "rascunho" and len(p.slides) == 4 and len(posts.slides(p.id)) == 4
-    assert "Tema: atendimento fora do horário" in prompts[0] and "Público: donos" in prompts[0]
+    assert "Tema: atendimento fora do horário" in prompts[0] and "Loja (@loja)" in prompts[0]
     assert site.avisos[-1].endswith("pronto para revisar em Marketing.")
     tela = posts.para_tela(posts.ler(p.id), com_imagens=True)
     assert tela["slides"] == 4 and tela["imagens"][0].startswith("data:image/jpeg;base64,")
-    a = posts.criar(artigo="um-artigo", esperar=True)
-    assert "Texto do artigo." in prompts[1] and a.artigo == "um-artigo"
-    with pytest.raises(PostErro, match="Artigo"):
-        posts.criar(artigo="nao-existe")
     with pytest.raises(PostErro, match="tema"):
         posts.criar()
     r = posts.refazer(p.id, "slide 2 mais curto", esperar=True)
     assert r.estado == "rascunho" and "Ajuste pedido: slide 2 mais curto" in prompts[-1]
     assert "Versão anterior" in prompts[-1]
-    assert len(posts.listar()) == 2
-    posts.descartar(a.id)
-    assert {x.id for x in posts.listar()} == {p.id}
+    assert len(posts.listar()) == 1
+    posts.descartar(p.id)
+    assert posts.listar() == []
 
 
 def test_texto_ruim_vira_erro_e_nada_e_publicado(tmp_path: Path) -> None:

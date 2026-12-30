@@ -151,7 +151,7 @@ PAGINAS: dict[str, Pagina] = {
         "Marketing",
         "o site e o blog (por PR), os posts e os vídeos do Instagram, as métricas do site e o "
         "funil do Instagram",
-        ("marketing_situacao", "marketing_posts", "site_google"),
+        ("marketing_posts",),
         (
             "marketing",
             "blog",

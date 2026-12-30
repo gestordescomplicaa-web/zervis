@@ -63,7 +63,7 @@ OPCIONAIS: tuple[Modulo, ...] = (
         "Marketing",
         "Site, blog, posts, vídeos e métricas do Instagram.",
         ("marketing",),
-        ("marketing", "metricas", "imagens"),
+        ("marketing", "imagens"),
     ),
     Modulo(
         "prospeccao",

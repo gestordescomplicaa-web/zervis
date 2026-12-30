@@ -164,14 +164,10 @@ def descrever(nome: str, entrada: dict[str, Any]) -> str:
         return _edicao(entrada)
     if nome == "mcp__jarvis__marketing_post_agendar":
         temas = [str(t) for t in entrada.get("temas") or []]
-        sobre = f"sobre {', '.join(temas[:3])}" if temas else "com o tema escolhido pelo site"
+        sobre = f"sobre {', '.join(temas[:3])}" if temas else "com tema livre"
         return (
             f"Vou agendar carrosséis ({entrada.get('quando', '')}) {sobre};"
             f" {_quem_publica(entrada)}"
-        )
-    if nome == "mcp__jarvis__marketing_agendar":
-        return (
-            f"Vou agendar artigos do blog ({entrada.get('quando', '')}); {_quem_publica(entrada)}"
         )
     if nome == "mcp__jarvis__janela_abrir":
         return "Vou abrir a minha janela; a câmera acende."

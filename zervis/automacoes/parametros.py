@@ -22,12 +22,11 @@ NOMES = {
     "lembrete": "Lembrete",
     "pergunta": "Pergunta ao Zé",
     "ligacao": "Ligação",
-    "artigo": "Artigo do blog",
     "post": "Carrossel",
     "roteiro": "Roteiro no navegador",
 }
 DIAS = ("Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado")  # cron: 0 = domingo
-MARKETING = ("artigo", "post")
+MARKETING = ("post",)
 _SEMANAL = re.compile(r"cron (\d{1,2}) (\d{1,2}) \* \* (\S+)")
 _INTERVALO = re.compile(r"a cada (\d+)(d|h|m)")
 UNIDADES = {"m": ("minuto", "minutos"), "h": ("hora", "horas"), "d": ("dia", "dias")}
@@ -148,8 +147,6 @@ def ler(tipo: str, texto: str) -> dict[str, Any]:
     pedido = _pedido(texto)
     publicar = pedido.get("publicar") is True
     temas = [str(t) for t in pedido.get("temas") or [] if str(t).strip()]
-    if tipo == "artigo":
-        return {"tema": str(pedido.get("tema") or ""), "publicar": publicar}
     if tipo == "post":
         return {"temas": temas, "publicar": publicar}
     return {}
@@ -168,9 +165,6 @@ def montar(tipo: str, texto: str, mudancas: dict[str, Any]) -> str:
     publicar = novos.get("publicar") is True
     if tipo in ("lembrete", "pergunta"):
         return str(novos["texto"])
-    if tipo == "artigo":
-        tema = " ".join(str(novos["tema"]).split())[:120]
-        return json.dumps({"tema": tema, "publicar": publicar}, ensure_ascii=False)
     from zervis.marketing_posts import PostErro, Posts
 
     try:

@@ -1,14 +1,10 @@
-"""Ações da página Marketing (ADR 0091): o site, os artigos do blog, os pedidos em andamento e
-os PRs abertos. Pedir e abrir PR passam pelo mesmo caminho da voz."""
+"""Ações da página Marketing: carrosséis, marca/fotos e comentários/direct do Instagram."""
 
 import base64
 import io
 from typing import Any
 
-from zervis import atividade, marketing, marketing_posts, metricas_site
-from zervis.cerebro.ferramentas.sessoes import motor_conectado
-from zervis.marca import CORES_PADRAO
-from zervis.oficina.sessoes import SessaoErro
+from zervis import atividade, marca, marketing_posts
 from zervis.portal.acoes.pagina import Pagina
 from zervis.portal.servidor import PedidoInvalido
 from zervis.redes import instagram_comentarios, instagram_direct, instagram_webhook
@@ -19,22 +15,11 @@ class AcoesMarketing(Pagina):
     dependencias = ("sessoes", "jobs")
 
     def marketing(self) -> dict[str, Any]:
-        m = marketing.PADRAO
-        artigos = m.artigos()
         return {
-            "site": m.situacao(),
-            "artigos": artigos,
-            "categorias": m.por_categoria(artigos),
-            "pedidos": m.pedidos(self.n.sessoes),
             "posts": [marketing_posts.PADRAO.para_tela(p) for p in marketing_posts.PADRAO.listar()],
             "comentarios": self._comentarios(),
             "marca": self._marca(),
         }
-
-    def prs(self) -> list[dict[str, Any]]:
-        """Lidos à parte do resto da página: a consulta ao GitHub leva quase um segundo. Os
-        pedidos com o PR já mesclado ou fechado saem aqui."""
-        return marketing.PADRAO.prs(self.n.sessoes)
 
     # --- os comentários do Instagram viram conversa no direct (ADR 0118) --------------------
 
@@ -128,49 +113,14 @@ class AcoesMarketing(Pagina):
         instagram_direct.PADRAO.devolver(str(dados.get("usuario", "")))
         return {**self.marketing(), "aviso": "O Zé volta a conversar com esse contato."}
 
-    def guardar_site(self, dados: dict[str, Any]) -> dict[str, Any]:
-        try:
-            marketing.PADRAO.guardar(str(dados.get("pasta", "")), str(dados.get("base", "")))
-        except marketing.MarketingErro as erro:
-            raise PedidoInvalido(str(erro)) from erro
-        return {**self.marketing(), "aviso": "Salvo."}
-
-    def pedir_marketing(self, dados: dict[str, Any]) -> dict[str, Any]:
-        tipo, texto = str(dados.get("tipo", "")), str(dados.get("texto", ""))
-        try:
-            s = marketing.PADRAO.pedir(self.n.sessoes, tipo, texto, motor_conectado())
-        except (marketing.MarketingErro, SessaoErro) as erro:
-            raise PedidoInvalido(str(erro)) from erro
-        return {**self.marketing(), "sessao": s.id, "aviso": "Pedido enviado à sessão."}
-
-    def pr_marketing(self, dados: dict[str, Any]) -> dict[str, Any]:
-        try:
-            r = marketing.PADRAO.abrir_pr(self.n.sessoes, str(dados.get("sessao", "")))
-        except (marketing.MarketingErro, SessaoErro) as erro:
-            raise PedidoInvalido(str(erro)) from erro
-        if not r.ok:
-            raise PedidoInvalido(r.texto)
-        return {**self.marketing(), "aviso": r.texto, "endereco": r.endereco}
-
-    def publicar_marketing(self, dados: dict[str, Any]) -> dict[str, Any]:
-        try:
-            r = marketing.PADRAO.publicar(self.n.sessoes, str(dados.get("sessao", "")))
-        except (marketing.MarketingErro, SessaoErro) as erro:
-            raise PedidoInvalido(str(erro)) from erro
-        if not r.ok:
-            raise PedidoInvalido(r.texto)
-        return {**self.marketing(), "aviso": r.texto}
-
     # --- o Instagram: a marca e os posts (ADR 0093) ---------------------------------------
 
     def _marca(self) -> dict[str, Any]:
-        m = marketing.PADRAO
-        do_site = m.marca_do_site()
+        salva = marca.ler_salva()
         return {
-            **m.paleta(),
-            "atual": dict(m.marca().cores),
-            "site": dict(do_site.cores) if do_site else dict(CORES_PADRAO),
-            "declarada": do_site is not None,
+            "nome": salva.nome,
+            "arroba": salva.instagram,
+            "atual": dict(salva.cores),
             "instagram": marketing_posts.PADRAO.instagram.conectado,
             "publicavel": bool(marketing_posts.PADRAO.endereco()),
         }
@@ -178,21 +128,19 @@ class AcoesMarketing(Pagina):
     def _posts(self, fazer: Any) -> Any:
         try:
             return fazer()
-        except (marketing_posts.PostErro, marketing.MarketingErro) as erro:
+        except marketing_posts.PostErro as erro:
             raise PedidoInvalido(str(erro)) from erro
 
     def guardar_paleta(self, dados: dict[str, Any]) -> dict[str, Any]:
         cruas = dados.get("cores")
         cores: dict[str, Any] = cruas if isinstance(cruas, dict) else {}
-        self._posts(lambda: marketing.PADRAO.guardar_paleta(str(dados.get("paleta", "")), cores))
+        nome = str(dados["nome"]) if "nome" in dados else None
+        arroba = str(dados["arroba"]) if "arroba" in dados else None
+        marca.salvar_paleta(cores, nome=nome, instagram=arroba)
         return {**self.marketing(), "aviso": "Salvo."}
 
     def criar_post(self, dados: dict[str, Any]) -> dict[str, Any]:
-        self._posts(
-            lambda: marketing_posts.PADRAO.criar(
-                str(dados.get("tema", "")), str(dados.get("artigo", ""))
-            )
-        )
+        self._posts(lambda: marketing_posts.PADRAO.criar(str(dados.get("tema", ""))))
         return {
             **self.marketing(),
             "aviso": "Criando o post. Aviso quando a prévia estiver pronta.",
@@ -241,26 +189,3 @@ class AcoesMarketing(Pagina):
     def remover_foto(self, dados: dict[str, Any]) -> list[dict[str, str]]:
         self._posts(lambda: marketing_posts.PADRAO.remover_foto(str(dados.get("nome", ""))))
         return self.fotos_da_marca({})
-
-    # --- as métricas do site (ADR 0094): só leitura do Google ------------------------------
-
-    def metricas(self) -> dict[str, Any]:
-        """Lida à parte do resto da página: o Google pode demorar, e o cache segura 30 minutos."""
-        return metricas_site.PADRAO.resumo()
-
-    def guardar_metricas(self, dados: dict[str, Any]) -> dict[str, Any]:
-        try:
-            conta = metricas_site.PADRAO.guardar(str(dados.get("chave", ""))[:20000])
-        except metricas_site.MetricasErro as erro:
-            raise PedidoInvalido(str(erro)) from erro
-        atividade.PADRAO.registrar(
-            "execucao", f"Métricas do site ligadas ({conta})", origem="painel"
-        )
-        return {**self.metricas(), "aviso": "Chave válida."}
-
-    def remover_metricas(self, dados: dict[str, Any]) -> dict[str, Any]:
-        if dados.get("confirmado") is not True:
-            raise PedidoInvalido("confirmação necessária")
-        metricas_site.PADRAO.remover()
-        atividade.PADRAO.registrar("execucao", "Métricas do site desligadas", origem="painel")
-        return {**self.metricas(), "aviso": "Chave removida."}

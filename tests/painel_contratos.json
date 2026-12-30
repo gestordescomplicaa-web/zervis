@@ -63,7 +63,7 @@
   "Marca": [
    "marketing/fotos()"
   ],
-  "Marketing Site, carrosséis, marca e chaves.": [
+  "Marketing Carrosséis, Direct, marca e chaves.": [
    "marketing/fotos()"
   ],
   "Mensagem": [],
@@ -81,9 +81,6 @@
   "Respostas rápidas": [],
   "Roteiros do navegador": [],
   "Sessões de código": [],
-  "Site e blog": [
-   "marketing/fotos()"
-  ],
   "Switch Auto (Fila)": [],
   "Versão": [],
   "Voz Como o Zé fala, ouve e avisa.": [],
@@ -423,20 +420,13 @@
   "Remover (2)": []
  },
  "marketing": {
-  "Abrir": [],
-  "Abrir (2)": [],
-  "Abrir sessão": [
-   "sessao/arquivos(id,pasta)",
-   "terminal/abrir(colunas,id,linhas)",
-   "ze/melhorias()"
-  ],
   "Ajustes": [],
-  "Blog": [],
+  "Carrosséis": [],
   "Chaves e contas": [],
-  "Cores do site": [],
+  "Comentários e Direct": [],
   "Criar post": [
    "marketing/fotos()",
-   "marketing/post/criar(artigo,tema)"
+   "marketing/post/criar(tema)"
   ],
   "Desligar": [
    "marketing/instagram/comentarios(ligado)"
@@ -445,47 +435,26 @@
    "marketing/instagram/direct/devolver(usuario)"
   ],
   "Enviar fotos": [],
-  "Escrever artigo": [
-   "marketing/fotos()",
-   "marketing/pedir(texto,tipo)"
-  ],
   "Instagram": [],
-  "Instagram (2)": [],
   "Marca": [],
-  "Mudar o site": [
-   "marketing/fotos()",
-   "marketing/pedir(texto,tipo)"
-  ],
-  "Paleta própria": [],
-  "Publicar": [
-   "marketing/fotos()",
-   "marketing/publicar(sessao)"
-  ],
   "Remover": [
    "marketing/foto/remover(nome)",
    "marketing/fotos()"
   ],
-  "Remover chave": [],
   "Salvar": [
-   "marketing/fotos()",
-   "marketing/site(base,pasta)"
-  ],
-  "Salvar (2)": [
    "marketing/instagram/ignoradas(contas)"
   ],
-  "Salvar (3)": [
+  "Salvar (2)": [
    "marketing/instagram/direct(como,ligado,link)"
   ],
-  "Salvar (4)": [
+  "Salvar (3)": [
    "marketing/fotos()",
-   "marketing/paleta(cores,paleta)"
+   "marketing/paleta(arroba,cores,nome)"
   ],
-  "Site e blog": [],
   "Ver": [
    "marketing/fotos()",
    "marketing/post(id)"
-  ],
-  "Visão geral": []
+  ]
  },
  "melhorias": {
   "Anexar arquivo": [],
