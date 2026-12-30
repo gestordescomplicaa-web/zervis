@@ -332,6 +332,7 @@ class Acoes:
             "sintese/escolher": self.escolher_sintese,
             "perfil": self.salvar_perfil,
             "modulos/alterar": self.alterar_modulo,
+            "modulos/perfil": self.aplicar_perfil_modulos,
             "orcamento/salvar": self.salvar_orcamento,
             "abertura": self.salvar_abertura,
             "abertura/musica/remover": self.remover_musica,

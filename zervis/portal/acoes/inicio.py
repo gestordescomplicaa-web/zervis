@@ -15,6 +15,7 @@ from zervis.nucleo import precisa as lista_precisa
 from zervis.portal.acoes.apoio import _latencia_de_hoje, linhas_do_registro
 from zervis.portal.acoes.pagina import Pagina
 from zervis.portal.servidor import PedidoInvalido
+from zervis.sistema import maquina as maquina_atual
 
 NO_FIO = 200  # o fio de hoje que o chat relê; o resto vem rolando para cima
 POR_PAGINA = 80  # o que o chat busca de uma vez, rolando para cima (ADR 0139)
@@ -331,6 +332,8 @@ class AcoesInicio(Pagina):
         atual = self.n.foco.atual()
         fontes = self._fontes()
         nome = usuario.ler().nome.split(" ")[0]
+        ativos_modulos = modulos.ler()
+        servidor = maquina_atual.detectar().servidor
         return {
             "ze": self.n.maquina.estado.value,
             "saudacao": f"{saudacao(agora())}{f', {nome}' if nome else ''}.",
@@ -351,9 +354,23 @@ class AcoesInicio(Pagina):
             "primeiros_passos": {
                 "cerebro_pronto": getattr(self.n, "cerebro", None) is not None,
                 "voz_pronta": bool(os.environ.get("DEEPGRAM_API_KEY")),
-                "prospeccao_ativa": bool(modulos.ler().get("prospeccao")),
+                "canal_pronto": self._canal_pronto(),
+                "modulos_escolhidos": modulos.ARQUIVO.exists(),
+                "perfil_modulos": modulos.perfil_atual(ativos_modulos, servidor=servidor),
+                "atendimento_ativo": bool(ativos_modulos.get("atendimento")),
+                "empresas_ativo": bool(ativos_modulos.get("empresas")),
+                "prospeccao_ativa": bool(ativos_modulos.get("prospeccao")),
             },
         }
+
+    def _canal_pronto(self) -> bool:
+        from zervis.atendimento import telegram
+
+        if getattr(getattr(self.n, "mensagens", None), "ativo", False):
+            return True
+        if getattr(getattr(self.n, "central", None), "whatsapp_ativo", False):
+            return True
+        return bool(telegram.PADRAO.estado().get("ativo"))
 
     def _fontes(self) -> lista_precisa.Fontes:
         return lista_precisa.Fontes(
