@@ -5,9 +5,9 @@ import { ESTADOS } from "../painel.js";
 const SPRITE = "/icones/lucide.svg";
 /** @type {Record<string, string>} */
 export const ICONES = {
-  inicio: "house", conversa: "message-square", imersao: "scan-face", sessoes: "terminal", foco: "target",
+  inicio: "house", conversa: "message-square", imersao: "scan-face", pc: "monitor-smartphone", sessoes: "terminal", foco: "target",
   automacoes: "repeat", pesquisas: "search", projetos3d: "box", prospeccao: "trending-up", empresas: "building-2",
-  atendimento: "message-circle", marketing: "megaphone", dispositivos: "monitor-smartphone", memoria: "brain",
+  atendimento: "message-circle", marketing: "megaphone", dispositivos: "smartphone", memoria: "brain",
   skills: "puzzle", apps: "layout-grid", conectores: "plug", atividade: "activity", melhorias: "wrench", perfil: "user",
   modelos: "cpu", voz: "audio-lines", atualizacoes: "download", modulos: "sliders-horizontal", ajustes: "settings",
 };

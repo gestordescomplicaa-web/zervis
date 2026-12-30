@@ -2845,3 +2845,88 @@ def test_menu_esconde_modulos_desligados_e_reexibe_ao_ativar(tmp_path: Path) -> 
         extras={"modulos/alterar": alterar},
     ) as (dep, end):
         asyncio.run(conferir(dep, end))
+
+
+@pytest.mark.skipif(CHROMIUM is None, reason="Chromium não encontrado nesta máquina")
+def test_paleta_rapida_e_icones_lucide_no_menu(tmp_path: Path) -> None:
+    """Todo item do menu lateral usa ícone Lucide próprio (incluindo `pc`), e a paleta Ctrl+K
+    filtra módulos ativos, navega pelo teclado e fecha com Esc sem erros de console."""
+    base = json.loads(RESPOSTAS.read_text())["leituras"]
+    ativos = {k: False for k in base["estado"]["modulos"]}
+    ativos["empresas"] = True
+
+    def estado() -> dict[str, Any]:
+        e: dict[str, Any] = copy.deepcopy(base["estado"])
+        e["modulos"] = dict(ativos)
+        return e
+
+    async def conferir(depuracao: str, endereco: str) -> None:
+        async with websockets.connect(depuracao, max_size=None) as ws:
+            nav = _Navegador(ws)
+            await _carregar(nav, endereco + "#inicio")
+            await _esperar(nav, "document.querySelector('nav a[data-secao=marketing]').hidden")
+
+            # Todos os itens do menu lateral têm ícone Lucide específico (nunca fallback).
+            pc_href = await nav.avaliar(
+                "document.querySelector('nav a[data-secao=pc] svg use')?.getAttribute('href') || ''"
+            )
+            assert pc_href.endswith("#monitor-smartphone"), pc_href
+            fallbacks = await nav.avaliar(
+                "[...document.querySelectorAll('nav a[data-secao]')]"
+                ".filter((a) => (a.querySelector('svg use')?.getAttribute('href') || '')"
+                ".endsWith('#chevron-right')).map((a) => a.dataset.secao)"
+            )
+            assert fallbacks == [], fallbacks
+
+            # Abre a paleta pelo botão do topo, verifica filtro de módulos e navega com Enter.
+            await _esperar(nav, "!!document.getElementById('botao-paleta')")
+            await nav.avaliar("document.getElementById('botao-paleta').click()")
+            await _esperar(nav, "!!document.getElementById('paleta-busca')")
+            await nav.avaliar(
+                "(() => { const i = document.getElementById('paleta-busca'); i.value = 'marketing';"
+                " i.dispatchEvent(new Event('input')); })()"
+            )
+            titulos_mkt = await nav.avaliar(
+                "[...document.querySelectorAll('.paleta-item strong')].map((el) => el.textContent)"
+            )
+            assert "Marketing" not in titulos_mkt
+            assert "Ajustes · Módulos" in titulos_mkt
+
+            await nav.avaliar(
+                "(() => { const i = document.getElementById('paleta-busca'); i.value = 'reels';"
+                " i.dispatchEvent(new Event('input')); })()"
+            )
+            assert (
+                await nav.avaliar("document.querySelectorAll('.paleta-item').length === 0") is True
+            )
+
+            await nav.avaliar(
+                "(() => { const i = document.getElementById('paleta-busca'); i.value = 'empresas';"
+                " i.dispatchEvent(new Event('input')); })()"
+            )
+            titulos_emp = await nav.avaliar(
+                "[...document.querySelectorAll('.paleta-item strong')].map((el) => el.textContent)"
+            )
+            assert "Empresas" in titulos_emp
+            await nav.avaliar(
+                "document.getElementById('paleta-busca').dispatchEvent("
+                "new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))"
+            )
+            await _esperar(nav, "location.hash === '#empresas'")
+            assert await nav.avaliar("!document.getElementById('paleta-busca')") is True
+
+            # Abre por atalho Ctrl+K e fecha com Esc.
+            await nav.avaliar(
+                "document.dispatchEvent(new KeyboardEvent('keydown', "
+                "{ key: 'k', ctrlKey: true, bubbles: true }))"
+            )
+            await _esperar(nav, "!!document.getElementById('paleta-busca')")
+            await nav.avaliar(
+                "document.getElementById('paleta-busca').dispatchEvent("
+                "new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))"
+            )
+            await _esperar(nav, "!document.getElementById('paleta-busca')")
+            assert not nav.erros, nav.erros
+
+    with _painel(tmp_path, estado=estado) as (dep, end):
+        asyncio.run(conferir(dep, end))
