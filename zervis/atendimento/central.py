@@ -33,6 +33,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from zervis import lugares, usuario
 from zervis.atendimento import agente, camera_fala, grupos, ligacao, projeto, whatsapp
+from zervis.atendimento import whatsapp_audio as wa_audio
 
 log = logging.getLogger(__name__)
 
@@ -152,19 +153,19 @@ class Central:
         self.grupos = grupos.Grupos(
             criar_motor, lambda c, t, k, r="": self.whatsapp.enviar_ao_grupo(c, t, k, r),
             self.eventos.publicar, idle_motor_s=360.0, usar_switch_auto=True,
+            enviar_audio=lambda c, o, s, k, r="", w=None: self.whatsapp.enviar_audio(
+                c, o, s, k, responder_a=r, waveform=w, grupo_empresa=True
+            ),
         )  # fmt: skip
         self._servidor: ThreadingHTTPServer | None = None
 
     # --- o que chega do WhatsApp e do agente -------------------------------------------------
 
     def _recebida(self, r: whatsapp.Recebida) -> None:
-        """Para o arquivo do Zé (ADR 0054 e 0056), tudo, inclusive grupo; para o agente, só o
-        texto da conversa privada. A conversa de um número autorizado é à parte: um pedido ao Zé
-        (ADR 0102)."""
         if not r.grupo and self._com_o_ze(r):
-            if r.de_mim:  # a resposta do Zé, nessa conversa, não vai a lugar nenhum
+            if r.de_mim:
                 return
-            if r.midia == "audio":  # baixar e transcrever leva segundos: fora do receptor
+            if r.midia == "audio":
                 threading.Thread(
                     target=self._pedido_falado, args=(r,), name="central-audio", daemon=True
                 ).start()
@@ -176,19 +177,16 @@ class Central:
         }  # fmt: skip
         if r.grupo:
             comum |= {"grupo": True, "grupo_nome": r.grupo_nome}
-        if r.de_mim:  # a sua resposta: no arquivo, e encerra a pendência do lead (ADR 0053)
+        if r.de_mim:
             nome = {"nome": r.agenda} if r.agenda and not r.grupo else {}
             self.eventos.publicar("respondida", **nome, **comum)
         else:
             self.eventos.publicar("mensagem", nome=r.nome, telefone=r.telefone, **comum)
         if r.grupo:
             grupos.receber_ou_transcrever(
-                self.grupos,
-                r,
-                getattr(self.whatsapp, "baixar_audio", None),
-                self.chave_deepgram,
-                baixar_midia=getattr(self.whatsapp, "baixar_midia", None),
-            )
+                self.grupos, r, getattr(self.whatsapp, "baixar_audio", None),
+                self.chave_deepgram, baixar_midia=getattr(self.whatsapp, "baixar_midia", None),
+            )  # fmt: skip
         elif not r.midia:
             self.atendente.receber(r)
 
@@ -609,6 +607,8 @@ class Central:
                     str(corpo.get("telefone", "")), texto, chave, chat=str(corpo.get("chat", ""))
                 )
             return 200, {"id": ident}
+        if rota == ("POST", "/whatsapp/enviar-audio"):
+            return wa_audio.tratar_envio_central(self.whatsapp, corpo)
         if rota == ("GET", "/whatsapp/agenda"):
             return 200, {"contatos": self.whatsapp.agenda()}
         if rota == ("GET", "/whatsapp/grupos"):  # para ligar um grupo a uma empresa (ADR 0105)
@@ -620,7 +620,6 @@ class Central:
                 return 409, {"erro": "Essa ligação não espera mais."}
             return 200, {"porta": self.abrir_ponte() if atender else 0}
         if rota == ("POST", "/ligacao/fazer"):
-            # O Zé liga para dar um recado seu (ADR 0067), já aprovado pela voz.
             pedido = {
                 "id": str(corpo.get("id", ""))[:40],
                 "telefone": agente.numero(str(corpo.get("telefone", ""))),
@@ -639,7 +638,6 @@ class Central:
         if rota == ("GET", "/camera"):
             return 200, {"em_conversa": CAMERA in self.ligacoes}
         if rota == ("POST", "/camera/atender"):
-            # Quem usa abriu a conversa pela câmera (painel, app ou voz): ADR 0088.
             if CAMERA in self.ligacoes:
                 return 409, {"erro": "A câmera já está em conversa."}
             self.ligacoes.add(CAMERA)
@@ -685,7 +683,12 @@ class Central:
                     return
                 corpo: Any = {}
                 tamanho = int(self.headers.get("Content-Length") or 0)
-                if tamanho > CORPO_MAXIMO:
+                limite = (
+                    wa_audio.MAX_CORPO_AUDIO_HTTP
+                    if self.path == "/whatsapp/enviar-audio"
+                    else CORPO_MAXIMO
+                )
+                if tamanho > limite:
                     self._enviar(413, {})
                     return
                 if tamanho:
@@ -742,7 +745,6 @@ async def _fechar_ponte(atendida: ligacao.Chamada) -> None:
 
 
 async def _encerrar_camera(chamada: ligacao.Chamada) -> None:
-    """Quem usa encerrou: a despedida e o fim (o que estava sendo dito para)."""
     chamada.tocador.calar()
     await chamada._despedir("Vou encerrar por aqui. Até logo!")
 
@@ -754,7 +756,6 @@ def _camera() -> Any:
 
 
 def _motor_de_voz() -> Any:
-    """O cérebro escolhido para o agente (página Atendimento); um por ligação."""
     from zervis.atendimento import cerebro
 
     return cerebro.criar(projeto.perfil().cerebro, lugares.DADOS / "atendente-voz")

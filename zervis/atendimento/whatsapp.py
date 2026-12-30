@@ -109,6 +109,7 @@ class Recebida:
     chama: bool = False  # no grupo: menciona o Zé ou responde a uma mensagem dele (ADR 0108)
     arquivo: str = ""  # nome original do documento enviado (ex.: relatorio.xlsx)
     mime: str = ""  # tipo MIME do documento/mídia enviado
+    veio_audio: bool = False  # mensagem originalmente recebida como áudio e transcrita
 
 
 _PRIVADO = re.compile(r"\d{5,20}(?::\d+)?@(?:s\.whatsapp\.net|lid)")  # número ou LID
@@ -173,17 +174,18 @@ def conversa(arquivo: Path | None = None) -> tuple[bool, list[str]]:
     return dados.get("ativo") is True, lista
 
 
-def configurar_conversa(ativo: bool, numeros: list[str], arquivo: Path | None = None) -> None:
-    arquivo = arquivo or CONVERSA
+def _gravar_json(arquivo: Path, dados: dict[str, Any]) -> None:
     arquivo.parent.mkdir(parents=True, exist_ok=True)
-    temporario = arquivo.with_suffix(".next")
-    temporario.write_text(json.dumps({"ativo": ativo, "numeros": numeros}))
-    temporario.replace(arquivo)
+    tmp = arquivo.with_suffix(".next")
+    tmp.write_text(json.dumps(dados))
+    tmp.replace(arquivo)
+
+
+def configurar_conversa(ativo: bool, numeros: list[str], arquivo: Path | None = None) -> None:
+    _gravar_json(arquivo or CONVERSA, {"ativo": ativo, "numeros": numeros})
 
 
 def autorizado(telefone: str, numeros: list[str]) -> bool:
-    """O número de quem escreveu é um dos autorizados, com ou sem o nono dígito. Sem o número
-    (só o LID), nunca: na dúvida, a mensagem é de fora."""
     if not telefone:
         return False
     alvo = set(variantes(telefone))
@@ -191,10 +193,7 @@ def autorizado(telefone: str, numeros: list[str]) -> bool:
 
 
 def escolher(ativo: bool, arquivo: Path = ESCOLHA) -> None:
-    arquivo.parent.mkdir(parents=True, exist_ok=True)
-    temporario = arquivo.with_suffix(".next")
-    temporario.write_text(json.dumps({"ativo": ativo}))
-    temporario.replace(arquivo)
+    _gravar_json(arquivo, {"ativo": ativo})
 
 
 def impressao(fonte: Path = FONTE) -> str:
@@ -479,20 +478,16 @@ class WhatsApp:
                     "INTERNAL_TOKEN": segredo,
                     "DASHBOARD_URL": f"http://127.0.0.1:{porta_receptor}",
                     "WA_DEVICE_NAME": NOME_DO_APARELHO,
-                    # os grupos que podem receber resposta (ADR 0108): só os de empresas ligadas
                     "WACALLS_GRUPOS": str(empresas.PADRAO.grupos),
                 },
                 registro=REGISTRO,
             )  # fmt: skip
             self.filho.iniciar()
             if self.ao_chamar is not None:
-                filho = self.filho
                 threading.Thread(
-                    target=self._ouvir_chamadas,
-                    args=(filho,),
-                    name="whatsapp-chamadas",
+                    target=self._ouvir_chamadas, args=(self.filho,), name="whatsapp-chamadas",
                     daemon=True,
-                ).start()
+                ).start()  # fmt: skip
             self.falha = ""
             log.info("whatsapp: WaCalls na porta local %d", self.porta)
 
@@ -680,14 +675,20 @@ class WhatsApp:
         return self._mandar(destino, texto, chave)
 
     def enviar_ao_grupo(self, chat: str, texto: str, chave: str, responder_a: str = "") -> str:
-        """A resposta do Zé no grupo de uma empresa ligada (ADR 0108); o WaCalls confere de
-        novo pela lista dele. Qualquer outro grupo é recusado aqui."""
+        """A resposta do Zé no grupo de uma empresa ligada (ADR 0108)."""
         if not grupo(chat) or empresas.PADRAO.do_grupo(chat) is None:
             raise WhatsAppErro("Grupo não ligado a uma empresa.")
-        destino: dict[str, Any] = {"chat_jid": chat}
-        if responder_a:
-            destino["reply_to"] = responder_a
+        destino: dict[str, Any] = {
+            "chat_jid": chat,
+            **({"reply_to": responder_a} if responder_a else {}),
+        }
         return self._mandar(destino, texto, chave)
+
+    def enviar_audio(self, chat: str, ogg: bytes, segundos: int, chave: str, **kw: Any) -> str:
+        """Envia nota de voz PTT (OGG/Opus) para conversa privada ou grupo de empresa ligada."""
+        from zervis.atendimento import whatsapp_audio
+
+        return whatsapp_audio.enviar_via_wacalls(self, chat, ogg, segundos, chave, **kw)
 
     def _sessao_aberta(self) -> str:
         sessoes = [s for s in self.sessoes() if s.get("paired") and s.get("state") == "open"]
@@ -745,31 +746,34 @@ class WhatsApp:
         return self._baixar_recurso("media", evento, "documento", espera=50.0)
 
     def agenda(self) -> list[dict[str, str]]:
-        """Os contatos salvos na agenda do celular (nome, número, LID), que o WhatsApp sincroniza
-        depois do pareamento: para achar quem nunca escreveu desde a conexão (06/11/2026)."""
+        """Contatos salvos na agenda do celular (nome, número, LID)."""
         r = self._api("GET", f"/api/sessions/{self._sessao_aberta()}/contacts", espera=15.0)
         lista = r.get("contacts") if isinstance(r, dict) else None
         return [
-            {"nome": str(c.get("name", "")), "telefone": str(c.get("phone", "")),
-             "lid": str(c.get("lid", ""))}
+            {
+                "nome": str(c.get("name", "")),
+                "telefone": str(c.get("phone", "")),
+                "lid": str(c.get("lid", "")),
+            }
             for c in (lista if isinstance(lista, list) else [])
             if isinstance(c, dict) and str(c.get("name", "")).strip()
-        ]  # fmt: skip
+        ]
 
     def grupos(self) -> list[dict[str, Any]]:
-        """Os grupos em que o número conectado está (o chat, o nome e quantas pessoas), para ligar
-        um grupo a uma empresa (ADR 0105). Nenhuma mensagem é lida."""
+        """Grupos do número conectado (chat, nome e participantes), sem ler mensagens."""
         r = self._api("GET", f"/api/sessions/{self._sessao_aberta()}/groups", espera=20.0)
         lista = r.get("groups") if isinstance(r, dict) else None
         return [
-            {"chat": str(g.get("chat", "")), "nome": str(g.get("name", "")).strip(),
-             "participantes": int(g.get("participants") or 0)}
+            {
+                "chat": str(g.get("chat", "")),
+                "nome": str(g.get("name", "")).strip(),
+                "participantes": int(g.get("participants") or 0),
+            }
             for g in (lista if isinstance(lista, list) else [])
             if isinstance(g, dict) and str(g.get("chat", "")).endswith("@g.us")
-        ]  # fmt: skip
+        ]
 
     def conectar_em_segundo_plano(self) -> None:
-        """`conectar` sem prender quem pediu; a falha fica em `falha`, para a tela."""
         self.falha = ""
         self.pedido = True
 
@@ -785,7 +789,6 @@ class WhatsApp:
         threading.Thread(target=conectar, name="whatsapp-conectar", daemon=True).start()
 
     def desconectar(self) -> None:
-        """Sai do WhatsApp neste computador e apaga o pareamento."""
         self.iniciar()
         for s in self._aguardar():
             self._api("DELETE", f"/api/sessions/{s['id']}", espera=15.0)

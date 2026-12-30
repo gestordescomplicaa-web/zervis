@@ -33,7 +33,8 @@ from collections.abc import Callable
 from typing import Any
 
 from zervis import empresas as empresas_mod
-from zervis import empresas_consumo
+from zervis import empresas_consumo, empresas_memoria
+from zervis.atendimento import whatsapp_audio
 from zervis.atendimento.agente import Motor
 from zervis.atendimento.fila_mensagens import FilaMensagens, PoolAquecido
 from zervis.atendimento.whatsapp import Recebida, grupo, variantes
@@ -177,13 +178,21 @@ class Grupos:
         limite_hora: int = LIMITE_HORA,
         idle_motor_s: float = 0.0,
         usar_switch_auto: bool = False,
+        enviar_audio: Callable[..., str] | None = None,
+        memoria: empresas_memoria.MemoriaEmpresas | None = None,
+        sintetizar_audio: Callable[[str], tuple[bytes, int, list[int]]] | None = None,
     ) -> None:
         self.criar_motor = criar_motor
         self.enviar = enviar  # (grupo, texto, chave) -> id do evento enviado
+        self.enviar_audio = enviar_audio
+        self._sintetizar_audio = sintetizar_audio or whatsapp_audio.sintetizar_ogg_opus
         # (tipo, **dados): os eventos da Central para o Zé ("grupo_resposta", "grupo_pedido",
         # "grupo_alerta", "grupo_chamado")
         self.publicar = publicar
         self._cadastro = cadastro
+        self._memoria = memoria or (
+            empresas_memoria.MemoriaEmpresas(cadastro.pasta) if cadastro is not None else None
+        )
         self._consumo = consumo or (
             empresas_consumo.ConsumoEmpresas(cadastro.pasta / "empresas-consumo.db")
             if cadastro is not None
@@ -220,6 +229,10 @@ class Grupos:
     @property
     def consumo(self) -> empresas_consumo.ConsumoEmpresas:
         return self._consumo or empresas_consumo.PADRAO
+
+    @property
+    def memoria(self) -> empresas_memoria.MemoriaEmpresas:
+        return self._memoria or empresas_memoria.PADRAO
 
     def receber(self, r: Recebida) -> None:
         """Chamado pelo receptor do WhatsApp (outra thread), para toda mensagem de grupo."""
@@ -284,6 +297,7 @@ class Grupos:
             "chave": item_id,
             "responder_a": lote[-1].id,
             "anteriores": anteriores,
+            "veio_audio": any(r.veio_audio for r in lote),
         }
         if not self._fila.enfileirar(item_id, "grupo", chat, payload, agora=chegada):
             return
@@ -349,6 +363,39 @@ class Grupos:
         self._anotar(chat, "ze", "Zé", formatado)
         return True
 
+    async def _enviar_resposta(
+        self,
+        chat: str,
+        texto: str,
+        chave: str,
+        responder_a: str,
+        grupo_cfg: empresas_mod.GrupoEmpresa,
+        veio_audio: bool,
+        texto_pedido: str,
+    ) -> bool:
+        if self.enviar_audio is not None and whatsapp_audio.deve_responder_audio(
+            grupo_cfg.responder_audio,
+            veio_de_audio=veio_audio,
+            texto_pedido=texto_pedido,
+            canal=grupo_cfg.canal,
+        ):
+            try:
+                ogg, seg, wf = await asyncio.to_thread(self._sintetizar_audio, texto)
+                enviado = str(
+                    await asyncio.to_thread(
+                        self.enviar_audio, chat, ogg, seg, f"{chave}:audio", responder_a, wf
+                    )
+                )
+                self._respostas.setdefault(chat, collections.deque()).append(time.monotonic())
+                self._enviadas[enviado] = None
+                while len(self._enviadas) > 500:
+                    self._enviadas.pop(next(iter(self._enviadas)))
+                self._anotar(chat, "ze", "Zé", formatar_whatsapp(texto) or texto)
+                return True
+            except Exception as erro:
+                log.warning("grupos: nota de voz falhou (%s); enviando texto", erro)
+        return await self._enviar_texto(chat, texto, chave, responder_a)
+
     async def _atender(self, chat: str, payload: dict[str, Any]) -> tuple[bool, str]:
         achado = self.cadastro.grupo_ativo(chat)
         if achado is None:
@@ -381,6 +428,7 @@ class Grupos:
         responder_a = str(payload.get("responder_a", ""))
         anteriores_bruto = payload.get("anteriores")
         anteriores = anteriores_bruto if isinstance(anteriores_bruto, list) else []
+        veio_audio = bool(payload.get("veio_audio"))
 
         cota = self.consumo.checar_limite(empresa, grupo_cfg)
         if cota.alerta:
@@ -413,12 +461,21 @@ class Grupos:
                 chave=chave_envio,
                 responder_a=responder_a,
                 anteriores=anteriores,
+                veio_audio=veio_audio,
             )
             return True, ""
 
+        conhecimento = self.cadastro.conhecimento(empresa.id)
+        if mem_ctx := self.memoria.contexto_para_prompt(empresa.id, texto):
+            bloco_mem = (
+                f"## Memória isolada desta empresa (decisões, clientes e regras salvas)\n{mem_ctx}"
+            )
+            conhecimento = (
+                f"{conhecimento.strip()}\n\n{bloco_mem}" if conhecimento.strip() else bloco_mem
+            )
         instrucoes = sistema(
             empresa.nome,
-            self.cadastro.conhecimento(empresa.id),
+            conhecimento,
             area=grupo_cfg.area,
             instrucoes=grupo_cfg.instrucoes,
             pre_prompt=grupo_cfg.pre_prompt,
@@ -464,7 +521,9 @@ class Grupos:
         if not resposta or eh_erro_provedor_cru(resposta):
             await self._pool.descartar(chave_pool, motor)
             return False, "erro_provedor_em_texto" if resposta else "resposta vazia"
-        if not await self._enviar_texto(chat, resposta, chave_envio, responder_a):
+        if not await self._enviar_resposta(
+            chat, resposta, chave_envio, responder_a, grupo_cfg, veio_audio, texto
+        ):
             return False, "falha ao enviar ao WhatsApp"
         self._registrar(
             empresa.id,
@@ -711,6 +770,6 @@ def receber_ou_transcrever(
             log.warning("grupos: áudio não transcrito (%s)", erro)
             return
         if texto:
-            grupos_svc.receber(replace(r, texto=texto, midia="", chama=True))
+            grupos_svc.receber(replace(r, texto=texto, midia="", chama=True, veio_audio=True))
 
     threading.Thread(target=_transcrever, name="grupos-audio", daemon=True).start()

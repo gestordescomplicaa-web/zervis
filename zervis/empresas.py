@@ -36,6 +36,7 @@ TEXTOS = (".md", ".txt")
 GRUPO = re.compile(r"\d{6,40}(-\d{6,20})?@g\.us")
 GRUPO_TG = re.compile(r"^tg:-\d{5,20}$")
 MODOS_GRUPO = ("vitrine", "leitura_conectores", "execucao_com_aprovacao")
+MODOS_AUDIO = ("nunca", "quando_audio", "sempre")
 ACOES_LIMITE = ("bloquear", "avisar")
 CANAIS_GRUPO = ("whatsapp", "telegram")
 
@@ -110,6 +111,7 @@ class GrupoEmpresa:
     autorizados: tuple[str, ...] = ()
     ligado: bool = True
     responder_sem_chamar: bool = False
+    responder_audio: str = "quando_audio"
     acoes_diretas: tuple[str, ...] = ()
     acoes_bloqueadas: tuple[str, ...] = ()
     operadores_diretos: tuple[str, ...] = ()
@@ -193,6 +195,13 @@ def identificador(nome: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", sem_acento.lower()).strip("-")[:40] or "empresa"
 
 
+def _inteiro_nao_neg(valor: Any) -> int:
+    try:
+        return max(0, int(valor or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
 def _grupo_do_dict(d: Mapping[str, Any]) -> GrupoEmpresa | None:
     chat = str(d.get("chat", "")).strip()
     if not chat or not _chat_grupo_valido(chat):
@@ -206,23 +215,10 @@ def _grupo_do_dict(d: Mapping[str, Any]) -> GrupoEmpresa | None:
     acao = str(d.get("acao_limite", "bloquear")).strip()
     if acao not in ACOES_LIMITE:
         acao = "bloquear"
-    try:
-        limite_dia = max(0, int(d.get("limite_tokens_dia") or 0))
-    except (TypeError, ValueError):
-        limite_dia = 0
-    try:
-        limite_semana = max(0, int(d.get("limite_tokens_semana") or 0))
-    except (TypeError, ValueError):
-        limite_semana = 0
-    try:
-        limite_mes = max(0, int(d.get("limite_tokens_mes") or 0))
-    except (TypeError, ValueError):
-        limite_mes = 0
-    try:
-        limite_hora = int(d.get("limite_hora") or LIMITE_HORA_PADRAO)
-    except (TypeError, ValueError):
-        limite_hora = LIMITE_HORA_PADRAO
-    limite_hora = max(1, min(200, limite_hora))
+    resp_audio = str(d.get("responder_audio", "quando_audio")).strip().lower()
+    if resp_audio not in MODOS_AUDIO:
+        resp_audio = "quando_audio"
+    limite_hora = max(1, min(200, _inteiro_nao_neg(d.get("limite_hora")) or LIMITE_HORA_PADRAO))
     canal = (
         "telegram"
         if GRUPO_TG.fullmatch(chat)
@@ -240,14 +236,15 @@ def _grupo_do_dict(d: Mapping[str, Any]) -> GrupoEmpresa | None:
         modo=modo,
         conectores=_limpar_lista_texto(d.get("conectores")),
         apps=_limpar_lista_texto(d.get("apps")),
-        limite_tokens_dia=limite_dia,
-        limite_tokens_semana=limite_semana,
-        limite_tokens_mes=limite_mes,
+        limite_tokens_dia=_inteiro_nao_neg(d.get("limite_tokens_dia")),
+        limite_tokens_semana=_inteiro_nao_neg(d.get("limite_tokens_semana")),
+        limite_tokens_mes=_inteiro_nao_neg(d.get("limite_tokens_mes")),
         limite_hora=limite_hora,
         acao_limite=acao,
         autorizados=_limpar_telefones(d.get("autorizados"), min_digitos=min_id),
         ligado=d.get("ligado", True) is not False,
         responder_sem_chamar=d.get("responder_sem_chamar") is True,
+        responder_audio=resp_audio,
         acoes_diretas=empresas_permissoes.limpar_regras_acoes(
             d.get("acoes_diretas"), estrito=False
         ),
@@ -286,14 +283,6 @@ def _empresa_do_dict(d: Mapping[str, Any]) -> Empresa | None:
             )
         )
     primeiro = grupos_lidos[0] if grupos_lidos else None
-    try:
-        limite_semana = max(0, int(d.get("limite_tokens_semana") or 0))
-    except (TypeError, ValueError):
-        limite_semana = 0
-    try:
-        limite_mes = max(0, int(d.get("limite_tokens_mes") or 0))
-    except (TypeError, ValueError):
-        limite_mes = 0
     return Empresa(
         id=str(d["id"]),
         nome=str(d["nome"]),
@@ -303,8 +292,8 @@ def _empresa_do_dict(d: Mapping[str, Any]) -> Empresa | None:
         ligada=d.get("ligada") is True,
         criada=str(d.get("criada") or _agora()),
         grupos=tuple(grupos_lidos),
-        limite_tokens_semana=limite_semana,
-        limite_tokens_mes=limite_mes,
+        limite_tokens_semana=_inteiro_nao_neg(d.get("limite_tokens_semana")),
+        limite_tokens_mes=_inteiro_nao_neg(d.get("limite_tokens_mes")),
         motor=str(d.get("motor", "")).strip()[:40],
         modelo=str(d.get("modelo", "")).strip()[:100],
         conectores=_limpar_lista_texto(d.get("conectores")),
@@ -470,6 +459,27 @@ class Empresas:
                 while ident in empresas:
                     ident, n = f"{base}-{n}", n + 1
             primeiro = grupos_finais[0] if grupos_finais else None
+            lim_sem = (
+                antes.limite_tokens_semana
+                if limite_sem_valido is None and antes is not None
+                else (limite_sem_valido or 0)
+            )
+            lim_mes = (
+                antes.limite_tokens_mes
+                if limite_valido is None and antes is not None
+                else (limite_valido or 0)
+            )
+            mot = antes.motor if motor is None and antes is not None else (motor or "").strip()[:40]
+            mod = (
+                antes.modelo
+                if modelo is None and antes is not None
+                else (modelo or "").strip()[:100]
+            )
+            con_emp = (
+                antes.conectores
+                if conectores is None and antes is not None
+                else _limpar_lista_texto(conectores)
+            )
             empresa = Empresa(
                 id=ident,
                 nome=nome,
@@ -479,31 +489,11 @@ class Empresas:
                 ligada=ligada,
                 criada=antes.criada if antes else _agora(),
                 grupos=grupos_finais,
-                limite_tokens_semana=(
-                    antes.limite_tokens_semana
-                    if limite_sem_valido is None and antes is not None
-                    else (limite_sem_valido or 0)
-                ),
-                limite_tokens_mes=(
-                    antes.limite_tokens_mes
-                    if limite_valido is None and antes is not None
-                    else (limite_valido or 0)
-                ),
-                motor=(
-                    antes.motor
-                    if motor is None and antes is not None
-                    else (motor or "").strip()[:40]
-                ),
-                modelo=(
-                    antes.modelo
-                    if modelo is None and antes is not None
-                    else (modelo or "").strip()[:100]
-                ),
-                conectores=(
-                    antes.conectores
-                    if conectores is None and antes is not None
-                    else _limpar_lista_texto(conectores)
-                ),
+                limite_tokens_semana=lim_sem,
+                limite_tokens_mes=lim_mes,
+                motor=mot,
+                modelo=mod,
+                conectores=con_emp,
             )
             empresas[ident] = empresa
             self._gravar(list(empresas.values()))
@@ -564,6 +554,7 @@ class Empresas:
         autorizados: Iterable[str] | str = (),
         ligado: bool = True,
         responder_sem_chamar: bool | None = None,
+        responder_audio: str | None = None,
         acoes_diretas: Iterable[str] | str | None = None,
         acoes_bloqueadas: Iterable[str] | str | None = None,
         operadores_diretos: Iterable[str] | str | None = None,
@@ -623,6 +614,14 @@ class Empresas:
                 if responder_sem_chamar is not None
                 else (existentes[indice].responder_sem_chamar if indice >= 0 else False)
             )
+            if responder_audio is not None:
+                resp_audio_final = str(responder_audio).strip().lower() or "quando_audio"
+                if resp_audio_final not in MODOS_AUDIO:
+                    raise EmpresaErro("Modo de resposta em áudio inválido.")
+            else:
+                resp_audio_final = (
+                    existentes[indice].responder_audio if indice >= 0 else "quando_audio"
+                )
             try:
                 diretas = (
                     empresas_permissoes.limpar_regras_acoes(acoes_diretas, estrito=True)
@@ -670,6 +669,7 @@ class Empresas:
                 autorizados=_limpar_telefones(autorizados, min_digitos=min_id),
                 ligado=ligado,
                 responder_sem_chamar=sem_chamar,
+                responder_audio=resp_audio_final,
                 acoes_diretas=diretas,
                 acoes_bloqueadas=bloqueadas_setor,
                 operadores_diretos=op_diretos,

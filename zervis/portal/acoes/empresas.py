@@ -10,6 +10,7 @@ from zervis import (
     empresas,
     empresas_consumo,
     empresas_harness,
+    empresas_memoria,
     empresas_relatorios,
     fuso,
 )
@@ -34,6 +35,7 @@ class AcoesEmpresas(Pagina):
                 {
                     **e.para_tela(cadastro.vitrine(e.id), resumo_emp, resumos_grupos),
                     "sobre": cadastro.sobre(e.id),
+                    "memorias_total": empresas_memoria.PADRAO.contar(e.id),
                     "recursos": empresas_harness.recursos_do_projeto(
                         e.pasta, conectores_empresa=e.conectores
                     ),
@@ -169,6 +171,9 @@ class AcoesEmpresas(Pagina):
                     dados.get("responder_sem_chamar") is True
                     if "responder_sem_chamar" in dados
                     else None
+                ),
+                responder_audio=(
+                    str(dados.get("responder_audio", "")) if "responder_audio" in dados else None
                 ),
                 acoes_diretas=(dados.get("acoes_diretas") if "acoes_diretas" in dados else None),
                 acoes_bloqueadas=(
@@ -322,3 +327,63 @@ class AcoesEmpresas(Pagina):
             origem="painel",
         )
         return {**self.empresas(), "aviso": "Dados apagados."}
+
+    def memoria_empresa(self, dados: dict[str, Any]) -> dict[str, Any]:
+        empresa_id = str(dados.get("id", "")).strip()
+        if empresas.PADRAO.achar(empresa_id) is None:
+            raise PedidoInvalido("Empresa não encontrada.")
+        consulta = str(dados.get("consulta", "")).strip()
+        categoria = str(dados.get("categoria", "")).strip()
+        try:
+            itens = empresas_memoria.PADRAO.listar(
+                empresa_id, consulta=consulta, categoria=categoria, limite=100
+            )
+            total = empresas_memoria.PADRAO.contar(empresa_id)
+        except empresas_memoria.MemoriaEmpresaErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+        return {
+            "empresa_id": empresa_id,
+            "total": total,
+            "categorias": list(empresas_memoria.CATEGORIAS),
+            "memorias": [m.para_dict() for m in itens],
+        }
+
+    def salvar_memoria_empresa(self, dados: dict[str, Any]) -> dict[str, Any]:
+        empresa_id = str(dados.get("id", "")).strip()
+        empresa = empresas.PADRAO.achar(empresa_id)
+        if empresa is None:
+            raise PedidoInvalido("Empresa não encontrada.")
+        try:
+            item = empresas_memoria.PADRAO.memorizar(
+                empresa_id,
+                str(dados.get("conteudo", "")),
+                categoria=str(dados.get("categoria", empresas_memoria.CATEGORIA_PADRAO)),
+                tags=str(dados.get("tags", "")),
+                autor="gestor",
+            )
+        except empresas_memoria.MemoriaEmpresaErro as erro:
+            raise PedidoInvalido(str(erro)) from None
+        atividade.PADRAO.registrar(
+            "execucao",
+            f"Memória salva em {empresa.nome} ({item.categoria})",
+            origem="painel",
+        )
+        return {**self.memoria_empresa({"id": empresa_id}), "aviso": "Memória salva."}
+
+    def remover_memoria_empresa(self, dados: dict[str, Any]) -> dict[str, Any]:
+        empresa_id = str(dados.get("id", "")).strip()
+        empresa = empresas.PADRAO.achar(empresa_id)
+        if empresa is None:
+            raise PedidoInvalido("Empresa não encontrada.")
+        try:
+            removido = empresas_memoria.PADRAO.esquecer(
+                empresa_id, int(dados.get("memoria_id") or 0)
+            )
+        except (empresas_memoria.MemoriaEmpresaErro, TypeError, ValueError) as erro:
+            raise PedidoInvalido(str(erro)) from None
+        if not removido:
+            raise PedidoInvalido("Memória não encontrada nesta empresa.")
+        atividade.PADRAO.registrar(
+            "execucao", f"Memória removida de {empresa.nome}", origem="painel"
+        )
+        return {**self.memoria_empresa({"id": empresa_id}), "aviso": "Memória removida."}

@@ -261,6 +261,34 @@ class Cliente:
             espera=55.0,
         )
 
+    def enviar_audio(
+        self,
+        chat: str,
+        ogg: bytes,
+        segundos: int,
+        chave: str,
+        *,
+        responder_a: str = "",
+        waveform: list[int] | None = None,
+        grupo: bool = False,
+    ) -> str:
+        """Envia nota de voz PTT (OGG/Opus) pelo WhatsApp da Central."""
+        import base64
+
+        corpo: dict[str, Any] = {
+            "chat": chat,
+            "audio_b64": base64.b64encode(ogg).decode("ascii"),
+            "segundos": max(1, int(segundos)),
+            "chave": chave,
+            "grupo": bool(grupo),
+        }
+        if responder_a:
+            corpo["responder_a"] = responder_a
+        if waveform:
+            corpo["waveform"] = waveform[:64]
+        res = self._api("POST", "/whatsapp/enviar-audio", corpo, espera=70.0)
+        return str(res.get("id", ""))
+
     # --- os eventos ---------------------------------------------------------------------------
 
     def iniciar_eventos(self) -> None:

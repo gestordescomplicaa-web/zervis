@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from zervis import empresas as empresas_mod
-from zervis import empresas_consumo, fuso
+from zervis import empresas_consumo, empresas_memoria, fuso
 from zervis.atendimento import grupos as grupos_mod
 from zervis.atendimento import whatsapp
 from zervis.atendimento.whatsapp_texto import formatar_whatsapp, jitter_relatorio_s
@@ -355,6 +355,7 @@ def exportar_empresa(
             "grupos": {g.id: cons.resumo_grupo(empresa.id, g.id) for g in empresa.grupos},
         },
         "vitrine": vitrine_conteudo,
+        "memorias": empresas_memoria.MemoriaEmpresas(cad.pasta).exportar(empresa.id),
         "conversas": grupos_mod.registro(empresa.id, cadastro=cad),
         "relatorios": historico_relatorios(empresa.id, cadastro=cad),
         "agendados": agendados_empresa(empresa.id, jobs),
