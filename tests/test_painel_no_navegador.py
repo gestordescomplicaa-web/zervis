@@ -1013,13 +1013,19 @@ def test_andamento_da_atualizacao_permanece_ao_navegar_e_reiniciar(
 def test_sessoes_mostram_trava_sem_enviar_teclas_nem_repetir_as_recusadas(tmp_path: Path) -> None:
     atualizacao = _AtualizacaoDeTeste(tmp_path / "andamento")
     escritos: list[str] = []
+    entrou_no_http = threading.Event()
 
     def escrever(dados: dict[str, Any]) -> dict[str, Any]:
         escritos.append(dados["dados"])
         return {}
 
+    def ler_terminal(_dados: dict[str, Any]) -> dict[str, Any]:
+        entrou_no_http.set()
+        return {"posicao": 0, "vivo": False, "dados": ""}
+
     extras: dict[str, Escrita] = {
         "terminal/escrever": escrever,
+        "terminal/ler": ler_terminal,
         "teste/etapa": atualizacao.etapa,
         "ze/aplicar": atualizacao.aplicar,
     }
@@ -1031,9 +1037,14 @@ def test_sessoes_mostram_trava_sem_enviar_teclas_nem_repetir_as_recusadas(tmp_pa
             await _esperar(nav, "!!document.querySelector('.item-sessao')")
             await nav.avaliar("document.querySelector('.item-sessao').click()")
             await _esperar(nav, "!!termId && !!document.querySelector('#reserva-sessoes')")
-            # Enquanto a conexão em tempo real tenta abrir, as teclas esperam numa fila e só vão
-            # pelo HTTP quando ela desiste: digitar antes disso deixava este teste instável
-            # (22/10/2026, na CI). Aqui não há esse servidor; espera ela desistir.
+            # `termId` é definido antes de `api("terminal/abrir")` terminar; esperar só `!termWs`
+            # podia passar antes de `conectarTerminal` abrir o WebSocket (flake de 30/12/2026 na
+            # CI). `terminal/ler` só é chamado depois que o WS já desistiu e caiu para HTTP.
+            for _ in range(70):
+                if entrou_no_http.is_set():
+                    break
+                await asyncio.sleep(0.1)
+            assert entrou_no_http.is_set(), "O terminal não entrou no modo HTTP após desistir do WS"
             await _esperar(nav, "!termWs")
             assert await nav.avaliar("!term.options.disableStdin")
             await nav.avaliar("(async () => { escreverNoTerminal('antes'); await filaEscrita; })()")
