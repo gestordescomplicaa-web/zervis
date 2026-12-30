@@ -1,5 +1,6 @@
 """Serviço de remoto; pode ser exercitado com dependências próprias, sem subir o núcleo."""
 
+import contextlib
 import hashlib
 import logging
 import secrets
@@ -359,11 +360,14 @@ class ServicoRemoto:
 
     def fixar_tunel(self, colado: str, digitado: str) -> str:
         """O túnel fixo, num domínio da pessoa no Cloudflare: guarda o token, troca o túnel e
-        confere se o endereço chega mesmo a este painel."""
+        confere se o endereço chega mesmo a este painel. Se o túnel novo não conectar, faz
+        rollback automático para o anterior para nunca trancar quem acessa uma VPS remota."""
         if self.n.portal is None:
             raise remoto.RemotoErro("Painel indisponível.")
         if not (self.n.acesso.tem_senha and self.n.acesso.tem_codigo):
             raise remoto.RemotoErro("Defina a senha e ligue o código do autenticador antes.")
+        anterior = tunel.snapshot_config()
+        estava_ativo = self.n.tunel.ativo or tunel.escolhido()
         try:
             endereco = tunel.guardar_fixo(colado, digitado)
         except tunel.TunelErro as erro:
@@ -374,8 +378,15 @@ class ServicoRemoto:
                 break
             time.sleep(0.1)
         if not self.n.tunel.endereco:
+            tunel.restaurar_config(anterior)
+            if estava_ativo:
+                with contextlib.suppress(remoto.RemotoErro, OSError):
+                    self._trocar_tunel()
+            else:
+                self.n.tunel.parar()
             raise remoto.RemotoErro(
-                "O túnel não conectou ao Cloudflare. Confira se colou o comando do túnel certo."
+                "O túnel não conectou ao Cloudflare; mantive a configuração anterior. "
+                "Confira se colou o token ou comando do túnel certo."
             )
         if not chega_ao_painel(endereco):
             porta = self.n.portal.porta

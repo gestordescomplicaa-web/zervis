@@ -1,6 +1,6 @@
-# A imagem Docker do Zé (ADR 0096): construída e posta de pé com o volume vazio, como numa VPS
-# nova. Confere o `zervis doctor`, o endereço seguro do primeiro acesso e que os dados ficam no
-# volume depois de reiniciar. Ações fixadas pelo commit (a etiqueta fica no comentário).
+# A imagem Docker do Zé (ADR 0096): construída e posta de pé com o volume vazio em `amd64` e
+# `arm64` nativos, como numa VPS nova. Confere o `zervis doctor`, o endereço seguro do primeiro
+# acesso e que os dados ficam no volume depois de reiniciar. Ações fixadas pelo commit.
 name: imagem
 
 on:
@@ -12,6 +12,7 @@ on:
       - "Dockerfile"
       - ".dockerignore"
       - "compose.yaml"
+      - "compose.ghcr.yaml"
       - "deploy/conteiner/**"
       - "pyproject.toml"
       - "uv.lock"
@@ -33,12 +34,20 @@ concurrency:
 
 jobs:
   imagem:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Construir e subir com o volume vazio
+      - name: Construir e subir com o volume vazio (${{ matrix.arch }})
         run: docker compose up -d --build
 
       - name: O painel responde (a primeira subida baixa os modelos para o volume)
@@ -81,10 +90,18 @@ jobs:
         if: always()
         run: docker compose logs --no-color --tail 200
 
-  publicar:
+  publicar-arch:
     needs: imagem
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -97,12 +114,38 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
 
-      - name: Construir e publicar a imagem da etiqueta no ghcr.io
+      - name: Construir e publicar camada ${{ matrix.arch }} no ghcr.io
+        env:
+          IMAGEM: ghcr.io/${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          repo=$(printf '%s' "$IMAGEM" | tr '[:upper:]' '[:lower:]')
+          docker build -t "${repo}:${TAG}-${ARCH}" .
+          docker push "${repo}:${TAG}-${ARCH}"
+
+  publicar:
+    needs: publicar-arch
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Entrar no GitHub Container Registry (ghcr.io)
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+
+      - name: Publicar manifesto multi-arquitetura (amd64 + arm64)
         env:
           IMAGEM: ghcr.io/${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
           repo=$(printf '%s' "$IMAGEM" | tr '[:upper:]' '[:lower:]')
-          docker build -t "${repo}:${TAG}" -t "${repo}:latest" .
-          docker push "${repo}:${TAG}"
-          docker push "${repo}:latest"
+          docker buildx imagetools create \
+            -t "${repo}:${TAG}" \
+            -t "${repo}:latest" \
+            "${repo}:${TAG}-amd64" \
+            "${repo}:${TAG}-arm64"

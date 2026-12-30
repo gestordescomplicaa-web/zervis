@@ -159,9 +159,13 @@ function cartaoEstacoes(d) {
         })
         .join("")
     : sub("Nenhum computador pareado. Use uma estação para controlar seu PC a partir de uma VPS sem instalar o Zérvis nele.");
+  const avisoTunel = location.hostname.endsWith(".trycloudflare.com")
+    ? `<p class="aviso" style="margin-top:8px">Endereço temporário (<span class="mono">${esc(location.hostname)}</span>): muda ao reiniciar o servidor e desconecta estações pareadas. <a href="#voz">Fixar domínio no Cloudflare →</a></p>`
+    : "";
   return cartao(
     `Computadores conectados ${selo}`,
     `${sub("Conecte um computador Linux, Windows ou macOS pelo executável portátil zervis-estacao (conexão de saída via HTTPS, sem abrir portas).")}
+    ${avisoTunel}
     <div style="margin-top:8px">${linhas}</div>
     ${blocoCodigo}
     <div class="linha" style="margin-top:12px">

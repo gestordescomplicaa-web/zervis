@@ -22,6 +22,7 @@ import base64
 import binascii
 import json
 import logging
+import os
 import platform
 import re
 import shutil
@@ -99,22 +100,23 @@ def _gravar_escolha(arquivo: Path, dados: dict[str, Any]) -> None:
     temporario.replace(arquivo)
 
 
-def escolhido(arquivo: Path = ESCOLHA) -> bool:
-    return bool(_escolha(arquivo).get("ativo"))
+def escolhido(arquivo: Path | None = None) -> bool:
+    return bool(_escolha(arquivo or ESCOLHA).get("ativo"))
 
 
-def escolher(ativo: bool, arquivo: Path = ESCOLHA) -> None:
-    _gravar_escolha(arquivo, {**_escolha(arquivo), "ativo": ativo})
+def escolher(ativo: bool, arquivo: Path | None = None) -> None:
+    alvo = arquivo or ESCOLHA
+    _gravar_escolha(alvo, {**_escolha(alvo), "ativo": ativo})
 
 
 class TunelErro(ValueError):
     """O que a pessoa colou ou digitou não serve (a mensagem vai para a tela)."""
 
 
-def fixo(arquivo: Path = ESCOLHA, token: Path = TOKEN) -> str:
+def fixo(arquivo: Path | None = None, token: Path | None = None) -> str:
     """O endereço do túnel fixo (`https://ze.exemplo.com.br`), ou "" no túnel rápido."""
-    endereco = _escolha(arquivo).get("fixo", "")
-    return endereco if isinstance(endereco, str) and endereco and token.is_file() else ""
+    endereco = _escolha(arquivo or ESCOLHA).get("fixo", "")
+    return endereco if isinstance(endereco, str) and endereco and (token or TOKEN).is_file() else ""
 
 
 def ler_token(colado: str) -> str:
@@ -141,25 +143,88 @@ def ler_endereco(digitado: str) -> str:
     return f"https://{nome}"
 
 
-def guardar_fixo(colado: str, digitado: str, arquivo: Path = ESCOLHA, token: Path = TOKEN) -> str:
+def guardar_fixo(
+    colado: str, digitado: str, arquivo: Path | None = None, token: Path | None = None
+) -> str:
     """Guarda o token (0600) e o endereço; devolve o endereço."""
+    alvo_esc, alvo_tok = arquivo or ESCOLHA, token or TOKEN
     segredo, endereco = ler_token(colado), ler_endereco(digitado)
-    token.parent.mkdir(parents=True, exist_ok=True)
-    temporario = token.with_suffix(".next")
+    alvo_tok.parent.mkdir(parents=True, exist_ok=True)
+    temporario = alvo_tok.with_suffix(".next")
     temporario.touch(mode=0o600)
     temporario.chmod(0o600)
     temporario.write_text(segredo)
-    temporario.replace(token)
-    _gravar_escolha(arquivo, {**_escolha(arquivo), "fixo": endereco})
+    temporario.replace(alvo_tok)
+    _gravar_escolha(alvo_esc, {**_escolha(alvo_esc), "fixo": endereco})
     return endereco
 
 
-def esquecer_fixo(arquivo: Path = ESCOLHA, token: Path = TOKEN) -> None:
+def esquecer_fixo(arquivo: Path | None = None, token: Path | None = None) -> None:
     """Volta ao túnel rápido: o token sai do disco."""
-    token.unlink(missing_ok=True)
-    dados = _escolha(arquivo)
+    alvo_esc, alvo_tok = arquivo or ESCOLHA, token or TOKEN
+    alvo_tok.unlink(missing_ok=True)
+    dados = _escolha(alvo_esc)
     dados.pop("fixo", None)
-    _gravar_escolha(arquivo, dados)
+    _gravar_escolha(alvo_esc, dados)
+
+
+def snapshot_config(
+    arquivo: Path | None = None, token: Path | None = None
+) -> tuple[bytes | None, bytes | None]:
+    """Guarda cópia em memória de `tunel.json` e `tunel-token` para rollback em caso de falha."""
+    alvo_esc, alvo_tok = arquivo or ESCOLHA, token or TOKEN
+    esc = alvo_esc.read_bytes() if alvo_esc.is_file() else None
+    tok = alvo_tok.read_bytes() if alvo_tok.is_file() else None
+    return esc, tok
+
+
+def restaurar_config(
+    snap: tuple[bytes | None, bytes | None],
+    arquivo: Path | None = None,
+    token: Path | None = None,
+) -> None:
+    """Restaura o estado anterior de `tunel.json` e `tunel-token` preservando permissão 0600."""
+    alvo_esc, alvo_tok = arquivo or ESCOLHA, token or TOKEN
+    esc, tok = snap
+    if tok is None:
+        alvo_tok.unlink(missing_ok=True)
+    else:
+        alvo_tok.parent.mkdir(parents=True, exist_ok=True)
+        tmp = alvo_tok.with_suffix(".next")
+        tmp.touch(mode=0o600)
+        tmp.chmod(0o600)
+        tmp.write_bytes(tok)
+        tmp.replace(alvo_tok)
+    if esc is None:
+        alvo_esc.unlink(missing_ok=True)
+    else:
+        alvo_esc.parent.mkdir(parents=True, exist_ok=True)
+        tmp_e = alvo_esc.with_suffix(".next")
+        tmp_e.write_bytes(esc)
+        tmp_e.replace(alvo_esc)
+
+
+def aplicar_ambiente(arquivo: Path | None = None, token: Path | None = None) -> str:
+    """Aplica `ZERVIS_TUNEL_TOKEN` + `ZERVIS_TUNEL_ENDERECO` no boot (Docker/VPS 24/7),
+    gravando o token em `0600` e ligando o túnel fixo sem passos manuais."""
+    alvo_esc, alvo_tok = arquivo or ESCOLHA, token or TOKEN
+    bruto = os.environ.get("ZERVIS_TUNEL_TOKEN", "").strip()
+    destino = os.environ.get("ZERVIS_TUNEL_ENDERECO", "").strip()
+    if not bruto and not destino:
+        return ""
+    if not bruto or not destino:
+        log.warning(
+            "túnel: defina ZERVIS_TUNEL_TOKEN e ZERVIS_TUNEL_ENDERECO juntos para ativar o fixo"
+        )
+        return ""
+    try:
+        endereco = guardar_fixo(bruto, destino, arquivo=alvo_esc, token=alvo_tok)
+    except TunelErro as erro:
+        log.warning("túnel: configuração fixa ignorada (%s)", erro)
+        return ""
+    escolher(True, alvo_esc)
+    log.info("túnel fixo configurado pelo ambiente: %s", endereco)
+    return endereco
 
 
 UNIDADE = "zervis-tunel"  # o serviço do usuário que roda o cloudflared, fora do Zé
