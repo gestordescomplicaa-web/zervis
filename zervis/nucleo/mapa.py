@@ -199,7 +199,7 @@ PAGINAS: dict[str, Pagina] = {
         "Integrações",
         "hub de integrações em abas: Conectores MCP, Apps Composio e Skills e Navegador",
         ("conectores_listar", "apps_listar", "skills_ver"),
-        ("integracao", "integracoes", "mcp", "composio"),
+        ("integracao", "integracoes", "composio"),
     ),
     "skills": Pagina(
         "Skills",
