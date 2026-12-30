@@ -83,9 +83,16 @@ def _mudar(n: "Sessoes", id_: str, **campos: Any) -> ses.Sessao:
 
 
 def _pasta_permitida(n: "Sessoes", pasta: str) -> Path:
+    from zervis import ambiente, lugares
+
     caminho = Path(pasta).expanduser().resolve()
     if not caminho.is_dir():
         raise ses.SessaoErro("essa pasta não existe")
+    proibidas = [p.resolve() for p in lugares.raizes()]
+    if raiz_ze := ambiente.ler("RAIZ").strip():
+        proibidas.append(Path(raiz_ze).expanduser().resolve())
+    if any(caminho == p or caminho.is_relative_to(p) for p in proibidas):
+        raise ses.SessaoErro("a pasta de dados do Zé não pode virar sessão")
     raiz = next((r for r in n.raizes if caminho == r or r in caminho.parents), None)
     if raiz is None:
         raise ses.SessaoErro("essa pasta está fora das pastas permitidas")

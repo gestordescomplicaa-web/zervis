@@ -75,6 +75,8 @@ SEGREDO = re.compile(
     re.IGNORECASE,
 )
 LIVRES = frozenset({"SSH_AUTH_SOCK"})  # um endereço, não um segredo (na protegida, fica fora)
+# Variáveis internas que apontam para o volume de dados privados do Zé: nunca vão para sessões.
+INTERNAS_DO_ZE = frozenset({"ZERVIS_RAIZ", "JARVIS_RAIZ", "ZERVIS_PERFIL", "JARVIS_PERFIL"})
 PROPRIOS = {
     "claude": frozenset({"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"}),
     "codex": frozenset({"OPENAI_API_KEY", "CODEX_API_KEY"}),
@@ -90,6 +92,8 @@ def sem_segredos(ambiente: dict[str, str], motor: str) -> dict[str, str]:
     nuvens = tuple(p for v, p in NUVEM.items() if motor == "claude" and ambiente.get(v))
 
     def passa(nome: str) -> bool:
+        if nome in INTERNAS_DO_ZE:
+            return False
         if nome in proprios or nome in LIVRES or (nuvens and nome.startswith(nuvens)):
             return True
         return not SEGREDO.search(nome)
