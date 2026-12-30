@@ -335,3 +335,49 @@ def test_rajada_curta_com_portao_fechado_e_bloqueada_mas_palavra_da_pessoa_passa
     _alimentar_cenario(m_voz, video, palavra, inicio_midia=5.0, fim_mic=agora)
     v_voz = m_voz.avaliar_live(agora, agora)
     assert v_voz is None or not v_voz.eco, v_voz
+
+
+def test_cauda_final_de_uma_silaba_apos_eco_confirmado_e_barrada_e_voz_real_passa() -> None:
+    """Reproduz o caso real 'Vem.' (21:10:22): o áudio longo foi barrado 5 s antes, e a última
+    sílaba de 0,22 s seguida de 2,2 s de silêncio do LiveKit é barrada pelo perfil acústico
+    recém-medido; já uma palavra curta real da pessoa ('Sim.') por cima passa."""
+    t_rel = [10.0]
+    monitor = MonitorMidia(relogio=lambda: t_rel[0])
+
+    # 1. Trecho principal do áudio (t = 5..11 s) calibra o perfil do headset
+    audio1 = _fala_banda_cheia(101, 6.0)
+    vaz1 = no_microfone(audio1)[int(2.0 * TAXA) : int(5.0 * TAXA)]
+    _alimentar_cenario(monitor, audio1, vaz1, inicio_midia=5.0, fim_mic=10.0)
+    v1 = monitor.avaliar_live(10.0, 10.0)
+    assert v1 is not None and v1.eco, v1
+
+    # 2. Cinco segundos depois (t = 15 s): apenas 0,22 s finais vazam ("Vem.") seguidos de 2,2 s
+    #    de silêncio enquanto o LiveKit aguarda FIM_MAX_S para fechar o turno
+    audio2 = _fala_banda_cheia(102, 4.0)
+    vaz2 = no_microfone(audio2)
+    silencio_pos = np.zeros(int(2.2 * TAXA), dtype=np.float64)
+    cauda = np.concatenate(
+        [
+            np.zeros(int(1.0 * TAXA), dtype=np.float64),
+            vaz2[int(2.0 * TAXA) : int(2.22 * TAXA)],
+            silencio_pos,
+        ]
+    )
+    t_rel[0] = 15.0
+    monitor._mic.clear()
+    _alimentar_cenario(monitor, audio2, cauda, inicio_midia=10.58, fim_mic=15.0)
+    v_cauda = monitor.avaliar_live(15.0, 15.0)
+    assert v_cauda is not None and v_cauda.eco, v_cauda
+
+    # 3. Se a pessoa disser uma sílaba real ("Sim.", mais alta) no mesmo instante -> passa!
+    fala_curta = np.concatenate(
+        [
+            np.zeros(int(1.0 * TAXA), dtype=np.float64),
+            _fala_banda_cheia(109, 0.22) * 0.65,
+            silencio_pos,
+        ]
+    )
+    monitor._mic.clear()
+    _alimentar_cenario(monitor, audio2, fala_curta, inicio_midia=10.58, fim_mic=15.0)
+    v_pessoa = monitor.avaliar_live(15.0, 15.0)
+    assert v_pessoa is None or not v_pessoa.eco, v_pessoa
