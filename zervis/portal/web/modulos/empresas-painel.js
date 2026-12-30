@@ -65,7 +65,7 @@ export function painelEmpresa(e, hist, carregando, embutido = false) {
         botao("Remover", "empresa-relatorio-remover", `data-empresa="${esc(e.id)}" data-job="${esc(a.id)}"`, "discreta"),
       );
     }).join("")
-    : vazio("Nenhum relatório agendado.");
+    : vazio("Nenhum relatório agendado. Use o formulário acima para enviar resumos periódicos ao grupo.");
 
   const listaEnviados = relatorios.length
     ? relatorios.slice(0, 10).map((r) => item(
@@ -86,7 +86,7 @@ export function painelEmpresa(e, hist, carregando, embutido = false) {
       const corpo = `<b>${esc(c.quem || "Grupo")}:</b> ${esc(String(c.pergunta || "").slice(0, 140))}<br><b>Zé:</b> ${esc(String(c.resposta || "").slice(0, 200))}${enc}`;
       return item(meta || "Turno do grupo", corpo, "");
     }).join("")
-    : vazio("Nenhuma conversa registrada nos grupos desta empresa.");
+    : vazio("Nenhuma conversa registrada. As interações dos grupos vinculados aparecerão aqui.");
 
   const resumoEnc = encaminhados.length ? ` · ${encaminhados.length} encaminhados` : "";
   const acoesTopo = `<div class="linha">

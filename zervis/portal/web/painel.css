@@ -11,7 +11,7 @@
   --borda-forte: #263540;
   --texto: #e8eef0;
   --suave: #93a5ab;
-  --apagado: #5f7179;
+  --apagado: #758992;
   --acento: #46d9de;
   --acento-escuro: #0d3b40;
   --acento-suave: rgb(70 217 222 / .12);
@@ -62,7 +62,7 @@ body.menu-recolhido .area-menu { height: 1px; padding: 0; margin: 12px 10px; fon
 body.menu-recolhido nav { scrollbar-width: none; }
 body.menu-recolhido nav a .ponto { position: absolute; left: 30px; top: 7px; margin: 0; box-shadow: 0 0 0 2px #0a0f13; }
 
-/* --- barra do topo: título, o Zé, a voz e Falar --- */
+/* --- barra do topo --- */
 .area { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .area:has(> main[hidden]) { display: none; }
 .topo { height: 64px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 28px; border-bottom: 1px solid var(--borda); }
@@ -106,30 +106,28 @@ body.menu-recolhido nav a .ponto { position: absolute; left: 30px; top: 7px; mar
 @keyframes girar { to { --volta: 360deg; } }
 @keyframes falar { from { transform: scale(1); } to { transform: scale(1.1); } }
 
-/* --- o sino e a central de avisos (ADR 0133) --- */
+/* --- sino e avisos --- */
 .sino { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 19px; cursor: pointer;
   color: var(--suave); background: var(--vidro); border: 1px solid var(--borda-forte); transition: color .15s, background .15s; }
 .sino:hover, .sino[aria-expanded="true"] { color: var(--texto); background: var(--realce); }
 .contador { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: grid; place-items: center;
-  font: 600 11px/1 var(--sans); background: var(--alerta); color: #241703; box-shadow: 0 0 0 2px var(--fundo); animation: contar .35s var(--saida); }
+  font: 600 11px/1 var(--sans); font-variant-numeric: tabular-nums; background: var(--alerta); color: #241703; box-shadow: 0 0 0 2px var(--fundo); animation: contar .35s var(--saida); }
 @keyframes contar { from { transform: scale(.4); } }
 
 /* --- conteúdo --- */
-/* O conteúdo ocupa toda a área abaixo do topo; a coluna das páginas fica no meio, com o menu
-   aberto ou recolhido (25/11/2026: recolhido, sobrava tudo à direita). */
 main { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 32px clamp(16px, 3.5vw, 40px) 56px; outline: none; }
-.secao { max-width: 1040px; margin-inline: auto; display: grid; gap: 18px; animation: entrar-pagina .32s var(--saida); }
+.secao { max-width: 1040px; margin-inline: auto; display: grid; gap: 20px; animation: entrar-pagina .32s var(--saida); }
 @keyframes entrar-pagina { from { opacity: 0; transform: translateY(6px); } }
-h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -.015em; text-wrap: balance; }
-h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
-.sub { margin: -10px 0 4px; color: var(--suave); }
-.cartao { background: var(--vidro); border: 1px solid var(--borda); border-radius: var(--raio); padding: 18px 20px; display: grid; gap: 14px; align-content: start; }
+h1 { margin: 0; font-size: 26px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; }
+h2 { margin: 0 0 4px; font-size: 15.5px; font-weight: 600; line-height: 1.35; letter-spacing: -.012em; }
+.sub { margin: -12px 0 4px; color: var(--suave); max-width: 68ch; line-height: 1.5; }
+.cartao { background: var(--vidro); border: 1px solid var(--borda); border-radius: var(--raio); padding: 20px 22px; box-shadow: inset 0 1px 0 rgb(255 255 255 / .035); display: grid; gap: 14px; align-content: start; }
 .cartao > h2 { margin: 0; }
 .cartao > p { margin: 0; }
 .grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
 .numero { font: 600 24px/1.2 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .rotulo:not(nav .rotulo, .recolher .rotulo) { color: var(--suave); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
-.vazio { color: var(--suave); }
+.vazio { margin: 0; padding: 16px 18px; border-radius: 10px; border: 1px dashed var(--borda-forte); background: rgb(255 255 255 / .015); color: var(--suave); font-size: 13.5px; line-height: 1.5; }
 .lista { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .lista li { padding: 12px 14px; border-radius: 10px; background: rgb(255 255 255 / .02); border: 1px solid var(--borda); }
 .lista li small { display: block; color: var(--suave); }
@@ -139,7 +137,7 @@ h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; letter-spacing: -.01em;
 .etiqueta.alerta { background: rgb(239 190 124 / .12); color: var(--alerta); }
 code, .mono { font-family: var(--mono); font-size: 13px; }
 
-/* Abas: o trabalho de uma página separado dos ajustes (ADR 0134). */
+/* Abas (ADR 0134). */
 .abas { display: flex; gap: 2px; margin-top: -4px; border-bottom: 1px solid var(--borda); overflow-x: auto; scrollbar-width: none; }
 .aba { position: relative; flex: none; padding: 10px 14px; border: 0; background: none; cursor: pointer; font: 500 14px var(--sans); color: var(--suave); transition: color .15s; }
 .aba:hover, .aba[aria-selected="true"] { color: var(--texto); }
@@ -157,10 +155,10 @@ code, .mono { font-family: var(--mono); font-size: 13px; }
 .campos { display: grid; gap: 12px; }
 label { display: grid; gap: 6px; color: var(--suave); font-size: 13px; }
 input, select, textarea { font: inherit; font-size: 14px; color: var(--texto); background: var(--fundo-2); padding: 9px 12px;
-  border: 1px solid var(--borda-forte); border-radius: 9px; min-width: 0; transition: border-color .15s; }
+  border: 1px solid var(--borda-forte); border-radius: 9px; min-width: 0; caret-color: var(--acento); transition: border-color .15s; }
 input:hover, select:hover, textarea:hover { border-color: #33454f; }
 input:focus, select:focus, textarea:focus { border-color: var(--acento); }
-input:focus, select:focus, button:focus-visible, nav a:focus-visible, a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+:is(input, select, textarea, button, nav a, a, summary):focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 input::placeholder, textarea::placeholder { color: var(--apagado); }
 .linha { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .linha > label { flex: 1 1 220px; }
@@ -251,7 +249,7 @@ textarea.mono { font-family: var(--mono); }
 .moldura iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
 .moldura .vazio { padding: 24px; }
 
-/* --- o padrão de toda página: título, uma linha e a ação principal --- */
+/* --- padrão das páginas --- */
 .cartao h2 a { color: inherit; text-decoration: none; }
 .cartao h2 a:hover { color: var(--acento); }
 .cartao p { margin: 0; }
@@ -266,8 +264,8 @@ main a { color: var(--acento); text-decoration: none; }
 main a:hover { text-decoration: underline; text-underline-offset: 3px; }
 main a.acao:hover { text-decoration: none; }
 .linha-item { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; background: rgb(255 255 255 / .02);
-  border: 1px solid var(--borda); transition: background .15s; }
-.linha-item:hover { background: rgb(255 255 255 / .035); }
+  border: 1px solid var(--borda); transition: background .15s, border-color .15s; }
+.linha-item:hover { background: rgb(255 255 255 / .035); border-color: var(--borda-forte); }
 .linha-item .texto { flex: 1 1 180px; min-width: 0; }
 .linha-item .texto strong { display: block; font-weight: 500; }
 .linha-item .texto small { display: block; color: var(--suave); overflow-wrap: anywhere; }
@@ -289,7 +287,7 @@ main a.acao:hover { text-decoration: none; }
 .liga input:focus-visible + span { outline: 2px solid var(--acento); outline-offset: 2px; }
 .liga input:disabled + span { opacity: .5; }
 details.detalhes summary { cursor: pointer; color: var(--suave); font-size: 13px; }
-/* Prospecção (ADR 0140): as empresas por ramo, recolhidas, numa linha cada */
+/* Prospecção (ADR 0140) */
 .pr-grupo + .pr-grupo { border-top: 1px solid var(--borda); }
 .pr-grupo summary { display: flex; align-items: center; gap: 12px; padding: 12px 2px; cursor: pointer; list-style: none; }
 .pr-grupo summary::-webkit-details-marker { display: none; }
@@ -307,7 +305,7 @@ details.detalhes summary { cursor: pointer; color: var(--suave); font-size: 13px
 .pr-extra { grid-column: 1 / -1; color: var(--suave); overflow-wrap: anywhere; }
 .pr-resto, .pr-descartadas { margin: 0; font-size: 13px; }
 .pr-resto { padding: 0 2px 14px; }
-.pr-descartadas { padding-top: 12px; border-top: 1px solid var(--borda); }
+.pr-descartadas { padding: 12px 0 0; border: 0; border-top: 1px solid var(--borda); border-radius: 0; background: none; }
 @media (max-width: 720px) {
   .pr-linha { grid-template-columns: minmax(0, 1fr) auto; }
   .pr-linha .etiqueta, .pr-linha .botoes { justify-self: end; }
@@ -319,14 +317,12 @@ details.detalhes p { margin: 8px 0 0; }
 .numeros .rotulo { font-size: 11px; }
 .faixa { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 10px; background: rgb(239 190 124 / .08); border: 1px solid rgb(239 190 124 / .3); color: var(--alerta); }
 .faixa span { margin-right: auto; }
-/* O quanto uma memória já usou (Memória). Era ".cheio" e pegava também o main.cheio das páginas
-   de tela cheia: altura do conteúdo, texto de 12 px e margem de 10 px. */
 .ocupacao { display: inline-flex; align-items: center; gap: 8px; margin-left: 10px; color: var(--suave); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .barra { width: 80px; height: 6px; border-radius: 999px; background: var(--realce); overflow: hidden; }
 .barra span { display: block; height: 100%; width: var(--cheio, 0%); background: var(--acento); border-radius: inherit; }
 .add { display: flex; gap: 8px; }
 .add input { flex: 1 1 auto; }
-/* Segmentos: as opções lado a lado, a escolhida em destaque. */
+/* Segmentos */
 .segmentos { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px; background: var(--fundo-2); border: 1px solid var(--borda-forte); justify-self: start; }
 .segmentos button { display:inline-flex; align-items:center; gap:6px; font: 500 13px var(--sans); padding: 6px 12px; border-radius: 7px; cursor: pointer; color: var(--suave); background: transparent; border: 0; transition: background .15s, color .15s; }
 .logo-marca { flex:none; vertical-align:-2px; }
@@ -335,13 +331,13 @@ details.detalhes p { margin: 8px 0 0; }
 .segmentos button:disabled { opacity: .55; cursor: not-allowed; }
 .segmentos button small { margin-left: 4px; font-size: 11px; opacity: .8; }
 
-/* --- avisos na tela: entram pela direita, abaixo da barra do topo --- */
+/* --- avisos na tela --- */
 .toast { position: fixed; right: 24px; top: 76px; z-index: 50; max-width: min(380px, calc(100vw - 32px)); padding: 12px 16px; border-radius: 12px;
   background: var(--vidro-forte); border: 1px solid var(--borda-forte); box-shadow: var(--sombra); opacity: 0; transform: translateX(24px);
   transition: opacity .3s var(--saida), transform .45s var(--saida); pointer-events: none; }
 .toast.on { opacity: 1; transform: none; }
 
-/* Esconde no PC: o botão de menu e o véu só existem no celular. */
+/* Só no celular. */
 .botao-menu, .veu, .barra-voltar { display: none; }
 
 /* --- celular: menu deslizante --- */
@@ -350,6 +346,10 @@ details.detalhes p { margin: 8px 0 0; }
   .area { grid-column: 1; grid-row: 1 / 3; }
   .app > main, .app > .imersao { grid-column: 1; grid-row: 2; }
   main { padding: 20px 16px 28px; }
+  h1 { font-size: 22px; }
+  .cartao { padding: 16px; gap: 12px; }
+  .cabeca { gap: 8px; }
+  .vazio { padding: 14px; }
   body.tela-holo .barra-voz { display: none; } /* a tela do holograma já tem os botões grandes */
   .lateral { position: fixed; z-index: 60; inset: 0 auto 0 0; width: min(84vw, 300px); box-shadow: 18px 0 50px rgb(0 0 0 / .5);
     transform: translateX(-102%); transition: transform .3s var(--saida); padding-top: env(safe-area-inset-top); }
@@ -386,7 +386,7 @@ details.detalhes p { margin: 8px 0 0; }
 .passos li.feito span { background: rgb(95 214 160 / .15); color: var(--bom); }
 .rodape-passos .espaco, .linha .espaco { flex: 1; }
 .cartao label textarea#perfil-sobre { font: inherit; }
-p.nota { color: var(--suave); font-size: 13px; }
+p.nota { color: var(--suave); font-size: 13px; line-height: 1.5; max-width: 68ch; }
 .cartao h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .cartao h3.subtitulo { margin: 4px 0 0; font-size: 12px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--apagado); }
 .parte { display: grid; gap: 12px; padding-top: 14px; border-top: 1px solid var(--borda); }
@@ -490,16 +490,16 @@ body.manutencao .marca strong::after { content: "Manutenção"; display: block; 
 .novidades li { line-height: 1.45; }
 .passos-fixo { margin: 10px 0 12px; padding-left: 20px; display: grid; gap: 6px; line-height: 1.45; }
 #fixo-detalhes textarea { width: 100%; font-family: var(--mono, monospace); }
-/* Pesquisas (ADR 0060): as fontes de uma pesquisa guardada e os trechos lidos */
+/* Pesquisas (ADR 0060) */
 .fonte-pesquisa { padding: 12px 0; border-top: 1px solid var(--borda); }
 .fonte-pesquisa:first-of-type { border-top: 0; padding-top: 0; }
 .fonte-pesquisa .titulo-fonte { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 blockquote.trecho { margin: 8px 0 0; padding: 8px 12px; border-left: 2px solid var(--borda-forte); background: rgb(255 255 255 / .02); border-radius: 0 8px 8px 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 
-/* Projetos 3D (ADR 0082): as três medidas da mesa numa linha. */
+/* Projetos 3D (ADR 0082) */
 .mesa-3d { display: flex; gap: 6px; align-items: center; }
 .mesa-3d input { width: 6.5em; }
-/* A prévia do fatiamento e a câmera da impressora (ADR 0085). */
+/* Fatiamento e câmera (ADR 0085). */
 .previa-fatia { margin: 4px 0 12px; }
 .previa-fatia canvas { display: block; width: 100%; max-width: 720px; height: auto; background: #020807; border-radius: 8px; }
 .camada-fatia { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
@@ -509,7 +509,7 @@ blockquote.trecho { margin: 8px 0 0; padding: 8px 12px; border-left: 2px solid v
 .imagem-da-voz img { max-width: 100%; max-height: calc(100dvh - 80px); border-radius: 8px; }
 .imagem-da-voz figcaption { color: #fff; font-size: 14px; }
 
-/* Marketing · Instagram: a prévia do carrossel e a legenda (ADR 0093). */
+/* Marketing · Instagram (ADR 0093). */
 .previa-post { display: grid; gap: 14px; margin-top: 14px; }
 .previa-video { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 18px; margin-top: 14px; align-items: start; }
 .previa-video video { width: 100%; aspect-ratio: 9 / 16; border-radius: 14px; background: #000; border: 1px solid var(--borda); }
@@ -527,7 +527,7 @@ blockquote.trecho { margin: 8px 0 0; padding: 8px 12px; border-left: 2px solid v
 .fotos-marca img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }
 .fotos-marca figcaption { font-size: 12px; color: var(--suave); overflow-wrap: anywhere; }
 .fotos-marca .x { position: absolute; top: 4px; right: 4px; }
-/* Automações (ADR 0141): cada uma abre em "Editar", com quando e o que ela faz */
+/* Automações (ADR 0141) */
 .automacao.aberta { border-radius: 10px; background: rgb(255 255 255 / .02); border: 1px solid var(--borda-forte); }
 .automacao.aberta > .linha-item { border-color: transparent; background: transparent; }
 .ae-form { display: grid; gap: 14px; padding: 4px 14px 14px; border-top: 1px solid var(--borda); padding-top: 14px; }
@@ -539,7 +539,7 @@ blockquote.trecho { margin: 8px 0 0; padding: 8px 12px; border-left: 2px solid v
 .ae-curto { flex: 0 1 160px !important; }
 .ae-form .resultado:empty { display: none; }
 
-/* Os roteiros do navegador (ADR 0145): os valores de um roteiro, no chat e em Skills. */
+/* Roteiros do navegador (ADR 0145). */
 .valores-rot { display: flex; flex-wrap: wrap; gap: 6px; }
 .valor-rot { display: inline-flex; align-items: center; height: 22px; border-radius: 6px; overflow: hidden; font-size: 12px; border: 1px solid rgb(70 217 222 / .35); }
 .valor-rot b { padding: 0 7px; height: 100%; display: inline-flex; align-items: center; font-weight: 600; color: var(--sobre-acento); background: var(--acento); }

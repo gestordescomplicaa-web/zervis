@@ -164,6 +164,7 @@ document.head.appendChild(Object.assign(document.createElement("style"), { textC
 .foco-lado { display: grid; gap: 2px; }
 .foco-lado small { color: var(--suave); }
 .lado-inicio .numeros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.lado-inicio .vazio { padding: 0; border: 0; background: none; font-size: 13px; }
 .consumo .consumo-dia { margin-top: 6px; }
 .lado-inicio .numero { font-size: 20px; }
 .consumo-dia { margin: 0; font-size: 12px; color: var(--apagado); font-variant-numeric: tabular-nums; }

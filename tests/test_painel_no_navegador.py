@@ -3156,3 +3156,64 @@ def test_menu_enxuto_integracoes_canais_e_memoria_com_hashes_antigos(tmp_path: P
 
     with _painel(tmp_path, estado=estado) as (dep, end):
         asyncio.run(conferir(dep, end))
+
+
+@pytest.mark.skipif(CHROMIUM is None, reason="Chromium não encontrado nesta máquina")
+def test_polimento_visual_contraste_e_estados_vazios(tmp_path: Path) -> None:
+    """PR 4/4: contraste de --apagado, estados vazios orientados a ação (com caixa no miolo e
+    plano no resumo do Início) e ausência de overflow horizontal no mobile (390x844)."""
+
+    async def conferir(depuracao: str, endereco: str) -> None:
+        async with websockets.connect(depuracao, max_size=None) as ws:
+            nav = _Navegador(ws)
+
+            # 1) Token de contraste e resumo plano no #inicio.
+            await _carregar(nav, endereco + "#inicio")
+            apagado = await nav.avaliar(
+                "getComputedStyle(document.documentElement).getPropertyValue('--apagado').trim()"
+            )
+            assert apagado.lower() == "#758992"
+            borda_lado = await nav.avaliar(
+                "(() => { const el = document.querySelector('.lado-inicio .vazio');"
+                " return el ? getComputedStyle(el).borderTopStyle : 'none'; })()"
+            )
+            assert borda_lado == "none"
+
+            # 2) Estados vazios com caixa tracejada e orientação de próximo clique.
+            await _carregar(nav, endereco + "#automacoes")
+            await _esperar(nav, "!!document.querySelector('#conteudo .vazio')")
+            txt_auto = await nav.avaliar("document.querySelector('#conteudo .vazio').textContent")
+            borda_auto = await nav.avaliar(
+                "getComputedStyle(document.querySelector('#conteudo .vazio')).borderTopStyle"
+            )
+            assert "Início" in txt_auto
+            assert borda_auto == "dashed"
+
+            await _carregar(nav, endereco + "#conectores")
+            await _esperar(nav, "!!document.querySelector('#conteudo .vazio')")
+            txt_con = await nav.avaliar("document.querySelector('#conteudo .vazio').textContent")
+            assert "Adicionar" in txt_con
+
+            # 3) Responsividade mobile (390x844): sem overflow horizontal.
+            await nav.comando(
+                "Emulation.setDeviceMetricsOverride",
+                {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True},
+            )
+            for secao in ("inicio", "modulos", "canais", "automacoes", "ajustes"):
+                await _carregar(nav, f"{endereco}#{secao}")
+                await asyncio.sleep(0.25)
+                overflow = await nav.avaliar(
+                    "document.documentElement.scrollWidth > window.innerWidth"
+                )
+                assert overflow is False, f"overflow horizontal em #{secao} (390px)"
+
+            assert not nav.erros, nav.erros
+
+    with _painel(
+        tmp_path,
+        leituras_vivas={
+            "automacoes": lambda: [],
+            "conectores": lambda: {"conectores": [], "pendente": False},
+        },
+    ) as (dep, end):
+        asyncio.run(conferir(dep, end))

@@ -25,7 +25,7 @@ PAGINAS.dispositivos = async () => {
   const lista = r.dispositivos.map(aparelho).join("");
   const acao = botao(adicionando ? "Cancelar" : "Adicionar dispositivo", "dispositivo-adicionar", "", adicionando ? "discreta" : "principal");
   return `${cabeca("Dispositivos", acao)}${sub("Aparelhos da casa que o Zé usa pela rede local.")}
-    ${adicionando ? adicionar(r.tipos) : ""}${lista || (adicionando ? "" : cartao("", vazio("Nenhum dispositivo adicionado.")))}`;
+    ${adicionando ? adicionar(r.tipos) : ""}${lista || (adicionando ? "" : cartao("", vazio("Nenhum dispositivo configurado. Clique em “Adicionar” acima para conectar câmera, impressora ou TV da rede local.")))}`;
 };
 
 Object.assign(ACOES, {

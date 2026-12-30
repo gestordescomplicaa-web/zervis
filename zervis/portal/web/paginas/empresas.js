@@ -113,7 +113,7 @@ function rodapeCanais() {
 function desenhar() {
   const lugar = $("empresas");
   if (!lugar) return;
-  const lista = ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.");
+  const lista = ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada. Clique em “Adicionar empresa” acima para configurar grupos, vitrine e memória isolada.");
   let topo = "";
   if (empresaAberta === "") {
     topo = cartao("Nova empresa", camposDadosEmpresa(null));
@@ -233,7 +233,7 @@ PAGINAS.empresas = async () => {
   memoriaAtual = null;
   carregandoMemoria = false;
   catalogoApps = null;
-  return `${cabeca("Empresas", botao("Adicionar empresa", "empresa-nova", "", "principal"))}${sub("Gerencie cada empresa num só lugar: grupos de WhatsApp e Telegram, conectores MCP, Apps Composio, permissões e relatórios.")}<div id="empresas">${blocoAprovacoes(ultimo.aprovacoes)}${cartao("", `<div class="lista">${ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada.")}</div>`)}${rodapeCanais()}</div>`;
+  return `${cabeca("Empresas", botao("Adicionar empresa", "empresa-nova", "", "principal"))}${sub("Gerencie cada empresa num só lugar: grupos de WhatsApp e Telegram, conectores MCP, Apps Composio, permissões e relatórios.")}<div id="empresas">${blocoAprovacoes(ultimo.aprovacoes)}${cartao("", `<div class="lista">${ultimo.empresas.length ? ultimo.empresas.map(linhaEmpresa).join("") : vazio("Nenhuma empresa cadastrada. Clique em “Adicionar empresa” acima para configurar grupos, vitrine e memória isolada.")}</div>`)}${rodapeCanais()}</div>`;
 };
 
 Object.assign(ACOES, acoesRecursosEmpresa({

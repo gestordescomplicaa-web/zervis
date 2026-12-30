@@ -33,7 +33,7 @@ PAGINAS.conectores = async () => {
       ${abasWorkspace("Integrações", ABAS_INTEGRACOES, "conectores")}
       ${pendente ? `<div class="faixa"><span>Há mudanças ainda não aplicadas.</span>${botao("Aplicar agora", "conectores-aplicar", "", "principal")}</div>` : ""}
       <section class="cartao" id="form-conector" hidden></section>
-      ${conectores.map(cartaoConector).join("") || vazio("Nenhum conector.")}`;
+      ${conectores.map(cartaoConector).join("") || vazio("Nenhum conector MCP cadastrado. Clique em “Adicionar” acima para conectar um servidor externo.")}`;
   };
 
 let conectoresVistos = [];

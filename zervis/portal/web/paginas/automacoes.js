@@ -85,7 +85,7 @@ function linha(j) {
   return `<div class="automacao${aberto ? " aberta" : ""}">${item(titulo, detalhe, direita, !j.ativo)}${aberto ? formulario(j) : ""}</div>`;
 }
 
-const corpo = () => (lista.length ? `<div class="itens">${lista.map(linha).join("")}</div>` : vazio("Nada agendado."));
+const corpo = () => (lista.length ? `<div class="itens">${lista.map(linha).join("")}</div>` : vazio("Nenhuma automação agendada. Peça no Início para agendar lembretes, relatórios ou tarefas recorrentes."));
 
 function desenhar() {
   const lugar = $("automacoes-lista");
@@ -134,8 +134,8 @@ PAGINAS.automacoes = async function() {
       <label>Avisar só se contiver<input id="wh-contem" maxlength="200" placeholder="Ex.: erro, falha, down" autocomplete="off"></label>
       <label>Valor mínimo<input id="wh-min" type="number" step="any" placeholder="Opcional (ex.: 500)"></label>
     </div><div class="linha">${botao("Criar webhook", "wh-salvar", "", "principal")}</div><p class="resultado" id="wh-resultado"></p>`);
-    const listaWh = cartao("Webhooks ativos", r.gatilhos?.length ? `<div class="itens">${r.gatilhos.map(linhaWebhook).join("")}</div>` : vazio("Nenhum webhook cadastrado ainda."));
-    const hist = cartao("Últimos eventos", r.eventos?.length ? `<div class="itens">${r.eventos.slice(0, 15).map(linhaEventoWh).join("")}</div>` : vazio("Nenhum evento recebido ainda."));
+    const listaWh = cartao("Webhooks ativos", r.gatilhos?.length ? `<div class="itens">${r.gatilhos.map(linhaWebhook).join("")}</div>` : vazio("Nenhum webhook cadastrado. Preencha o formulário acima para criar um gatilho HTTP externo."));
+    const hist = cartao("Últimos eventos", r.eventos?.length ? `<div class="itens">${r.eventos.slice(0, 15).map(linhaEventoWh).join("")}</div>` : vazio("Nenhum evento recebido. Os disparos dos seus webhooks aparecerão aqui com horário e status."));
     return `${cabeca("Automações")}${sub("Receba eventos externos (n8n, pagamentos, servidores) com filtro antes de te avisar.")}${abas}${avisoTunel}${segredoBox}${form}${listaWh}${hist}`;
   }
   lista = await api("automacoes");
