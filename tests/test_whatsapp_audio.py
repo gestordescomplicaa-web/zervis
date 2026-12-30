@@ -103,17 +103,34 @@ def test_limpar_para_fala_e_waveform() -> None:
     assert all(0 <= v <= 100 for v in wf)
 
 
-@pytest.mark.skipif(
-    not (shutil.which("ffmpeg") or shutil.which("opusenc")),
-    reason="requer ffmpeg ou opusenc instalado",
-)
-def test_sintetizar_ogg_opus_real() -> None:
+def test_sintetizar_ogg_opus_real_ou_stub() -> None:
     motor = _MotorVozFalso(duracao_s=0.5, taxa=22050)
-    ogg, segundos, wf = whatsapp_audio.sintetizar_ogg_opus(
-        "*Fechamento:* tivemos 18 pedidos hoje.", motor=motor
-    )
-    assert ogg.startswith(b"OggS")
-    assert len(ogg) > 100
+    if shutil.which("ffmpeg") or shutil.which("opusenc"):
+        ogg, segundos, wf = whatsapp_audio.sintetizar_ogg_opus(
+            "*Fechamento:* tivemos 18 pedidos hoje.", motor=motor
+        )
+        assert ogg.startswith(b"OggS")
+        assert len(ogg) > 100
+    else:
+        chamadas: list[tuple[list[str], int]] = []
+
+        class _ResFalso:
+            returncode = 0
+            stdout = b"OggS" + b"\x00" * 120
+            stderr = b""
+
+        def _exec_falso(cmd: list[str], **kw: Any) -> _ResFalso:
+            chamadas.append((cmd, len(kw.get("input", b""))))
+            return _ResFalso()
+
+        ogg, segundos, wf = whatsapp_audio.sintetizar_ogg_opus(
+            "*Fechamento:* tivemos 18 pedidos hoje.",
+            motor=motor,
+            ffmpeg_bin="ffmpeg",
+            executar=_exec_falso,
+        )
+        assert ogg.startswith(b"OggS")
+        assert chamadas and "libopus" in chamadas[0][0] and chamadas[0][1] > 1000
     assert segundos >= 1
     assert len(wf) == whatsapp_audio.BARRAS_WAVEFORM
     assert motor.textos == ["Fechamento: tivemos 18 pedidos hoje."]
