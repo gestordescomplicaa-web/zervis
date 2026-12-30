@@ -54,7 +54,10 @@ def primeiro_acesso_pelo_tunel(acesso: "Acesso | None" = None, escolha: Path | N
 
 
 def main() -> int:
+    from zervis.portal import tunel
+
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    tunel.aplicar_ambiente()
     if primeiro_acesso_pelo_tunel():
         log.info("contêiner: sem senha ainda, o endereço seguro sobe com o Zé")
     os.execv(sys.executable, [sys.executable, "-m", "zervis"])  # noqa: S606 (o próprio Zé)

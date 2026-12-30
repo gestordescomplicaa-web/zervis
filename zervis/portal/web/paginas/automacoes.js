@@ -119,6 +119,9 @@ PAGINAS.automacoes = async function() {
   const abas = `<div class="segmentos" role="group" aria-label="Automações">${botao("Agenda", "auto-aba", `data-aba="agenda" aria-pressed="${abaAutomacoes === "agenda"}"`)}${botao("Webhooks", "auto-aba", `data-aba="webhooks" aria-pressed="${abaAutomacoes === "webhooks"}"`)}</div>`;
   if (abaAutomacoes === "webhooks") {
     const r = await api("webhooks");
+    const avisoTunel = location.hostname.endsWith(".trycloudflare.com")
+      ? cartao("", `<p class="aviso">Este servidor está num endereço temporário (<span class="mono">${esc(location.hostname)}</span>) que muda ao reiniciar e quebra webhooks externos. <a href="#voz">Fixar domínio no Cloudflare →</a></p>`)
+      : "";
     const segredoBox = ultimoSegredo
       ? cartao("Segredo gerado (mostrado só desta vez)", `<p class="nota">Envie em <code>Authorization: Bearer ${esc(ultimoSegredo)}</code> ou assine com HMAC-SHA256 em <code>X-Zervis-Signature-256</code> para <code>${esc(ultimoSegredoUrl)}</code>.</p><div class="linha">${botao("Copiar segredo", "wh-copiar-segredo")}</div>`)
       : "";
@@ -133,7 +136,7 @@ PAGINAS.automacoes = async function() {
     </div><div class="linha">${botao("Criar webhook", "wh-salvar", "", "principal")}</div><p class="resultado" id="wh-resultado"></p>`);
     const listaWh = cartao("Webhooks ativos", r.gatilhos?.length ? `<div class="itens">${r.gatilhos.map(linhaWebhook).join("")}</div>` : vazio("Nenhum webhook cadastrado ainda."));
     const hist = cartao("Últimos eventos", r.eventos?.length ? `<div class="itens">${r.eventos.slice(0, 15).map(linhaEventoWh).join("")}</div>` : vazio("Nenhum evento recebido ainda."));
-    return `${cabeca("Automações")}${sub("Receba eventos externos (n8n, pagamentos, servidores) com filtro antes de te avisar.")}${abas}${segredoBox}${form}${listaWh}${hist}`;
+    return `${cabeca("Automações")}${sub("Receba eventos externos (n8n, pagamentos, servidores) com filtro antes de te avisar.")}${abas}${avisoTunel}${segredoBox}${form}${listaWh}${hist}`;
   }
   lista = await api("automacoes");
   if (editando && !lista.some((j) => j.id === editando)) editando = null;

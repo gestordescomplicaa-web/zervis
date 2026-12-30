@@ -1,4 +1,5 @@
-# O Zé pronto em 1 comando pela imagem publicada no ghcr.io (Linux, macOS e Windows).
+# O Zé pronto em 1 comando pela imagem multi-arquitetura (amd64 + arm64) no ghcr.io.
+# Funciona em VPS x86_64/ARM, Linux, macOS (Apple Silicon/Intel) e Windows:
 #   docker compose -f compose.ghcr.yaml pull && docker compose -f compose.ghcr.yaml up -d
 #   docker compose -f compose.ghcr.yaml exec zervis python -m zervis.portal.primeiro_acesso
 name: zervis
@@ -8,6 +9,10 @@ services:
     image: ghcr.io/gestordescomplicaa-web/zervis:latest
     restart: unless-stopped
     init: false # o tini já é o processo 1 da imagem
+    # Opcional (VPS 24/7 com domínio próprio no Cloudflare — evita URL temporária trycloudflare):
+    # environment:
+    #   ZERVIS_TUNEL_TOKEN: "eyJhIjoi..."
+    #   ZERVIS_TUNEL_ENDERECO: "ze.seudominio.com.br"
     volumes:
       - casa:/home/ze
     security_opt:

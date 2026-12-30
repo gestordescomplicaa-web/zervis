@@ -80,17 +80,18 @@ function cartaoSintese(s) {
     ${config}${s.erro ? `<p class="aviso">${esc(s.erro)}</p>` : ""}`);
 }
 
-/** O túnel fixo num domínio da pessoa: colar o comando do Cloudflare e dizer o endereço.
- * @param {{fixo: string, porta: number}} t */
+/** O túnel fixo num domínio da pessoa: colar o token ou comando do Cloudflare e dizer o endereço.
+ * @param {{fixo: string, porta: number, endereco?: string}} t */
 function enderecoFixo(t) {
-  if (t.fixo) return `<p class="nota">Endereço fixo: <span class="mono">${esc(t.fixo)}</span> ${botao("Voltar ao automático", "tunel-rapido", "", "discreta")}</p>`;
-  return `<details class="detalhes" id="fixo-detalhes"><summary>Usar um endereço fixo (um domínio seu no Cloudflare)</summary>
+  if (t.fixo) return `<p class="nota">Endereço fixo ativo: <span class="mono">${esc(t.fixo)}</span> ${botao("Voltar ao automático", "tunel-rapido", "", "discreta")}</p>`;
+  const temporario = String(t.endereco || "").includes(".trycloudflare.com");
+  return `<details class="detalhes" id="fixo-detalhes"${temporario ? " open" : ""}><summary>Usar domínio fixo permanente (Cloudflare — recomendado para VPS 24/7)</summary>
     <ol class="passos-fixo">
-      <li>No Cloudflare: <strong>Zero Trust → Networks → Tunnels → Create a tunnel</strong>, tipo <strong>Cloudflared</strong>, com um nome (por exemplo, ze).</li>
-      <li>Copie o comando de instalação que ele mostra e cole abaixo. Não precisa rodar o comando.</li>
-      <li>Em <strong>Public Hostname</strong>, escolha o subdomínio (ze) e o domínio; em Service, <strong>HTTP</strong> e <span class="mono">127.0.0.1:${t.porta}</span>.</li>
+      <li>No Cloudflare: <strong>Zero Trust → Networks → Tunnels → Create a tunnel</strong>, tipo <strong>Cloudflared</strong>, com um nome (ex.: <code>ze</code>).</li>
+      <li>Copie o comando ou só o token (<code>eyJ…</code>) que ele mostra e cole abaixo. Não precisa rodar nada no terminal.</li>
+      <li>Em <strong>Public Hostname</strong>, escolha o subdomínio e domínio; em Service, <strong>HTTP</strong> e <span class="mono">127.0.0.1:${t.porta}</span>.</li>
     </ol>
-    <label>Comando do Cloudflare<textarea id="fixo-colado" rows="3" placeholder="cloudflared service install eyJhIjoi…" spellcheck="false"></textarea></label>
+    <label>Token ou comando do Cloudflare<textarea id="fixo-colado" rows="3" placeholder="eyJhIjoi… ou cloudflared service install eyJhIjoi…" spellcheck="false"></textarea></label>
     <div class="linha"><label>Endereço<input id="fixo-endereco" placeholder="ze.seudominio.com.br" autocomplete="off" spellcheck="false"></label>${botao("Salvar e ligar", "tunel-fixar", "", "principal")}</div>
     <p class="resultado" id="resultado-fixo"></p></details>`;
 }
